@@ -35,7 +35,7 @@ const initial: ExerciseCard = {
     payload: { intent: 'Сохраняемый замысел', preparation: JSON.parse(JSON.stringify(emptyPreparationDraft(now))) } }],
 };
 
-it('отправляет все отмеченные наборы и связывает снимок с вложенным черновиком', async () => {
+it('добавляет локальную основу к сохранённым слоям и связывает снимок с вложенным черновиком', async () => {
   localStorage.setItem('def_ops.modern.weather.region', JSON.stringify({ bounds: atlas.bounds, cols: 3, rows: 3 }));
   localStorage.setItem('def_ops.modern.weather.scenario', JSON.stringify({
     version: 1, algorithmVersion: 2, climateProfileId: REGIONAL_CLIMATE_PROFILE.id, climateProfileSha256: REGIONAL_CLIMATE_PROFILE.sha256,
@@ -43,7 +43,7 @@ it('отправляет все отмеченные наборы и связы�
     pressure: 1013, windSpeed: 4, windDirection: 270, cloud: 40, precipitation: 0, variability: 1, transitionHours: 3, durationHours: 24,
   }));
   localStorage.setItem('def_ops.modern.atlas.regionStates', JSON.stringify({
-    [atlas.bounds.map(value => value.toFixed(6)).join(',')]: { selected: ['base', 'terrain', 'cover'], disabled: [], terrainId: 'terrain' },
+    [atlas.bounds.map(value => value.toFixed(6)).join(',')]: { selected: ['terrain', 'cover'], disabled: [], terrainId: 'terrain' },
   }));
   const calls: { path: string; body: unknown }[] = [];
   let current = initial;
@@ -72,6 +72,9 @@ it('отправляет все отмеченные наборы и связы�
   expect(screen.getByLabelText<HTMLInputElement>('Зерно погодного сценария').value).toBe('73');
   expect(document.querySelector<HTMLInputElement>('#kshvi-weather-start + input')?.value).toBe('2032-03-04T05:06');
   expect(screen.queryByRole('button', { name: 'Выбрать подготовленную область' })).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Топооснова').checked).toBe(true);
+  expect([...document.querySelectorAll('.kshvi-atlas-options input')].map(input => input.getAttribute('aria-label')))
+    .toEqual(['Топооснова', 'Рельеф региона', 'Покров региона']);
   const prepare = await screen.findByRole<HTMLButtonElement>('button', { name: 'Сформировать новый снимок среды' });
   expect(prepare.compareDocumentPosition(areaSelect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await waitFor(() => expect(prepare.disabled).toBe(false));

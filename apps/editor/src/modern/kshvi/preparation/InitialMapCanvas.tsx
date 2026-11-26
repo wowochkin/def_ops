@@ -51,6 +51,14 @@ export function annotationFont(style: StyleSpecification): string[] | null {
   return null;
 }
 
+export function fitEnvironmentBounds(canvas: Pick<MapLibreMap, 'fitBounds' | 'getZoom' | 'setZoom'>, bounds: Bounds, style: StyleSpecification): void {
+  const [west, south, east, north] = bounds;
+  canvas.fitBounds([[west, south], [east, north]], { padding: 32, duration: 0 });
+  const vectorZooms = Object.values(style.sources).filter(source => source.type === 'vector').map(source => source.minzoom ?? 0);
+  const minimum = vectorZooms.length ? Math.min(...vectorZooms) : 0;
+  if (canvas.getZoom() < minimum) canvas.setZoom(minimum);
+}
+
 export function InitialMapCanvas({ client, snapshot, map, interaction, onDropSymbol }: {
   client: KshviClient; snapshot: EnvironmentSnapshot; map?: InitialSituationMap; interaction?: MapEditorInteractions;
   onDropSymbol?(symbolId: string, point: Position): void;
@@ -88,8 +96,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
   const [error, setError] = useState('');
 
   function fit(canvas: MapLibreMap) {
-    const [west, south, east, north] = bounds;
-    canvas.fitBounds([[west, south], [east, north]], { padding: 32, duration: 0 });
+    fitEnvironmentBounds(canvas, bounds, style);
   }
 
   useEffect(() => {

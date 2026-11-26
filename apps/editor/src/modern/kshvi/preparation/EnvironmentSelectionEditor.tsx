@@ -37,13 +37,14 @@ function purpose(atlas: AtlasMeta): string {
 
 function defaultSelection(area?: { key: string; maps: readonly { id: string; kind: string }[] }): string[] {
   if (!area) return [];
+  const vectors = area.maps.filter(atlas => atlas.kind === 'vector');
+  const base = vectors.length === 1 ? [vectors[0]!.id] : [];
   try {
     const saved = JSON.parse(localStorage.getItem('def_ops.modern.atlas.regionStates') ?? '{}');
     const selected = saved[area.key]?.selected;
-    if (Array.isArray(selected) && selected.every((id: unknown) => typeof id === 'string')) return selected;
+    if (Array.isArray(selected) && selected.every((id: unknown) => typeof id === 'string')) return [...new Set([...base, ...selected])];
   } catch { /* используем набор области по умолчанию */ }
-  const vectors = area.maps.filter(atlas => atlas.kind === 'vector');
-  return vectors.length === 1 ? [vectors[0]!.id] : [];
+  return base;
 }
 
 function utcInput(value?: string | null): string {
@@ -102,10 +103,11 @@ export function EnvironmentSelectionEditor({
   const areas = useMemo(() => catalogRegions(atlases.map(atlas => ({
     ...atlas, bounds: [...atlas.bounds] as [number, number, number, number], layers: [...(atlas.layers ?? [])],
   })), []).map(group => {
-    const base = group.maps.find(atlas => atlas.kind === 'vector') ?? group.maps[0];
-    const prefixes = group.maps.map(atlas => atlas.name.split(/\s+[·—–]\s+/u)[0]!.trim());
+    const maps = [...group.maps].sort((left, right) => Number(right.kind === 'vector') - Number(left.kind === 'vector'));
+    const base = maps.find(atlas => atlas.kind === 'vector') ?? maps[0];
+    const prefixes = maps.map(atlas => atlas.name.split(/\s+[·—–]\s+/u)[0]!.trim());
     const common = prefixes.length > 0 && prefixes.every(name => name === prefixes[0]) ? prefixes[0] : undefined;
-    return { ...group, name: names[group.key] ?? common ?? datasetName(base?.name ?? '', group.bounds) };
+    return { ...group, maps, name: names[group.key] ?? common ?? datasetName(base?.name ?? '', group.bounds) };
   }), [atlases, names]);
   const sharedRegion = useMemo(loadRegion, []);
   const sharedScenario = useMemo(loadWeatherScenario, []);
