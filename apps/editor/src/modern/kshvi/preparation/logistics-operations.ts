@@ -6,10 +6,7 @@ export function emptySupplyPlan(): SupplyPlan {
   return {
     id: crypto.randomUUID(), actionPlanVersion: 1, linkedActionPlanVersion: 1,
     requests: [], actionTasks: [], routes: [], reserves: {}, reportingSchedule: [], approved: false,
-    transports: [{
-      id: 'transport-1', status: 'SERVICEABLE', remainingCapacityQuantity: 1000,
-      remainingWeightTonnes: 100, remainingVolumeM3: 100,
-    }],
+    transports: [],
     nodes: [],
   };
 }

@@ -19,11 +19,12 @@ type FormationStepProps = Readonly<{
   onValidate?: () => void;
   draft?: PreparationDraft;
   onChange?(draft: PreparationDraft): void;
+  onOpenMap?(): void;
 }>;
 
 /** Проекция показывает фактический остаток пути и не подменяет его назначенным районом. */
-export function FormationStep({ plan, issues, execution, onValidate, draft, onChange }: FormationStepProps) {
-  if (draft) return <FormationEditor draft={draft} onChange={onChange ?? (() => {})} />;
+export function FormationStep({ plan, issues, execution, onValidate, draft, onChange, onOpenMap }: FormationStepProps) {
+  if (draft) return <FormationEditor draft={draft} onChange={onChange ?? (() => {})} onOpenMap={onOpenMap} />;
   return <section aria-label="Оперативное построение">
     <h2>Оперативное построение</h2>
     <p>{plan.id}</p><p>Версия приказа: {plan.orderVersion}</p>

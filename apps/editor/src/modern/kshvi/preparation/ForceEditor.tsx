@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PreparationDraft, ScenarioForce } from '@def-ops/kshvi/preparation-draft';
 import type { MoralePsychState } from '../../../../../../packages/kshvi/src/forces/morale-model';
 import { forceTask, initialMoralePsych } from './force-operations';
+import { FORCE_LEVEL_LABELS, FORCE_SERVICE_LABELS, type ForceLevel } from './force-presets';
 import { MoralePsychEditor } from './MoralePsychEditor';
 
 function personnelCount(force: ScenarioForce): number | string {
@@ -28,9 +29,10 @@ export function ForceEditor({ draft, force, onApply, onDelete, onOpenMap }: {
     setMarkerId(forceTask(force).markerId ?? linkedMarker);
   }, [force, linkedMarker]);
   const markers = draft.initialMap?.markers.filter(marker => marker.geometry) ?? [];
+  const otherForces = draft.forces.filter(item => item.id !== form.id);
   const morale = form.state.moralePsych && typeof form.state.moralePsych === 'object' && !Array.isArray(form.state.moralePsych)
     ? form.state.moralePsych as unknown as MoralePsychState : initialMoralePsych(form.id, form.source.reportedAt);
-  const patchIdentity = (field: keyof ScenarioForce['identity'], value: string) => setForm(previous => ({
+  const patchIdentity = (field: keyof ScenarioForce['identity'], value: string | null) => setForm(previous => ({
     ...previous, identity: { ...previous.identity, [field]: value },
   }));
 
@@ -46,16 +48,27 @@ export function ForceEditor({ draft, force, onApply, onDelete, onOpenMap }: {
         <option value="">Без стороны</option>
         {draft.sides.map(side => <option key={side.id} value={side.id}>{side.name}{side.country ? ` · ${side.country}` : ''}</option>)}
       </select> : <input value={form.identity.sideId} onChange={event => patchIdentity('sideId', event.target.value)} />}</label>
-      <label>Инстанция силы<input value={form.identity.nodeId} onChange={event => patchIdentity('nodeId', event.target.value)} /></label>
-      <label>Организационный уровень<input value={form.identity.organizationalLevel} onChange={event => patchIdentity('organizationalLevel', event.target.value)} /></label>
-      <label>Род войск<input value={form.identity.service} onChange={event => patchIdentity('service', event.target.value)} /></label>
-      <label>Родительская инстанция<input value={form.identity.parentId ?? ''} onChange={event => setForm(previous => ({ ...previous, identity: { ...previous.identity, parentId: event.target.value || null } }))} /></label>
+      <label>Организационный уровень<select value={form.identity.organizationalLevel} onChange={event => patchIdentity('organizationalLevel', event.target.value)}>
+        {!Object.hasOwn(FORCE_LEVEL_LABELS, form.identity.organizationalLevel) && <option value={form.identity.organizationalLevel}>{form.identity.organizationalLevel}</option>}
+        {Object.entries(FORCE_LEVEL_LABELS).map(([id, label]) => <option key={id} value={id as ForceLevel}>{label}</option>)}
+      </select></label>
+      <label>Род войск<select value={form.identity.service} onChange={event => patchIdentity('service', event.target.value)}>
+        {!Object.hasOwn(FORCE_SERVICE_LABELS, form.identity.service) && <option value={form.identity.service}>{form.identity.service}</option>}
+        {Object.entries(FORCE_SERVICE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <label>Родительская инстанция<select value={form.identity.parentId ?? ''} onChange={event => patchIdentity('parentId', event.target.value || null)}>
+        <option value="">Нет</option>
+        {form.identity.parentId && !otherForces.some(item => item.id === form.identity.parentId)
+          && <option value={form.identity.parentId}>{form.identity.parentId}</option>}
+        {otherForces.map(item => <option key={item.id} value={item.id}>{item.identity.type}</option>)}
+      </select></label>
       <label>Личный состав<input type="number" min="0" value={personnelCount(form)} onChange={event => setForm(previous => ({
         ...previous, composition: { ...previous.composition, personnel: event.target.value === '' ? [] : [{ quantity: Number(event.target.value), unit: 'person', sourceId: previous.source.sourceId }] },
       }))} /></label>
-      <label>Подчинённые подразделения<input value={form.composition.units.join(', ')} onChange={event => setForm(previous => ({
-        ...previous, composition: { ...previous.composition, units: event.target.value.split(',').map(item => item.trim()).filter(Boolean) },
-      }))} /></label>
+      <label>Подчинённые подразделения<select multiple value={form.composition.units} onChange={event => {
+        const units = [...event.target.selectedOptions].map(option => option.value);
+        setForm(previous => ({ ...previous, composition: { ...previous.composition, units } }));
+      }}>{otherForces.map(item => <option key={item.id} value={item.id}>{item.identity.type}</option>)}</select></label>
       <label>Исходная готовность, 0–1<input type="number" min="0" max="1" step="0.05" value={typeof form.state.readiness === 'number' ? form.state.readiness : 0}
         onChange={event => setForm(previous => ({ ...previous, state: { ...previous.state, readiness: Number(event.target.value) } }))} /></label>
       <label>Обученность, 0–1<input type="number" min="0" max="1" step="0.05" value={typeof form.state.training === 'number' ? form.state.training : 0}
@@ -63,7 +76,6 @@ export function ForceEditor({ draft, force, onApply, onDelete, onOpenMap }: {
       <label>Утомление, 0–1<input type="number" min="0" max="1" step="0.05" value={typeof form.state.fatigue === 'number' ? form.state.fatigue : 0}
         onChange={event => setForm(previous => ({ ...previous, state: { ...previous.state, fatigue: Number(event.target.value) } }))} /></label>
       <label><input type="checkbox" checked={form.state.deployed} onChange={event => setForm(previous => ({ ...previous, state: { ...previous.state, deployed: event.target.checked } }))} />Развёрнута</label>
-      <label>Источник сведений<input value={form.source.sourceId} onChange={event => setForm(previous => ({ ...previous, source: { ...previous.source, sourceId: event.target.value } }))} /></label>
       <label>Позиция на карте<select value={markerId} onChange={event => setMarkerId(event.target.value)}>
         <option value="">Не выбрана</option>
         {markers.map(marker => <option key={marker.id} value={marker.id}>{marker.name ?? marker.id}</option>)}
@@ -72,6 +84,10 @@ export function ForceEditor({ draft, force, onApply, onDelete, onOpenMap }: {
         ...previous, position: { ...previous.position, task: { status: 'KNOWN', value: { title: event.target.value, ...(markerId ? { markerId } : {}) } } },
       }))} /></label>
     </div>
+    <details><summary>Дополнительные параметры</summary>
+      <label>Инстанция силы<input value={form.identity.nodeId} onChange={event => patchIdentity('nodeId', event.target.value)} /></label>
+      <label>Источник сведений<input value={form.source.sourceId} onChange={event => setForm(previous => ({ ...previous, source: { ...previous.source, sourceId: event.target.value } }))} /></label>
+    </details>
     {!markers.length && <p>Сначала нанесите позицию или район на исходную карту. Самостоятельный идентификатор геометрию не заменяет.</p>}
     <MoralePsychEditor value={morale} onChange={next => setForm(previous => ({ ...previous, state: { ...previous.state, moralePsych: next as unknown as ScenarioForce['state']['moralePsych'] } }))} />
   </article>;

@@ -5,9 +5,10 @@ import { ExerciseClient } from '../src/modern/kshvi/kshvi-api';
 import { ExercisePreparation } from '../src/modern/kshvi/preparation/PreparationWorkspace';
 import { useState } from 'react';
 import type { ExerciseCard } from '../src/modern/kshvi/kshvi-api';
+import { symbolSet } from '@def-ops/tactical-symbols';
 
 vi.mock('maplibre-gl', () => ({
-  Map: class { on() {} addControl() {} remove() {} fitBounds() {} getSource() {} addSource() {} addLayer() {} },
+  Map: class { on() {} off() {} addControl() {} remove() {} fitBounds() {} getSource() {} addSource() {} addLayer() {} },
   NavigationControl: class {},
 }));
 
@@ -29,13 +30,14 @@ const card: ExerciseCard = {
     createdAt: now, createdBy: 'author', sha256: 'b'.repeat(64), state: 'DRAFT', supersedesId: null }], sessions: [],
 };
 
-it('подключает выбор среды к фактической подготовке и открывает исходную карту после серверной редакции', async () => {
+it('подключает выбор среды к фактической подготовке и сохраняет начатое нанесение', async () => {
+  const symbol = symbolSet.symbols.find(item => item.kind === 'AREA')!;
   const requests: { url: string; init?: RequestInit }[] = [];
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     requests.push({ url, init });
     if (url.endsWith('/environment/atlases')) return Response.json([atlas]);
-    if (url.endsWith('/symbols/catalog')) return Response.json({ set: { id: 'ru-modern', version: 'v1', status: 'DRAFT', symbols: [], gaps: [] } });
+    if (url.endsWith('/symbols/catalog')) return Response.json({ set: { id: 'ru-modern', version: 'v1', status: 'DRAFT', symbols: [symbol], gaps: [] } });
     if (url.endsWith('/environment/snapshots')) return Response.json(snapshot, { status: 201 });
     if (url.endsWith('/style')) return Response.json({ version: 8, sources: {}, layers: [] });
     if (url.endsWith(snapshot.id)) return Response.json(snapshot);
@@ -64,6 +66,8 @@ it('подключает выбор среды к фактической под�
   expect(await screen.findByRole('heading', { name: 'Карта исходной обстановки' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Исходная обстановка' }).getAttribute('aria-current')).toBe('step');
   expect(screen.getByRole('button', { name: /Среда/ }).getAttribute('aria-current')).toBeNull();
+  fireEvent.click(await screen.findByText(symbol.name, { exact: true }));
+  expect(await screen.findByText('Нанесение: вершин 0', { exact: true })).toBeTruthy();
   expect(requests.some(request => request.url.endsWith(`/environment/snapshots/${snapshot.id}`))).toBe(true);
   expect(onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 2 }));
   const revisionRequest = requests.find(request => request.url.endsWith('/preparation'));

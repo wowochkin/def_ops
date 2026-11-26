@@ -38,7 +38,7 @@ it('отличает старый сервер без области досту�
     authorities={['exercise:read', 'exercise:revise', 'TRUTH_READ']} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Продолжить подготовку Учение' }));
   const nav = await screen.findByRole('navigation', { name: 'Этапы подготовки' });
-  for (const name of ['Среда', 'Силы и МТО', 'События', 'Готовность', 'Запуск']) {
+  for (const name of ['Среда', 'Силы и МТО', 'Исходная обстановка', 'События', 'Готовность', 'Запуск']) {
     fireEvent.click(within(nav).getByRole('button', { name }));
     expect(screen.getByText(/Интерфейс и сервер КШВИ разных версий/)).toBeTruthy();
     expect(screen.queryByText(/недоступен для этой роли/)).toBeNull();
@@ -46,13 +46,13 @@ it('отличает старый сервер без области досту�
   expect(screen.queryByRole('button', { name: 'Сохранить черновик' })).toBeNull();
 });
 
-it('показывает пять этапов, отдельную нижнюю панель и проверку запуска без служебных кодов', async () => {
+it('показывает шесть этапов, отдельную нижнюю панель и проверку запуска без служебных кодов', async () => {
   render(<KshviView client={clientFor()} role="DIRECTOR" authorities={['exercise:read', 'exercise:revise']} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Продолжить подготовку Учение' }));
 
   const nav = await screen.findByRole('navigation', { name: 'Этапы подготовки' });
   expect(within(nav).getAllByRole('button').map(item => item.getAttribute('aria-label')))
-    .toEqual(['Среда', 'Силы и МТО', 'События', 'Готовность', 'Запуск']);
+    .toEqual(['Среда', 'Силы и МТО', 'Исходная обстановка', 'События', 'Готовность', 'Запуск']);
   expect(screen.getByText(/Редакция 2 · Черновик · Руководитель учения/)).toBeTruthy();
   expect(screen.getByText(/Сохранена редакция 2/)).toBeTruthy();
 

@@ -10,6 +10,8 @@ import { bindForceToMapMarker, createScenarioForce, removeForce, upsertForce } f
 import { ForceTree } from './ForceTree';
 import { ForceEditor } from './ForceEditor';
 import { ForceKnowledgeImport } from './ForceKnowledgeImport';
+import { ForceCreateDialog } from './ForceCreateDialog';
+import { assertForceHierarchy } from './force-presets';
 import { EquipmentStep, type EquipmentStepOperations } from './EquipmentStep';
 import { FormationStep } from './FormationStep';
 import { LogisticsStep } from './LogisticsStep';
@@ -32,18 +34,19 @@ export function ForcesStep({ draft = emptyPreparationDraft(new Date(0).toISOStri
   const [tab, setTab] = useState<(typeof tabs)[number]['id']>('forces');
   const [selectedId, setSelectedId] = useState(draft.forces[0]?.id ?? '');
   const [created, setCreated] = useState<ScenarioForce | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const selected = created?.id === selectedId ? created : draft.forces.find(force => force.id === selectedId) ?? null;
 
   function add() {
-    const force = createScenarioForce(new Date().toISOString());
-    setCreated(force); setSelectedId(force.id); setError('');
+    setAdding(true); setError('');
   }
   function apply(force: ScenarioForce, markerId: string) {
     try {
       setError('');
+      assertForceHierarchy(draft.forces, force);
       onChange(markerId ? bindForceToMapMarker(draft, force, markerId) : upsertForce(draft, force));
-      setCreated(null); setSelectedId(force.id);
+      setCreated(null); setSelectedId(force.id); setAdding(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось сохранить силу');
     }
@@ -77,21 +80,24 @@ export function ForcesStep({ draft = emptyPreparationDraft(new Date(0).toISOStri
     {error && <p role="alert">{error}</p>}
     {tab === 'forces' && <section aria-label="Силы и состояние">
       <h2>Силы и состояние</h2>
+      {adding && <ForceCreateDialog draft={draft} onClose={() => setAdding(false)} onCreate={force => {
+        setCreated(force); setSelectedId(force.id); setAdding(false); setError('');
+      }} />}
       <div className="forces-layout">
-        <ForceTree forces={draft.forces} selectedId={selectedId} onSelect={id => { setSelectedId(id); setCreated(null); setError(''); }} onAdd={add} />
+        <ForceTree forces={draft.forces} sides={draft.sides} selectedId={selectedId} onSelect={id => { setSelectedId(id); setCreated(null); setAdding(false); setError(''); }} onAdd={add} />
         {selected ? <ForceEditor draft={draft} force={selected} onApply={apply} onDelete={remove} onOpenMap={onOpenMap} />
           : <p>Выберите подразделение или добавьте новое. Положение, задача и состояние сохраняются в общей редакции сценария.</p>}
       </div>
       {client && selected && <ForceKnowledgeImport client={client} sideId={selected.identity.sideId} parentNodeId={selected.identity.nodeId} onImported={imported} />}
     </section>}
-    {tab === 'equipment' && <EquipmentStep initialRows={draft.equipment.map(equipmentRowFromHolding)} operations={equipmentOperations}
+    {tab === 'equipment' && <EquipmentStep forces={draft.forces} initialRows={draft.equipment.map(equipmentRowFromHolding)} operations={equipmentOperations}
       onSave={rows => {
         try { onChange({ ...draft, equipment: rows.map(equipmentHoldingFromRow) }); setError(''); }
         catch (cause) { setError(cause instanceof Error ? cause.message : 'Ведомость не прошла проверку'); }
       }} />}
-    {tab === 'formation' && <FormationStep draft={draft} onChange={onChange}
+    {tab === 'formation' && <FormationStep draft={draft} onChange={onChange} onOpenMap={onOpenMap}
       plan={{ id: 'current', orderVersion: 1, echelons: [], reserves: [], columns: [], areas: [], controlPosts: [] }}
       issues={[]} execution={{ status: 'NOT_STARTED', positions: [] }} />}
-    {tab === 'logistics' && <LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={onChange} />}
+    {tab === 'logistics' && <LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={onChange} onOpenMap={onOpenMap} />}
   </section>;
 }

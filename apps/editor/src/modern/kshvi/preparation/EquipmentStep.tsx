@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { knownQuantity, unknownQuantity } from '@def-ops/kshvi/browser';
+import type { ScenarioForce } from '@def-ops/kshvi/preparation-draft';
+import { EQUIPMENT_CONDITIONS, type EquipmentCondition } from '../../../../../../packages/kshvi/src/forces/equipment';
 import type {
   EquipmentEditorIssue,
   EquipmentEditorRow,
   EquipmentGroupPatch,
   EquipmentGroupPreview,
   EquipmentImportResult,
+  EquipmentNullableField,
 } from '../../../../../../packages/kshvi/src/forces/equipment-editor';
+import { EquipmentCreateDialog } from './EquipmentCreateDialog';
 
 export type EquipmentStepOperations = Readonly<{
   importTable(text: string): EquipmentImportResult;
@@ -43,17 +47,30 @@ function groupNumber(value: string, field: string): number | null {
   return parsed;
 }
 
-export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
+const groupFields: Readonly<Record<EquipmentNullableField, string>> = {
+  authorized: 'Штат', actual: 'Факт', crewRequiredPerUnit: 'Экипаж на единицу', crewAssigned: 'Экипаж назначено',
+  massTonnes: 'Масса, т', lengthM: 'Длина, м', widthM: 'Ширина, м', heightM: 'Высота, м',
+  payloadTonnes: 'Грузоподъёмность, т', personnelCapacity: 'Вместимость личного состава',
+};
+const conditionLabels: Record<EquipmentCondition, string> = {
+  SERVICEABLE: 'Исправно', DEGRADED: 'Ограниченно годна', UNDER_REPAIR: 'В ремонте',
+  DAMAGED: 'Повреждено', DESTROYED: 'Утрачено', UNKNOWN: 'Неизвестно',
+};
+
+export function EquipmentStep({ initialRows, operations, onChange, onSave, forces = [] }: {
   initialRows: readonly EquipmentEditorRow[];
   operations: EquipmentStepOperations;
   onChange?: (rows: readonly EquipmentEditorRow[]) => void;
   onSave?: (rows: readonly EquipmentEditorRow[]) => void;
+  forces?: readonly ScenarioForce[];
 }) {
   const [rows, setRows] = useState<readonly EquipmentEditorRow[]>(initialRows);
   const [tableText, setTableText] = useState('');
   const [exportText, setExportText] = useState('');
-  const [mass, setMass] = useState('');
-  const [crew, setCrew] = useState('');
+  const [groupField, setGroupField] = useState<EquipmentNullableField>('authorized');
+  const [groupValue, setGroupValue] = useState('');
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+  const [adding, setAdding] = useState(false);
   const [preview, setPreview] = useState<EquipmentGroupPreview | null>(null);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +85,7 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
     try {
       const result = operations.importTable(tableText);
       updateRows(result.rows);
+      setSelectedIds([]);
       setPreview(null);
       setApplied(false);
       setExportText('');
@@ -78,8 +96,9 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
   };
   const buildPreview = () => {
     try {
-      const patch = { massTonnes: groupNumber(mass, 'массы'), crewAssigned: groupNumber(crew, 'экипажа') };
-      setPreview(operations.previewGroupChange(rows, rows.map(row => row.id), patch));
+      if (!selectedIds.length) throw new Error('Выберите хотя бы одну запись');
+      const patch: EquipmentGroupPatch = { [groupField]: groupNumber(groupValue, groupField) };
+      setPreview(operations.previewGroupChange(rows, selectedIds, patch));
       setApplied(false);
       setError(null);
     } catch (cause) {
@@ -92,12 +111,12 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
     setApplied(true);
   };
 
-  const updateQuantity = (id: string, field: 'actual' | 'SERVICEABLE', value: string) => {
+  const updateQuantity = (id: string, field: 'actual' | EquipmentCondition, value: string) => {
     const quantity = value === '' ? null : Number(value);
     if (quantity !== null && (!Number.isSafeInteger(quantity) || quantity < 0)) return;
     updateRows(rows.map(row => row.id === id ? {
       ...row,
-      ...(field === 'actual' ? { actual: quantity } : { stateCounts: { ...row.stateCounts, SERVICEABLE: quantity ?? 0 } }),
+      ...(field === 'actual' ? { actual: quantity } : { stateCounts: { ...row.stateCounts, [field]: quantity } }),
     } : row));
   };
 
@@ -110,26 +129,41 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
     <p>Штат: {quantity(authorized)}</p>
     <p>Факт: {quantity(actual)}</p>
     <p>Исправно: {quantity(serviceable)}</p>
+    <button type="button" onClick={() => {
+      if (!forces.length) { setError('Сначала добавьте силу, которой принадлежит техника'); return; }
+      setError(null); setAdding(true);
+    }}>Добавить технику</button>
     {onSave && <button type="button" onClick={() => onSave(rows)}>Применить ведомость</button>}
+    {adding && <EquipmentCreateDialog rows={rows} forces={forces} onClose={() => setAdding(false)} onCreate={row => {
+      updateRows([...rows, row]); setSelectedIds([row.id]); setAdding(false); setError(null);
+    }} />}
 
     {error && <p role="alert">{error}</p>}
     {issues.length > 0 && <ul aria-label="Ошибки ведомости" role="alert">
       {issues.map(issue => <li key={`${issue.rowId}-${issue.code}`}>{issue.message}</li>)}
     </ul>}
 
-    <table>
+    {!rows.length && <p>Ведомость пуста. Добавьте технику через мастер или импортируйте таблицу в дополнительных инструментах.</p>}
+    <div className="equipment-table-wrap"><table>
       <caption>Ведомость штат/факт/исправно</caption>
-      <thead><tr><th>Запись</th><th>Тип</th><th>Учёт</th><th>Штат</th><th>Факт</th><th>Исправно</th><th>Распределение</th></tr></thead>
+      <thead><tr><th><input type="checkbox" aria-label="Выбрать все записи" checked={rows.length > 0 && selectedIds.length === rows.length}
+        onChange={event => setSelectedIds(event.target.checked ? rows.map(row => row.id) : [])} /></th>
+        <th>Запись</th><th>Тип</th><th>Учёт</th><th>Штат</th><th>Факт</th>
+        {EQUIPMENT_CONDITIONS.map(condition => <th key={condition}>{conditionLabels[condition]}</th>)}<th>Распределение</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
+        <td><input type="checkbox" aria-label={`Выбрать ${row.id}`} checked={selectedIds.includes(row.id)} onChange={event => {
+          setSelectedIds(current => event.target.checked ? [...current, row.id] : current.filter(id => id !== row.id));
+        }} /></td>
         <td>{row.id}</td>
         <td>{row.typeTitle}</td>
         <td>{row.accounting === 'AGGREGATE' ? 'Агрегированный учёт' : 'Поштучный учёт'}</td>
         <td>{quantity(row.authorized)}</td>
         <td><input aria-label={`Факт ${row.id}`} type="number" min="0" value={row.actual ?? ''} onChange={event => updateQuantity(row.id, 'actual', event.target.value)} /></td>
-        <td><input aria-label={`Исправно ${row.id}`} type="number" min="0" value={row.stateCounts.SERVICEABLE ?? ''} onChange={event => updateQuantity(row.id, 'SERVICEABLE', event.target.value)} /></td>
+        {EQUIPMENT_CONDITIONS.map(condition => <td key={condition}><input aria-label={`${conditionLabels[condition]} ${row.id}`} type="number" min="0"
+          value={row.stateCounts[condition] ?? ''} onChange={event => updateQuantity(row.id, condition, event.target.value)} /></td>)}
         <td>{row.actual === null ? 'UNKNOWN' : `${row.distribution.reduce((sum, entry) => sum + entry.quantity, 0)} / ${row.actual}`}</td>
       </tr>)}</tbody>
-    </table>
+    </table></div>
 
     {rows.map(row => <details key={`details-${row.id}`}>
       <summary>Характеристики {row.id}</summary>
@@ -142,22 +176,24 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
       <p>Источник: {row.sourceId}; редакция {row.sourceRevision || 'UNKNOWN'}</p>
     </details>)}
 
-    <fieldset>
-      <legend>Табличный импорт и экспорт</legend>
+    <details>
+      <summary>Импорт и экспорт таблицы</summary>
       <label htmlFor="equipment-table">Таблица оснащённости</label>
       <textarea id="equipment-table" value={tableText} onChange={event => setTableText(event.target.value)} rows={5} />
       <button type="button" onClick={importRows}>Импортировать таблицу</button>
       <button type="button" onClick={() => setExportText(operations.exportTable(rows))}>Экспортировать таблицу</button>
       <label htmlFor="equipment-export">Результат экспорта</label>
       <textarea id="equipment-export" value={exportText} readOnly rows={5} />
-    </fieldset>
+    </details>
 
-    <fieldset>
-      <legend>Групповое изменение всех показанных записей</legend>
-      <label htmlFor="equipment-group-mass">Масса группы, tonne; пусто — UNKNOWN</label>
-      <input id="equipment-group-mass" value={mass} onChange={event => setMass(event.target.value)} />
-      <label htmlFor="equipment-group-crew">Экипаж группы, person; пусто — UNKNOWN</label>
-      <input id="equipment-group-crew" value={crew} onChange={event => setCrew(event.target.value)} />
+    <details open={selectedIds.length > 0}>
+      <summary>Групповое изменение выбранных записей ({selectedIds.length})</summary>
+      <label htmlFor="equipment-group-field">Параметр</label>
+      <select id="equipment-group-field" value={groupField} onChange={event => setGroupField(event.target.value as EquipmentNullableField)}>
+        {Object.entries(groupFields).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+      <label htmlFor="equipment-group-value">Значение; пусто — неизвестно</label>
+      <input id="equipment-group-value" value={groupValue} onChange={event => setGroupValue(event.target.value)} />
       <button type="button" onClick={buildPreview}>Предпросмотр группового изменения</button>
       {preview && <div>
         <p role="status">{preview.status}</p>
@@ -167,6 +203,6 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave }: {
         </li>)}</ul>
         {!applied && <button type="button" onClick={applyPreview}>Применить групповое изменение</button>}
       </div>}
-    </fieldset>
+    </details>
   </section>;
 }

@@ -32,7 +32,17 @@ function equipmentRow(): EquipmentEditorRow {
 }
 
 function baseDraft(): PreparationDraft {
-  return { ...emptyPreparationDraft(at), forces: [{ ...createScenarioForce(at, 'force-1'), identity: { ...createScenarioForce(at, 'force-1').identity, nodeId: 'hq-blue', sideId: 'blue', type: '1-я бригада' } }] };
+  const area = {
+    id: 'area-1', revision: 1, kind: 'AREA', layerId: 'REFERENCE', truth: 'PRIVATE',
+    geometry: { type: 'Polygon', coordinates: [[[35, 50], [35.1, 50], [35.1, 50.1], [35, 50]]] },
+    name: 'Район сосредоточения', sourceId: 'manual', authorId: 'author', eventId: 'manual',
+    validFrom: at, validUntil: '', state: 'PLANNED', confidence: null,
+    uncertainty: { radiusM: null, note: '' }, visibility: {}, links: {}, sideId: 'blue',
+    symbol: { id: 'area', version: '1', sideId: 'blue', status: 'APPROVED', sourceDocument: 'manual', sourcePage: 1 },
+  };
+  return { ...emptyPreparationDraft(at),
+    initialMap: { id: 'map-1', initialOperationalAt: at, markers: [area] } as unknown as PreparationDraft['initialMap'],
+    forces: [{ ...createScenarioForce(at, 'force-1'), identity: { ...createScenarioForce(at, 'force-1').identity, nodeId: 'hq-blue', sideId: 'blue', type: '1-я бригада' } }] };
 }
 
 it('редактирует факт и исправность без нарушения суммы состояний', () => {
@@ -53,10 +63,21 @@ it('назначает реальную силу в эшелон и сохран
     issues={[]} execution={{ status: 'NOT_STARTED', positions: [] }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Добавить эшелон' }));
   fireEvent.change(screen.getByLabelText('Сила эшелона'), { target: { value: 'force-1' } });
-  fireEvent.change(screen.getByLabelText('Район эшелона'), { target: { value: 'area-1' } });
-  fireEvent.change(screen.getByLabelText('Готовность эшелона'), { target: { value: '2026-11-25T07:00:00Z' } });
+  const areaSelect = screen.getByLabelText('Район эшелона');
+  expect(areaSelect.tagName).toBe('SELECT');
+  fireEvent.change(areaSelect, { target: { value: 'area-1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Применить эшелон' }));
-  expect(current.formation?.echelons[0]).toMatchObject({ forceIds: ['force-1'], areaId: 'area-1', readyAt: '2026-11-25T07:00:00Z' });
+  expect(current.formation?.echelons[0]).toMatchObject({ forceIds: ['force-1'], areaId: 'area-1', readyAt: new Date(Date.parse(at) + 3600000).toISOString() });
+});
+
+it('предлагает создать район на карте до назначения эшелона', () => {
+  const onOpenMap = vi.fn();
+  render(<FormationStep draft={{ ...baseDraft(), initialMap: null }} onChange={vi.fn()} onOpenMap={onOpenMap}
+    plan={{ id: 'legacy', orderVersion: 1, echelons: [], reserves: [], columns: [], areas: [], controlPosts: [] }}
+    issues={[]} execution={{ status: 'NOT_STARTED', positions: [] }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить эшелон' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Создать район на карте' }));
+  expect(onOpenMap).toHaveBeenCalledOnce();
 });
 
 it('рассчитывает доставку по реальному дорожному графу, транспорту и дефициту без мгновенного поступления', () => {
@@ -70,8 +91,8 @@ it('рассчитывает доставку по реальному дорож
     initialObjects: {}, algorithmVersions: { H_v: 1, G_v: 1 }, profileId: 'terrain', profileVersion: 1, weatherEffectProfileVersion: 1,
   } as unknown as TerrainState;
 
-  render(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={onChange} terrain={{ state, graph }} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Добавить заявку' }));
+  const view = render(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={onChange} terrain={{ state, graph }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Создать заявку на доставку' }));
   fireEvent.change(screen.getByLabelText('Номенклатура'), { target: { value: 'fuel' } });
   fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '400' } });
   fireEvent.change(screen.getByLabelText('Доступный остаток'), { target: { value: '1000' } });
@@ -79,14 +100,23 @@ it('рассчитывает доставку по реальному дорож
   fireEvent.change(screen.getByLabelText('Масса груза, т'), { target: { value: '40' } });
   fireEvent.change(screen.getByLabelText('Объём груза, м³'), { target: { value: '50' } });
   fireEvent.change(screen.getByLabelText('Маршрут снабжения'), { target: { value: 'route-1' } });
-  fireEvent.change(screen.getByLabelText('Требуется к'), { target: { value: '2026-11-25T07:00:00Z' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Рассчитать доставку' }));
+  fireEvent.click(screen.getByText('Транспорт и ёмкость'));
+  fireEvent.change(screen.getByLabelText('Название транспорта'), { target: { value: 'transport-1' } });
+  fireEvent.change(screen.getByLabelText('Количество ёмкости'), { target: { value: '1000' } });
+  fireEvent.change(screen.getByLabelText('Предельная масса, т'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('Предельный объём, м³'), { target: { value: '100' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить транспорт' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить возможность доставки' }));
   expect(screen.getByRole('status').textContent).toContain('06:24');
-  expect(screen.getByRole('status').textContent).toContain('Дефицит: 0');
+  expect(screen.getByRole('status').textContent).toContain('дефицит: 0');
+  expect(screen.getByRole('status').textContent).toContain('Доставка возможна');
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить заявку' }));
   expect(current.logistics?.requests[0]).toMatchObject({ resourceId: 'fuel', quantity: 400, allocatedQuantity: 400, deficit: 0, status: 'ALLOCATED' });
   expect(current.logistics?.requests[0]).not.toHaveProperty('deliveredQuantity');
+  expect(current.logistics?.transports?.[0]?.id).toBe('transport-1');
   expect(current.logistics?.routes[0]).toMatchObject({ routeId: 'route-1', status: 'OPEN' });
+  view.rerender(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={current} onChange={onChange} terrain={{ state, graph }} />);
+  expect(screen.getByRole('cell', { name: 'Топливо' })).toBeTruthy();
 });
 
 
@@ -100,15 +130,34 @@ it('использует скорость и проходимость маршр
   };
   const draft = { ...baseDraft(), initialMap: { id: 'map-1', initialOperationalAt: at, markers: [route] } } as unknown as PreparationDraft;
   let current = draft;
-  render(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={(next: PreparationDraft) => { current = next; }} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Добавить заявку' }));
+  const onChange = (next: PreparationDraft) => { current = next; };
+  const view = render(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={draft} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Создать заявку на доставку' }));
   fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '400' } });
   fireEvent.change(screen.getByLabelText('Доступный остаток'), { target: { value: '1000' } });
   fireEvent.change(screen.getByLabelText('Масса груза, т'), { target: { value: '40' } });
   fireEvent.change(screen.getByLabelText('Объём груза, м³'), { target: { value: '50' } });
   fireEvent.change(screen.getByLabelText('Маршрут снабжения'), { target: { value: 'route-1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Рассчитать доставку' }));
-  expect(screen.getByRole('status').textContent).toContain('Расчёт: OPEN');
+  fireEvent.click(screen.getByText('Транспорт и ёмкость'));
+  fireEvent.change(screen.getByLabelText('Название транспорта'), { target: { value: 'transport-1' } });
+  fireEvent.change(screen.getByLabelText('Количество ёмкости'), { target: { value: '1000' } });
+  fireEvent.change(screen.getByLabelText('Предельная масса, т'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('Предельный объём, м³'), { target: { value: '100' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить транспорт' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить возможность доставки' }));
+  expect(screen.getByRole('status').textContent).toContain('Расчёт: Доставка возможна');
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить заявку' }));
   expect(current.logistics?.routes[0]).toMatchObject({ routeId: 'route-1', status: 'OPEN' });
+  view.rerender(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={current} onChange={onChange} />);
+  expect(screen.getByRole('cell', { name: 'Топливо' })).toBeTruthy();
+  expect(screen.getByText('Дорога 1: открыт')).toBeTruthy();
+});
+
+it('предлагает маршрут на исходной карте до расчёта доставки', () => {
+  const onOpenMap = vi.fn();
+  render(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={baseDraft()} onChange={vi.fn()} onOpenMap={onOpenMap} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Создать заявку на доставку' }));
+  expect(screen.queryByRole('button', { name: 'Проверить возможность доставки' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Создать маршрут на карте' }));
+  expect(onOpenMap).toHaveBeenCalledOnce();
 });

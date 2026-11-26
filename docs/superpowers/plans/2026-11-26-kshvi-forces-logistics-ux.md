@@ -1,6 +1,6 @@
 # КШВИ: предметные редакторы сил и МТО — план реализации
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Заменить текстовый ввод внутренних значений предметными мастерами, таблицами и преднастройками во всех четырёх вкладках сил и МТО, а шесть этапов подготовки разместить в одной строке.
 
@@ -36,7 +36,7 @@
 
 **Interfaces:** текущие незакоммиченные исправления выбора OSM и минимального масштаба, уже проверенные на реальном каталоге. Новые задачи сил и МТО их не меняют.
 
-- [ ] **Step 1: Повторить только проверки OSM**
+- [x] **Step 1: Повторить только проверки OSM**
 
 ```bash
 npx vitest run apps/editor/tests/kshvi-environment-selection.test.tsx apps/editor/tests/kshvi-initial-map-canvas.test.ts apps/editor/tests/kshvi-map-resource-urls.test.ts apps/editor/tests/kshvi-preparation-environment.test.tsx 2>&1 | grep -E "Test Files|Tests |FAIL"
@@ -45,7 +45,7 @@ npm run typecheck 2>&1 | tail -3
 
 Expected: 4 файла, 9 тестов passed, `tsc` без ошибок.
 
-- [ ] **Step 2: Зафиксировать OSM отдельным коммитом**
+- [x] **Step 2: Зафиксировать OSM отдельным коммитом**
 
 ```bash
 git add apps/editor/src/modern/kshvi/preparation/EnvironmentSelectionEditor.tsx apps/editor/src/modern/kshvi/preparation/InitialMapCanvas.tsx apps/editor/tests/kshvi-environment-selection.test.tsx apps/editor/tests/kshvi-initial-map-canvas.test.ts docs/img/modern-kshvi-preparation.jpg docs/superpowers/specs/2026-11-26-kshvi-environment-shared-workspace-design.md docs/system.md docs/system.pdf docs/system.docx
@@ -66,7 +66,7 @@ git commit -m "КШВИ: восстановить слой OSM в среде"
 - Consumes: существующие шесть `preparationSteps` и четыре `.force-step-tabs`.
 - Produces: одна строка этапов при 1440 × 900; мобильная прокрутка сохраняется.
 
-- [ ] **Step 1: Добавить failing-тест компоновки**
+- [x] **Step 1: Добавить failing-тест компоновки**
 
 ```ts
 import { readFileSync } from 'node:fs';
@@ -80,12 +80,12 @@ it('размещает шесть этапов и четыре вкладки в
 });
 ```
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-preparation-layout.test.ts`
 Expected: FAIL — CSS содержит `repeat(5, minmax(0, 1fr))` и отсутствует `repeat(6, minmax(0, 1fr))`.
 
-- [ ] **Step 3: Исправить только число колонок**
+- [x] **Step 3: Исправить только число колонок**
 
 ```css
 .preparation-steps {
@@ -98,12 +98,12 @@ Expected: FAIL — CSS содержит `repeat(5, minmax(0, 1fr))` и отсу�
 
 Существующее правило `@media (max-width: 720px) { .preparation-steps { display: flex; overflow-x: auto; } }` не изменять.
 
-- [ ] **Step 4: Проверить PASS**
+- [x] **Step 4: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-preparation-layout.test.ts`
 Expected: 1 test passed.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -119,7 +119,7 @@ Expected: 1 test passed.
 - `applyMoralePreset(value: MoralePsychState, id: MoralePresetId | 'REPORT' | 'CUSTOM'): MoralePsychState`.
 - `MORALE_PRESETS[id].values` содержит все `MORALE_COMPONENT_NAMES`.
 
-- [ ] **Step 1: Добавить failing-тесты**
+- [x] **Step 1: Добавить failing-тесты**
 
 ```ts
 import { expect, it } from 'vitest';
@@ -146,12 +146,12 @@ it('сохраняет отсутствие доклада и ручные зн�
 });
 ```
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-morale-presets.test.ts`
 Expected: FAIL — `morale-presets.ts` отсутствует.
 
-- [ ] **Step 3: Реализовать преднастройки**
+- [x] **Step 3: Реализовать преднастройки**
 
 ```ts
 import { MORALE_COMPONENT_NAMES, type MoraleComponentName, type MoraleComponents, type MoralePsychState } from '../../../../../../packages/kshvi/src/forces/morale-model';
@@ -181,7 +181,7 @@ export function applyMoralePreset(value: MoralePsychState, id: MoralePresetId | 
 }
 ```
 
-- [ ] **Step 4: Добавить выбор в `MoralePsychEditor`**
+- [x] **Step 4: Добавить выбор в `MoralePsychEditor`**
 
 В начало fieldset после пояснения добавить:
 
@@ -203,12 +203,12 @@ const [preset, setPreset] = useState<MoralePresetId | 'REPORT' | 'CUSTOM'>('CUST
 
 После ручного изменения любого ползунка вызывать `setPreset('CUSTOM')` вместе с `onChange`.
 
-- [ ] **Step 5: Проверить PASS**
+- [x] **Step 5: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-morale-presets.test.ts`
 Expected: 2 tests passed.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -228,7 +228,7 @@ Expected: 2 tests passed.
 - `createForceFromPreset({ at, forces, sideId, level, service, title?, moralePreset }): ScenarioForce`.
 - `assertForceHierarchy(forces, candidate): void`.
 
-- [ ] **Step 1: Добавить failing-тесты помощников**
+- [x] **Step 1: Добавить failing-тесты помощников**
 
 ```ts
 import { expect, it } from 'vitest';
@@ -256,12 +256,12 @@ it('формирует порядковый номер и запрещает ц�
 
 Дополнить `force-presets.ts` типом `ForceCreateInput = { at: string; forces: readonly ScenarioForce[]; sideId: string; level: ForceLevel; service: string; title?: string; moralePreset: MoralePresetId | 'REPORT' }`.
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-force-presets.test.ts`
 Expected: FAIL — `force-presets.ts` отсутствует.
 
-- [ ] **Step 3: Реализовать `force-presets.ts`**
+- [x] **Step 3: Реализовать `force-presets.ts`**
 
 ```ts
 import type { JsonValue } from '../../../../../../packages/kshvi/src/model/types';
@@ -310,7 +310,7 @@ export function assertForceHierarchy(forces: readonly ScenarioForce[], candidate
 }
 ```
 
-- [ ] **Step 4: Добавить `ForceCreateDialog`**
+- [x] **Step 4: Добавить `ForceCreateDialog`**
 
 Компонент принимает `{ draft, onCreate(force), onClose }`, содержит `sideId`, `level`, `service`, `title`, `moralePreset` и создаёт силу только по кнопке **«Создать силу»**:
 
@@ -356,7 +356,7 @@ export function ForceCreateDialog({ draft, onCreate, onClose }: {
 
 `ForcesStep.add()` открывает диалог. `onCreate` вызывает `setCreated(force)`, `setSelectedId(force.id)` и закрывает диалог. Сохранение в общий draft остаётся только в `apply`.
 
-- [ ] **Step 5: Заменить технические поля редактора**
+- [x] **Step 5: Заменить технические поля редактора**
 
 В `ForceEditor`:
 
@@ -377,16 +377,16 @@ export function ForceCreateDialog({ draft, onCreate, onClose }: {
 </select>
 ```
 
-- [ ] **Step 6: Обновить интеграционный тест создания**
+- [x] **Step 6: Обновить интеграционный тест создания**
 
 В `kshvi-force-editor.test.tsx` после «Добавить силу» выбрать сторону `blue` в диалоге и нажать «Создать силу». Поле `Инстанция силы` находится в дополнительных параметрах; проверить системное значение `node-${force.id}` вместо удалённого обязательного ввода. Добавить ожидание, что `applyMoralePreset(initialMoralePsych(force.id, at), 'STABLE')` дало известную компоненту МПС.
 
-- [ ] **Step 7: Проверить PASS**
+- [x] **Step 7: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-force-presets.test.ts apps/editor/tests/kshvi-force-editor.test.tsx apps/editor/tests/kshvi-morale-presets.test.ts`
 Expected: все перечисленные тесты passed; старая связь позиции `marker.links.forceId` сохранена.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -405,7 +405,7 @@ Expected: все перечисленные тесты passed; старая св
 - `newEquipmentRow({ rows, forceId, typeId?, typeTitle, accounting, authorized, actual, stateCounts }): EquipmentEditorRow`.
 - `EquipmentStep` дополнительно принимает `forces: readonly ScenarioForce[]`.
 
-- [ ] **Step 1: Добавить failing-тесты**
+- [x] **Step 1: Добавить failing-тесты**
 
 ```ts
 import { expect, it } from 'vitest';
@@ -430,12 +430,12 @@ it('повторно использует тип, но создаёт новую
 });
 ```
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-equipment-type-options.test.ts`
 Expected: FAIL — помощник отсутствует.
 
-- [ ] **Step 3: Реализовать варианты и создание строки**
+- [x] **Step 3: Реализовать варианты и создание строки**
 
 ```ts
 import { createEquipmentRowsFromTemplate, type EquipmentEditorRow } from '../../../../../../packages/kshvi/src/forces/equipment-editor';
@@ -468,7 +468,7 @@ export function newEquipmentRow(input: {
 }
 ```
 
-- [ ] **Step 4: Добавить мастер техники**
+- [x] **Step 4: Добавить мастер техники**
 
 `EquipmentCreateDialog` получает `{ rows, forces, onCreate(row), onClose }`. Создать поля силы, существующего типа, нового названия, учёта, штата, факта и шести состояний. По кнопке **«Добавить технику»** вызывается `newEquipmentRow`. Названия состояний:
 
@@ -481,7 +481,7 @@ const stateLabels = {
 
 `EquipmentStep` добавляет строку через `updateRows([...rows, row])`, принимает `forces: readonly ScenarioForce[] = []` и передаёт их диалогу. Значение по умолчанию сохраняет совместимость существующих тестов и вызовов. `ForcesStep` передаёт `forces={draft.forces}`. Если сил нет, вместо диалога показывается «Сначала добавьте силу».
 
-- [ ] **Step 5: Переделать групповое изменение**
+- [x] **Step 5: Переделать групповое изменение**
 
 Добавить состояния `selectedIds`, `groupField: EquipmentNullableField`, `groupValue`. В каждой строке показать checkbox с `aria-label={`Выбрать ${row.id}`}`. Блок озаглавить **«Групповое изменение выбранных записей»**. Поля:
 
@@ -498,7 +498,7 @@ const stateLabels = {
 
 CSV и групповой блок поместить в отдельные `<details>`; таблица и «Добавить технику» остаются основным содержимым.
 
-- [ ] **Step 6: Добавить UI-проверки**
+- [x] **Step 6: Добавить UI-проверки**
 
 В `kshvi-equipment.test.tsx` проверить:
 
@@ -509,12 +509,12 @@ CSV и групповой блок поместить в отдельные `<de
 
 Существующий тест группового UNKNOWN заменить последовательностью: выбрать обе строки, параметр `massTonnes`, пустое значение, предпросмотр, применение. Ожидания `row-1.massTonnes: 8 → UNKNOWN` сохранить.
 
-- [ ] **Step 7: Проверить PASS**
+- [x] **Step 7: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-equipment-type-options.test.ts apps/editor/tests/kshvi-equipment.test.tsx apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx`
 Expected: все перечисленные тесты passed.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -530,7 +530,7 @@ Expected: все перечисленные тесты passed.
 - `FormationStep` и `FormationEditor` принимают `onOpenMap?(): void`.
 - Район — `select` по `draft.initialMap.markers` с `kind` `AREA|BOUNDARY` и геометрией.
 
-- [ ] **Step 1: Изменить тест на dropdown**
+- [x] **Step 1: Изменить тест на dropdown**
 
 В `baseDraft()` добавить `initialMap` с объектом:
 
@@ -547,12 +547,12 @@ const area = {
 
 В тесте эшелона проверить, что `Район эшелона` является `HTMLSelectElement`, выбрать `area-1`, не менять срок готовности и ожидать `readyAt = new Date(Date.parse(at) + 3600000).toISOString()`. Добавить отдельное ожидание кнопки **«Создать район на карте»** для `baseDraft()` без `initialMap`.
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx -t 'эшелон'`
 Expected: FAIL — поле района пока `input`, срок совпадает с `draft.updatedAt`.
 
-- [ ] **Step 3: Реализовать выбор района и переход**
+- [x] **Step 3: Реализовать выбор района и переход**
 
 В `FormationEditor` заменить состояние `readyAt` на `draft.updatedAt + 1 час` и блок района на:
 
@@ -574,12 +574,12 @@ const areas = draft.initialMap?.markers.filter(marker => ['AREA', 'BOUNDARY'].in
 
 `FormationStep` пробрасывает `onOpenMap`; `ForcesStep` передаёт существующий callback в оба места. `addEchelon` не менять.
 
-- [ ] **Step 4: Проверить PASS**
+- [x] **Step 4: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx -t 'эшелон'`
 Expected: тесты эшелона passed, произвольный идентификатор не требуется.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -601,7 +601,7 @@ Expected: тесты эшелона passed, произвольный идент�
 - `emptySupplyPlan().transports` — `[]`.
 - Локальный список транспорта передаётся в `planSupplyDelivery({ transports })`.
 
-- [ ] **Step 1: Добавить failing-тесты ресурсов и пустого транспорта**
+- [x] **Step 1: Добавить failing-тесты ресурсов и пустого транспорта**
 
 ```ts
 import { expect, it } from 'vitest';
@@ -617,12 +617,12 @@ it('даёт русские номенклатуры и единицы без р
 });
 ```
 
-- [ ] **Step 2: Проверить FAIL**
+- [x] **Step 2: Проверить FAIL**
 
 Run: `npx vitest run apps/editor/tests/kshvi-supply-resources.test.ts`
 Expected: FAIL — `supply-resources.ts` отсутствует, `emptySupplyPlan()` содержит `transport-1`.
 
-- [ ] **Step 3: Реализовать ресурсы и удалить скрытую ёмкость**
+- [x] **Step 3: Реализовать ресурсы и удалить скрытую ёмкость**
 
 ```ts
 export const SUPPLY_RESOURCES = {
@@ -638,7 +638,7 @@ export type SupplyResourceId = keyof typeof SUPPLY_RESOURCES;
 
 `emptySupplyPlan()` возвращает `transports: []`; остальные поля не менять.
 
-- [ ] **Step 4: Реализовать предусловия и предметную форму**
+- [x] **Step 4: Реализовать предусловия и предметную форму**
 
 В `SupplyRequestEditor`:
 
@@ -659,7 +659,7 @@ export type SupplyResourceId = keyof typeof SUPPLY_RESOURCES;
 
 Основная кнопка в `LogisticsEditor` — **«Создать заявку на доставку»**, расчёт — **«Проверить возможность доставки»**. `LogisticsStep` и `ForcesStep` пробрасывают `onOpenMap`.
 
-- [ ] **Step 5: Добавить явный транспорт**
+- [x] **Step 5: Добавить явный транспорт**
 
 Добавить в `SupplyRequestEditor` состояние и импорт `type SupplyTransport` из `packages/kshvi/src/logistics/supply-request`:
 
@@ -688,7 +688,7 @@ const deliveryStatusLabels: Readonly<Record<SupplyDeliveryPreview['status'], str
 // В JSX: <p role="status">Расчёт: {deliveryStatusLabels[preview.status]}; прибытие: {preview.arrivalAt ?? 'неизвестно'}; дефицит: {preview.request.deficit} {unit}; выделено: {preview.request.allocatedQuantity} {unit}</p>
 ```
 
-- [ ] **Step 6: Обновить тесты доставки**
+- [x] **Step 6: Обновить тесты доставки**
 
 В обоих существующих тестах расчёта явно добавить транспорт `transport-1` с ёмкостями `1000 / 100 / 100` через UI, затем выполнить прежние количество, остаток, массу, объём и маршрут. Проверить:
 
@@ -698,12 +698,12 @@ const deliveryStatusLabels: Readonly<Record<SupplyDeliveryPreview['status'], str
 - русские статусы видны вместо `OPEN`;
 - при `draft.initialMap = null` видна кнопка «Создать маршрут на карте», а расчёт не вызывается.
 
-- [ ] **Step 7: Проверить PASS**
+- [x] **Step 7: Проверить PASS**
 
 Run: `npx vitest run apps/editor/tests/kshvi-supply-resources.test.ts apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx`
 Expected: все перечисленные тесты passed; скрытая ёмкость не используется.
 
-- [ ] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
+- [x] **Checkpoint:** сохранить изменения в рабочем дереве без коммита; `docs/system.*` обновляется в итоговом коммите.
 
 ---
 
@@ -722,7 +722,7 @@ Expected: все перечисленные тесты passed; скрытая ё
 - Четыре вкладки работают на одном `PreparationDraft`.
 - Все шесть этапов видны в одной строке при 1440 × 900.
 
-- [ ] **Step 1: Запустить затронутые тесты и типизацию**
+- [x] **Step 1: Запустить затронутые тесты и типизацию**
 
 ```bash
 npx vitest run apps/editor/tests/kshvi-preparation-layout.test.ts apps/editor/tests/kshvi-morale-presets.test.ts apps/editor/tests/kshvi-force-presets.test.ts apps/editor/tests/kshvi-force-editor.test.tsx apps/editor/tests/kshvi-forces.test.tsx apps/editor/tests/kshvi-equipment-type-options.test.ts apps/editor/tests/kshvi-equipment.test.tsx apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx apps/editor/tests/kshvi-supply-resources.test.ts 2>&1 | grep -E "Test Files|Tests |FAIL"
@@ -731,7 +731,7 @@ npm run typecheck 2>&1 | tail -3
 
 Expected: все файлы и тесты passed, `tsc` без ошибок.
 
-- [ ] **Step 2: Выполнить визуальную приёмку**
+- [x] **Step 2: Выполнить визуальную приёмку**
 
 Playwright при 1440 × 900 на реальном локальном сервере:
 
@@ -744,7 +744,7 @@ Playwright при 1440 × 900 на реальном локальном серв�
 
 Expected: сценарий завершается без `pageerror` и HTTP 5xx; снимки имеют 1440 × 900 и проверены визуально.
 
-- [ ] **Step 3: Обновить описание**
+- [x] **Step 3: Обновить описание**
 
 В `docs/system.md` описать мастер силы, четыре преднастройки МПС как учебные допущения, добавление и повторное использование типов техники, групповое изменение выбранных строк, районы из исходной карты, предусловия доставки и отсутствие скрытой транспортной ёмкости. Отдельно описать шесть этапов в одной строке. Подписи изображений должны соответствовать только видимому содержимому.
 
@@ -754,11 +754,11 @@ PATH="$PWD/.worktrees/kshvi-full-release/.tmp/tools/pandoc/pandoc-3.14-arm64/bin
 
 Проверить новые фразы в PDF/DOCX через `pypdf` и `python-docx`; проверить размеры трёх JPEG.
 
-- [ ] **Step 4: Завершить план и очистить временные файлы**
+- [x] **Step 4: Завершить план и очистить временные файлы**
 
 Отметить все пункты плана `[x]`. Удалить `scripts/.tmp-kshvi-forces-ux-acceptance.mjs`, остановить только запущенные для приёмки процессы. Выполнить `git diff --check` и убедиться, что `recovery-drill.json` не добавлен.
 
-- [ ] **Step 5: Единый коммит после обновления описания**
+- [x] **Step 5: Единый коммит после обновления описания**
 
 ```bash
 git add apps/editor/src/modern/kshvi/preparation/preparation.css apps/editor/src/modern/kshvi/preparation/morale-presets.ts apps/editor/src/modern/kshvi/preparation/MoralePsychEditor.tsx apps/editor/src/modern/kshvi/preparation/force-presets.ts apps/editor/src/modern/kshvi/preparation/ForceCreateDialog.tsx apps/editor/src/modern/kshvi/preparation/ForcesStep.tsx apps/editor/src/modern/kshvi/preparation/ForceEditor.tsx apps/editor/src/modern/kshvi/preparation/equipment-type-options.ts apps/editor/src/modern/kshvi/preparation/EquipmentCreateDialog.tsx apps/editor/src/modern/kshvi/preparation/EquipmentStep.tsx apps/editor/src/modern/kshvi/preparation/FormationEditor.tsx apps/editor/src/modern/kshvi/preparation/FormationStep.tsx apps/editor/src/modern/kshvi/preparation/supply-resources.ts apps/editor/src/modern/kshvi/preparation/logistics-operations.ts apps/editor/src/modern/kshvi/preparation/SupplyRequestEditor.tsx apps/editor/src/modern/kshvi/preparation/LogisticsEditor.tsx apps/editor/src/modern/kshvi/preparation/LogisticsStep.tsx apps/editor/tests/kshvi-preparation-layout.test.ts apps/editor/tests/kshvi-morale-presets.test.ts apps/editor/tests/kshvi-force-presets.test.ts apps/editor/tests/kshvi-force-editor.test.tsx apps/editor/tests/kshvi-forces.test.tsx apps/editor/tests/kshvi-equipment-type-options.test.ts apps/editor/tests/kshvi-equipment.test.tsx apps/editor/tests/kshvi-equipment-formation-logistics.test.tsx apps/editor/tests/kshvi-supply-resources.test.ts docs/system.md docs/system.pdf docs/system.docx docs/img/modern-kshvi-forces.jpg docs/img/kshvi-equipment-editor.jpg docs/img/kshvi-supply-editor.jpg docs/superpowers/plans/2026-11-26-kshvi-forces-logistics-ux.md

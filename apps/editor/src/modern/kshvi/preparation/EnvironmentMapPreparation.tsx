@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentWeather } from '../../../../../../packages/kshvi/src/environment/provider';
 import { approveInitialMap, createInitialSituationMap, type ApprovedInitialMap, type InitialSituationMap } from '../../../../../../packages/kshvi/src/scenario/initial-map';
 import { hashCanonical } from '../../../../../../packages/kshvi/src/scenario/initial-map-hash';
@@ -221,8 +221,10 @@ export function EnvironmentMapPreparation({
     audienceId: JSON.stringify([item.userId, item.roleAssignmentId, item.instanceId]),
   })));
   const savedMap = draft.initialMap ?? (sealedMap?.environment.snapshotId === snapshotId ? sealedMap : undefined);
-  const map = mapEdit?.environment.snapshotId === current?.snapshot.id ? mapEdit
-    : savedMap ?? (mapOpen && current && symbols ? makeInitialMap(card.id, revision, current.snapshot, current.weather, symbols, card.startsAt, draft.sides) : null);
+  const generatedMap = useMemo(() => mapOpen && current && symbols
+    ? makeInitialMap(card.id, revision, current.snapshot, current.weather, symbols, card.startsAt, draft.sides)
+    : null, [mapOpen, current, symbols, card.id, revision, card.startsAt, draft.sides]);
+  const map = mapEdit?.environment.snapshotId === current?.snapshot.id ? mapEdit : savedMap ?? generatedMap;
   const editing = (canEdit || dirty || busy) && !initialMapOnly && (!snapshotId || editOpen);
   return <section className="kshvi-environment-preparation" aria-labelledby="environment-preparation-title">
     {!initialMapOnly && <>

@@ -42,11 +42,12 @@ type LogisticsStepProps = Readonly<{
   draft?: PreparationDraft;
   onChange?(draft: PreparationDraft): void;
   terrain?: Readonly<{ state: TerrainState; graph: RouteGraph }>;
+  onOpenMap?(): void;
 }>;
 
 /** Только браузерная проекция серверных данных, без собственного списания или подтверждения поступления. */
-export function LogisticsStep({ requests, movements, balances, repairs, onAdvanceSupply, onRequestRepair, draft, onChange, terrain }: LogisticsStepProps) {
-  if (draft) return <LogisticsEditor draft={draft} onChange={onChange ?? (() => {})} terrain={terrain} />;
+export function LogisticsStep({ requests, movements, balances, repairs, onAdvanceSupply, onRequestRepair, draft, onChange, terrain, onOpenMap }: LogisticsStepProps) {
+  if (draft) return <LogisticsEditor draft={draft} onChange={onChange ?? (() => {})} terrain={terrain} onOpenMap={onOpenMap} />;
   return <section aria-label="Материально-техническое обеспечение">
     <h2>Материально-техническое обеспечение</h2>
     <h3>Заявки и приоритеты</h3>

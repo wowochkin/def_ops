@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   type EquipmentEditorRow,
 } from '../../../packages/kshvi/src/forces/equipment-editor';
 import { EquipmentStep, type EquipmentStepOperations } from '../src/modern/kshvi/preparation/EquipmentStep';
+import { createScenarioForce } from '../src/modern/kshvi/preparation/force-operations';
 
 afterEach(cleanup);
 
@@ -56,24 +57,46 @@ describe('шаг технической оснащённости', () => {
     expect(screen.getByText('Задачи: CROSSING_BUILD, TRANSPORT')).toBeTruthy();
   });
 
-  it('показывает групповой UNKNOWN до применения и затем обновляет строки', () => {
+  it('показывает групповой UNKNOWN только выбранного параметра и строк', () => {
     const onChange = vi.fn();
     render(<EquipmentStep initialRows={[row(), row({ id: 'row-2', actual: null, stateCounts: counts(0), crewAssigned: null })]} operations={operations} onChange={onChange} />);
+    fireEvent.click(screen.getByLabelText('Выбрать row-1'));
+    fireEvent.change(screen.getByLabelText('Параметр'), { target: { value: 'massTonnes' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр группового изменения' }));
     expect(screen.getByRole('status').textContent).toContain('REQUIRES_REVIEW');
     expect(screen.getByText('row-1.massTonnes: 8 → UNKNOWN')).toBeTruthy();
-    expect(screen.getByText('row-1.crewAssigned: 4 → UNKNOWN')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Применить групповое изменение' })).toBeTruthy();
+    expect(screen.queryByText('row-1.crewAssigned: 4 → UNKNOWN')).toBeNull();
+    expect(screen.queryByText('row-2.massTonnes: 8 → UNKNOWN')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Применить групповое изменение' }));
-    expect(onChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'row-1', massTonnes: null, crewAssigned: null })]));
+    expect(onChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'row-1', massTonnes: null })]));
+    expect(onChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'row-2', massTonnes: 8 })]));
     expect(screen.getByText('row-1.massTonnes: 8 → UNKNOWN')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Применить групповое изменение' })).toBeNull();
+  });
+
+  it('добавляет технику через мастер без CSV', () => {
+    const force = createScenarioForce('2030-01-01T00:00:00Z', 'force-1');
+    const onChange = vi.fn();
+    render(<EquipmentStep initialRows={[]} forces={[force]} operations={operations} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить технику' }));
+    const dialog = screen.getByRole('group', { name: 'Добавить технику' });
+    fireEvent.change(within(dialog).getByLabelText('Название нового типа'), { target: { value: 'Автомобиль учебный' } });
+    fireEvent.change(within(dialog).getByLabelText('Штат'), { target: { value: '4' } });
+    fireEvent.change(within(dialog).getByLabelText('Факт'), { target: { value: '4' } });
+    fireEvent.change(within(dialog).getByLabelText('Исправно'), { target: { value: '4' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить технику' }));
+    const rows = onChange.mock.calls.at(-1)?.[0] as readonly EquipmentEditorRow[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ forceId: 'force-1', typeTitle: 'Автомобиль учебный', authorized: 4, actual: 4,
+      sourceId: 'manual-equipment-entry', sourceRevision: 1 });
+    expect(rows[0]!.typeSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('импортирует и экспортирует таблицу с UNKNOWN без Node API', () => {
     const importedRow = row({ id: 'imported-row', actual: null, stateCounts: counts(0), massTonnes: null });
     const csv = exportEquipmentTable([importedRow]);
     render(<EquipmentStep initialRows={[]} operations={operations} />);
+    fireEvent.click(screen.getByText('Импорт и экспорт таблицы'));
     fireEvent.change(screen.getByLabelText('Таблица оснащённости'), { target: { value: csv } });
     fireEvent.click(screen.getByRole('button', { name: 'Импортировать таблицу' }));
     expect(screen.getByText('imported-row')).toBeTruthy();
