@@ -42,6 +42,9 @@ export function planSupplyDelivery(input: Readonly<{
     elapsedMinutes: 0,
     purpose: 'SUPPLY',
   });
+  const availableQuantity = input.availableQuantity === undefined
+    ? input.plan?.reserves[request.resourceId] ?? null
+    : input.availableQuantity;
   const routeStatus: SupplyDeliveryPreview['routeStatus'] = route.status === 'OPEN' ? 'OPEN' : route.status === 'CLOSED' ? 'CLOSED' : 'UNKNOWN';
   const distanceMeters = route.remainingMeters;
   const durationMinutes = route.costMinutes;
@@ -55,12 +58,11 @@ export function planSupplyDelivery(input: Readonly<{
       ...base,
       status: route.status === 'OPEN' ? 'CLOSED' : route.status,
       request: { ...request, status: route.status === 'REQUIRES_REVIEW' ? 'REQUIRES_REVIEW' : 'BLOCKED', allocatedQuantity: 0, deficit: request.quantity },
-      remainingQuantity: input.availableQuantity ?? input.plan?.reserves[request.resourceId] ?? null,
+      remainingQuantity: availableQuantity,
       issues: route.status === 'OPEN' ? ['Выбранный маршрут не входит в доступный путь доставки'] : [...route.explanation],
     };
   }
 
-  const availableQuantity = input.availableQuantity ?? input.plan?.reserves[request.resourceId] ?? null;
   const allocation = allocateSupplyRequests([request], {
     availableQuantity,
     transports: input.transports ?? input.plan?.transports ?? [],
@@ -72,9 +74,10 @@ export function planSupplyDelivery(input: Readonly<{
   const allocatedQuantity = allocation.allocations.reduce((sum, item) => sum + item.quantity, 0);
   const remainingQuantity = availableQuantity === null ? null : Math.max(0, availableQuantity - allocatedQuantity);
   const late = arrivalAt !== null && Date.parse(arrivalAt) > Date.parse(request.requiredBy);
+  const needsReview = allocated.status === 'REQUIRES_REVIEW' || allocated.status === 'BLOCKED';
   return {
     ...base,
-    status: late ? 'LATE' : 'OPEN',
+    status: needsReview ? 'REQUIRES_REVIEW' : late ? 'LATE' : 'OPEN',
     request: allocated,
     allocations: allocation.allocations,
     transports: allocation.transports,

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { emptyPreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { InitialSituationMap } from '../../../packages/kshvi/src/scenario/initial-map';
 import { ForcesStep } from '../src/modern/kshvi/preparation/ForcesStep';
+import { createScenarioForce } from '../src/modern/kshvi/preparation/force-operations';
 
 afterEach(cleanup);
 
@@ -52,6 +53,31 @@ it('создаёт реальную силу с составом, состоян
   rerender(<ForcesStep draft={current} onChange={onChange} onOpenMap={vi.fn()} />);
   expect(screen.getByDisplayValue('1-я бригада')).toBeTruthy();
   expect(screen.getByDisplayValue('Занять рубеж')).toBeTruthy();
+});
+
+it('мастер принимает родителя, состав, позицию и задачу до сохранения', () => {
+  const parent = createScenarioForce(at, 'parent');
+  const current = {
+    ...draftWithMap(),
+    forces: [{ ...parent, identity: { ...parent.identity, type: '1-я дивизия', sideId: 'blue', organizationalLevel: 'DIVISION' as const } }],
+  };
+  const onChange = vi.fn();
+  render(<ForcesStep draft={current} onChange={onChange} onOpenMap={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить силу' }));
+  const dialog = screen.getByLabelText('Новая сила');
+  fireEvent.change(within(dialog).getByLabelText('Родительская инстанция'), { target: { value: 'parent' } });
+  fireEvent.change(within(dialog).getByLabelText('Личный состав'), { target: { value: '100' } });
+  fireEvent.change(within(dialog).getByLabelText('Позиция на карте'), { target: { value: 'position-1' } });
+  fireEvent.change(within(dialog).getByLabelText('Боевая задача'), { target: { value: 'Держать рубеж' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Создать силу' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Применить данные силы' }));
+  const saved = onChange.mock.calls.at(-1)?.[0] as PreparationDraft;
+  const force = saved.forces.find(item => item.id !== 'parent')!;
+  expect(force.identity.parentId).toBe('parent');
+  expect(force.identity.type).toBe('1-я бригада, общевойсковые');
+  expect(force.composition.personnel[0]).toMatchObject({ quantity: 100 });
+  expect(force.position.task).toEqual({ status: 'KNOWN', value: { title: 'Держать рубеж', markerId: 'position-1' } });
+  expect(saved.initialMap?.markers[0]?.links.forceId).toBe(force.id);
 });
 
 it('не удаляет силу вместе со связанными записями без явного перечня последствий', () => {

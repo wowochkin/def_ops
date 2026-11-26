@@ -1,6 +1,26 @@
 import { createEquipmentRowsFromTemplate, type EquipmentEditorRow } from '../../../../../../packages/kshvi/src/forces/equipment-editor';
 import { hashCanonical } from '../../../../../../packages/kshvi/src/scenario/initial-map-hash';
 
+const OTHER_CONDITIONS = ['DEGRADED', 'UNDER_REPAIR', 'DAMAGED', 'DESTROYED', 'UNKNOWN'] as const;
+
+export type ServiceableReconcile = Readonly<{
+  rowId: string;
+  current: number | null;
+  proposed: number | null;
+  reason: 'OK' | 'UNKNOWN' | 'NEGATIVE';
+}>;
+
+export function proposeServiceableReconcile(row: EquipmentEditorRow): ServiceableReconcile {
+  const others = OTHER_CONDITIONS.map(name => row.stateCounts[name]);
+  const current = row.stateCounts.SERVICEABLE;
+  if (row.actual === null || others.some(value => value === null)) {
+    return { rowId: row.id, current, proposed: null, reason: 'UNKNOWN' };
+  }
+  const knownOthers = others.flatMap(value => value === null ? [] : [value]);
+  const proposed = row.actual - knownOthers.reduce((sum, value) => sum + value, 0);
+  return { rowId: row.id, current, proposed, reason: proposed < 0 ? 'NEGATIVE' : 'OK' };
+}
+
 export function equipmentTypeOptions(rows: readonly EquipmentEditorRow[]): readonly { typeId: string; title: string }[] {
   const types = new Map<string, string>();
   for (const row of rows) if (!types.has(row.typeId)) types.set(row.typeId, row.typeTitle);

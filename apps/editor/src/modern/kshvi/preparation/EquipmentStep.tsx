@@ -11,6 +11,7 @@ import type {
   EquipmentNullableField,
 } from '../../../../../../packages/kshvi/src/forces/equipment-editor';
 import { EquipmentCreateDialog } from './EquipmentCreateDialog';
+import { proposeServiceableReconcile, type ServiceableReconcile } from './equipment-type-options';
 
 export type EquipmentStepOperations = Readonly<{
   importTable(text: string): EquipmentImportResult;
@@ -74,6 +75,7 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave, force
   const [preview, setPreview] = useState<EquipmentGroupPreview | null>(null);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconcile, setReconcile] = useState<readonly ServiceableReconcile[] | null>(null);
   useEffect(() => setRows(initialRows), [initialRows]);
   const issues = operations.validateRows(rows);
 
@@ -129,6 +131,28 @@ export function EquipmentStep({ initialRows, operations, onChange, onSave, force
     <p>Штат: {quantity(authorized)}</p>
     <p>Факт: {quantity(actual)}</p>
     <p>Исправно: {quantity(serviceable)}</p>
+    <button type="button" onClick={() => setReconcile(rows.map(proposeServiceableReconcile))}>Показать сверку исправности</button>
+    {reconcile && <div>
+      <ul aria-label="Сверка исправности">{reconcile.map(item => {
+        const title = rows.find(row => row.id === item.rowId)?.typeTitle ?? item.rowId;
+        const text = item.reason === 'OK'
+          ? `${title}: исправно ${item.current ?? 'неизвестно'} → ${item.proposed}`
+          : item.reason === 'NEGATIVE'
+            ? `${title}: сверка дала бы ${item.proposed}, применение запрещено`
+            : `${title}: сверка невозможна, есть неизвестные количества`;
+        return <li key={item.rowId}>{text}</li>;
+      })}</ul>
+      <button type="button" disabled={!reconcile.some(item => item.reason === 'OK')} onClick={() => {
+        const proposals = rows.map(proposeServiceableReconcile);
+        const next = rows.map(row => {
+          const proposal = proposals.find(item => item.rowId === row.id);
+          if (!proposal || proposal.reason !== 'OK' || proposal.proposed === null) return row;
+          return { ...row, stateCounts: { ...row.stateCounts, SERVICEABLE: proposal.proposed } };
+        });
+        updateRows(next);
+        setReconcile(next.map(proposeServiceableReconcile));
+      }}>Применить сверку</button>
+    </div>}
     <button type="button" onClick={() => {
       if (!forces.length) { setError('Сначала добавьте силу, которой принадлежит техника'); return; }
       setError(null); setAdding(true);

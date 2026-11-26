@@ -106,6 +106,20 @@ describe('шаг технической оснащённости', () => {
     expect((screen.getByLabelText('Результат экспорта') as HTMLTextAreaElement).value).toContain('UNKNOWN');
   });
 
+  it('показывает сверку исправности и не применяет отрицательный результат', () => {
+    const onChange = vi.fn();
+    const mismatch = row({ id: 'row-1', actual: 5, stateCounts: counts(1, 1) });
+    const blocked = row({ id: 'row-2', typeTitle: 'Вторая', actual: 1, stateCounts: counts(0, 3) });
+    render(<EquipmentStep initialRows={[mismatch, blocked]} operations={operations} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Показать сверку исправности' }));
+    expect(screen.getByText('Понтон учебный: исправно 1 → 4')).toBeTruthy();
+    expect(screen.getByText(/Вторая: сверка дала бы -2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Применить сверку' }));
+    const rows = onChange.mock.calls.at(-1)?.[0] as readonly EquipmentEditorRow[];
+    expect(rows.find(item => item.id === 'row-1')?.stateCounts.SERVICEABLE).toBe(4);
+    expect(rows.find(item => item.id === 'row-2')?.stateCounts).toMatchObject({ SERVICEABLE: 0, DEGRADED: 3 });
+  });
+
   it('выводит ошибки контроля сумм и распределения', () => {
     render(<EquipmentStep initialRows={[row({ actual: 1, distribution: [{ targetId: 'child-a', quantity: 2 }] })]} operations={operations} />);
     expect(screen.getByText('Сумма состояний не равна фактическому количеству')).toBeTruthy();

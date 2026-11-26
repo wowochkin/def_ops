@@ -52,7 +52,7 @@ export function FormationEditor({ draft, onChange, onOpenMap }: {
     <ul>{plan?.echelons.map(item => <li key={item.id}>{item.order}: {item.forceIds.map(id => draft.forces.find(force => force.id === id)?.identity.type ?? id).join(', ')} — {areaName(item.areaId)}, {item.readyAt}</li>)}</ul>
     <h3>Районы плана</h3>
     {!plan?.areas.length && <p>Районы появятся после назначения эшелона.</p>}
-    <ul>{plan?.areas.map(area => <li key={area.id}>{areaName(area.id)} · {area.id}</li>)}</ul>
+    <ul>{plan?.areas.map(area => <li key={area.id}>{areaName(area.id)}</li>)}</ul>
     <h3>Проверка возможности</h3>
     {issues.length ? <ul>{issues.map((issue, index) => <li key={`${issue.code}-${index}`} data-severity={issue.severity}>{issue.message}</li>)}</ul> : <p>Нарушений не выявлено</p>}
   </section>;

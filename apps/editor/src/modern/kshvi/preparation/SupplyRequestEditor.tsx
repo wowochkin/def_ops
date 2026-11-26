@@ -11,7 +11,16 @@ import { SUPPLY_RESOURCES } from './supply-resources';
 const deliveryStatusLabels: Readonly<Record<SupplyDeliveryPreview['status'], string>> = {
   OPEN: 'Доставка возможна', CLOSED: 'Маршрут закрыт', REQUIRES_REVIEW: 'Требуется уточнение', LATE: 'Прибытие позже требуемого срока',
 };
-const priorityLabels = { 1: 'Низкий', 3: 'Обычный', 5: 'Высокий', 9: 'Немедленно' } as const;
+const priorityLabels = { 1: '1 — низкий', 3: '3 — обычный', 5: '5 — высокий', 9: '9 — немедленно' } as const;
+const passabilityLabels = { OPEN: 'открыт', CLOSED: 'закрыт', UNKNOWN: 'неизвестна' } as const;
+
+function supplyGate(draft: PreparationDraft, terrain?: { graph: { edges: readonly unknown[] } }): { message: string; action: string } | null {
+  if (terrain?.graph.edges.length) return null;
+  if (!draft.initialMap) return { message: 'Исходная карта ещё не создана.', action: 'Создать исходную карту' };
+  const hasRoute = draft.initialMap.markers.some(marker => marker.kind === 'ROUTE' && marker.geometry?.type === 'LineString');
+  if (!hasRoute) return { message: 'На исходной карте нет маршрута.', action: 'Создать маршрут на карте' };
+  return { message: 'Дорожный граф пуст, расчёт недоступен.', action: 'Создать маршрут на карте' };
+}
 
 export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap }: {
   draft: PreparationDraft;
@@ -36,6 +45,7 @@ export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap
   const [requiredBy, setRequiredBy] = useState(new Date(Date.parse(draft.updatedAt) + 3600000).toISOString());
   const [priority, setPriority] = useState('3');
   const [transports, setTransports] = useState<readonly SupplyTransport[]>(draft.logistics?.transports ?? []);
+  const [selectedTransportIds, setSelectedTransportIds] = useState<readonly string[]>([]);
   const [transportTitle, setTransportTitle] = useState('');
   const [transportQuantity, setTransportQuantity] = useState('');
   const [transportWeight, setTransportWeight] = useState('');
@@ -57,13 +67,15 @@ export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap
   }
   function addTransport() {
     try {
+      const optional = (value: string) => value.trim() === '' ? null : Number(value);
       const transport: SupplyTransport = {
         id: transportTitle.trim(), status: 'SERVICEABLE',
-        remainingCapacityQuantity: Number(transportQuantity), remainingWeightTonnes: Number(transportWeight), remainingVolumeM3: Number(transportVolume),
+        remainingCapacityQuantity: optional(transportQuantity), remainingWeightTonnes: optional(transportWeight), remainingVolumeM3: optional(transportVolume),
       };
       if (!transport.id || [transport.remainingCapacityQuantity, transport.remainingWeightTonnes, transport.remainingVolumeM3]
-        .some(value => value === null || !Number.isFinite(value) || value < 0)) throw new Error('Укажите название и неотрицательные ёмкости транспорта');
+        .some(value => value !== null && (!Number.isFinite(value) || value < 0))) throw new Error('Укажите название и неотрицательные ёмкости транспорта');
       setTransports(current => [...current.filter(item => item.id !== transport.id), transport]);
+      setSelectedTransportIds(current => [...current.filter(id => id !== transport.id), transport.id]);
       setTransportTitle(''); setTransportQuantity(''); setTransportWeight(''); setTransportVolume('');
       setPreview(null); setError('');
     } catch (cause) {
@@ -74,23 +86,32 @@ export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap
     try {
       if (!terrain) throw new Error('Для расчёта нужен дорожный граф и состояние местности');
       if (sourceNodeId === requesterNodeId) throw new Error('Выберите разные пункты отправления и получения');
-      if (availableQuantity === '') throw new Error('Укажите доступный остаток или вернитесь к заполнению запасов');
-      const result = planSupplyDelivery({ plan, request: request(), routeId, terrain, transports, availableQuantity: Number(availableQuantity) });
-      setPreview(result); setError(transports.length ? '' : 'Транспорт не добавлен: выделение невозможно, сохранение заблокировано');
+      const stock = availableQuantity.trim() === '' ? null : Number(availableQuantity);
+      if (stock !== null && (!Number.isFinite(stock) || stock < 0)) throw new Error('Доступный остаток должен быть неотрицательным числом или пустым');
+      const chosen = transports.filter(item => selectedTransportIds.includes(item.id));
+      const result = planSupplyDelivery({ plan, request: request(), routeId, terrain, transports: chosen, availableQuantity: stock });
+      setPreview(result); setError('');
     } catch (cause) {
       setPreview(null); setError(cause instanceof Error ? cause.message : 'Расчёт доставки не выполнен');
     }
   }
   function save() {
-    if (!preview || !transports.length) return;
-    onSave(applySupplyPreview(draft, { request: request(), preview, routeId, availableQuantity: Number(availableQuantity) }));
+    if (!preview) return;
+    const stock = availableQuantity.trim() === '' ? null : Number(availableQuantity);
+    const calculated = new Set(preview.transports.map(item => item.id));
+    const merged = [...transports.filter(item => !calculated.has(item.id)), ...preview.transports];
+    onSave(applySupplyPreview(draft, { request: request(), preview: { ...preview, transports: merged }, routeId, availableQuantity: stock }));
   }
 
-  if (!terrain?.graph.edges.length) return <fieldset className="supply-request-editor"><legend>Новая заявка на снабжение</legend>
-    <p>Для расчёта доставки сначала создайте маршрут на исходной карте.</p>
-    {onOpenMap && <button type="button" onClick={onOpenMap}>Создать маршрут на карте</button>}
-    <button type="button" onClick={onClose}>Отмена</button>
-  </fieldset>;
+  const gate = supplyGate(draft, terrain);
+  if (gate || !terrain) {
+    const blocked = gate ?? { message: 'Дорожный граф пуст, расчёт недоступен.', action: 'Создать маршрут на карте' };
+    return <fieldset className="supply-request-editor"><legend>Новая заявка на снабжение</legend>
+      <p>{blocked.message}</p>
+      {onOpenMap && <button type="button" onClick={onOpenMap}>{blocked.action}</button>}
+      <button type="button" onClick={onClose}>Отмена</button>
+    </fieldset>;
+  }
 
   return <fieldset className="supply-request-editor"><legend>Новая заявка на снабжение</legend>
     <div className="supply-request-grid">
@@ -129,7 +150,12 @@ export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap
       </select></label>
     </div>
     <details><summary>Транспорт и ёмкость</summary>
-      {!!transports.length && <ul>{transports.map(transport => <li key={transport.id}>{transport.id}: количество до {transport.remainingCapacityQuantity ?? 'неизвестно'}, масса до {transport.remainingWeightTonnes ?? 'неизвестно'} т, объём до {transport.remainingVolumeM3 ?? 'неизвестно'} м³</li>)}</ul>}
+      {!!transports.length && <ul>{transports.map(transport => <li key={transport.id}>
+        <label><input type="checkbox" aria-label={`Транспорт ${transport.id}`} checked={selectedTransportIds.includes(transport.id)} onChange={event => {
+          setSelectedTransportIds(current => event.target.checked ? [...current, transport.id] : current.filter(id => id !== transport.id));
+          setPreview(null);
+        }} />{transport.id}: количество до {transport.remainingCapacityQuantity ?? 'неизвестно'}, масса до {transport.remainingWeightTonnes ?? 'неизвестно'} т, объём до {transport.remainingVolumeM3 ?? 'неизвестно'} м³</label>
+      </li>)}</ul>}
       <label>Название транспорта<input value={transportTitle} onChange={event => setTransportTitle(event.target.value)} /></label>
       <label>Количество ёмкости<input type="number" min="0" value={transportQuantity} onChange={event => setTransportQuantity(event.target.value)} /></label>
       <label>Предельная масса, т<input type="number" min="0" value={transportWeight} onChange={event => setTransportWeight(event.target.value)} /></label>
@@ -137,12 +163,12 @@ export function SupplyRequestEditor({ draft, terrain, onSave, onClose, onOpenMap
       <button type="button" onClick={addTransport}>Добавить транспорт</button>
     </details>
     <button type="button" onClick={calculate}>Проверить возможность доставки</button>
-    <button type="button" disabled={!preview || !transports.length} onClick={save}>Сохранить заявку</button>
+    <button type="button" disabled={!preview} onClick={save}>Сохранить заявку</button>
     <button type="button" onClick={onClose}>Отмена</button>
     {error && <p role="alert">{error}</p>}
     {preview && <section aria-label="Предпросмотр доставки">
-      <p role="status">Расчёт: {deliveryStatusLabels[preview.status]}; прибытие: {preview.arrivalAt ?? 'неизвестно'}; дефицит: {preview.request.deficit} {unit}; выделено: {preview.request.allocatedQuantity} {unit}</p>
-      <p>Маршрут: {preview.distanceMeters ?? 'неизвестно'} м; длительность: {preview.durationMinutes ?? 'неизвестно'} мин. Поступление получателю не создаётся до фактического подтверждения.</p>
+      <p role="status">Расчёт: {deliveryStatusLabels[preview.status]}; Проходимость: {passabilityLabels[preview.routeStatus]}; прибытие: {preview.arrivalAt ?? 'неизвестно'}; остаток: {preview.remainingQuantity ?? 'неизвестно'}; дефицит: {preview.request.deficit} {unit}; выделено: {preview.request.allocatedQuantity} {unit}{preview.request.status === 'BLOCKED' ? '; состояние заявки: Заблокировано' : preview.request.status === 'REQUIRES_REVIEW' ? '; состояние заявки: Требуется уточнение' : ''}{preview.issues.length ? `; ${preview.issues.join('; ')}` : ''}</p>
+      <p>Ограничения транспорта: {preview.transports.length ? preview.transports.map(item => `${item.id}: количество до ${item.remainingCapacityQuantity ?? 'неизвестно'}, масса до ${item.remainingWeightTonnes ?? 'неизвестно'} т, объём до ${item.remainingVolumeM3 ?? 'неизвестно'} м³`).join('; ') : 'транспорт не выбран'}. Маршрут: {preview.distanceMeters ?? 'неизвестно'} м; длительность: {preview.durationMinutes ?? 'неизвестно'} мин. Поступление получателю не создаётся до фактического подтверждения.</p>
       {!!preview.issues.length && <ul>{preview.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
     </section>}
   </fieldset>;

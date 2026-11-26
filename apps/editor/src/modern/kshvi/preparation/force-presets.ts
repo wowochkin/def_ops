@@ -15,21 +15,34 @@ const names: Readonly<Record<ForceLevel, readonly [string, string]>> = {
   DIVISION: ['дивизия', '-я'], BRIGADE: ['бригада', '-я'], REGIMENT: ['полк', '-й'], BATTALION: ['батальон', '-й'],
   COMPANY: ['рота', '-я'], PLATOON: ['взвод', '-й'], SQUAD: ['отделение', '-е'],
 };
-export function nextForceTitle(forces: readonly ScenarioForce[], level: ForceLevel): string {
+function servicePhrase(service: string): string {
+  const label = FORCE_SERVICE_LABELS[service] ?? service;
+  return label === label.toUpperCase() ? label : label.toLocaleLowerCase('ru');
+}
+export function nextForceTitle(forces: readonly ScenarioForce[], level: ForceLevel, service: string): string {
   const [title, suffix] = names[level];
-  const ordinal = forces.filter(force => force.identity.organizationalLevel === level).length + 1;
-  return `${ordinal}${suffix} ${title}`;
+  const ordinal = forces.filter(force => force.identity.organizationalLevel === level && force.identity.service === service).length + 1;
+  return `${ordinal}${suffix} ${title}, ${servicePhrase(service)}`;
 }
 export type ForceCreateInput = Readonly<{
   at: string; forces: readonly ScenarioForce[]; sideId: string; level: ForceLevel; service: string; title?: string;
   moralePreset: MoralePresetId | 'REPORT';
+  parentId?: string | null; personnel?: number | null; markerId?: string; taskTitle?: string;
 }>;
 export function createForceFromPreset(input: ForceCreateInput): ScenarioForce {
   const force = createScenarioForce(input.at);
   const morale = applyMoralePreset(initialMoralePsych(force.id, input.at), input.moralePreset);
+  const taskTitle = input.taskTitle?.trim() ?? '';
+  const task = taskTitle || input.markerId
+    ? { status: 'KNOWN' as const, value: { title: taskTitle, ...(input.markerId ? { markerId: input.markerId } : {}) } }
+    : force.position.task;
   return { ...force,
-    identity: { ...force.identity, sideId: input.sideId, nodeId: `node-${force.id}`,
-      type: input.title?.trim() || nextForceTitle(input.forces, input.level), organizationalLevel: input.level, service: input.service },
+    identity: { ...force.identity, sideId: input.sideId, nodeId: `node-${force.id}`, parentId: input.parentId || null,
+      type: input.title?.trim() || nextForceTitle(input.forces, input.level, input.service), organizationalLevel: input.level, service: input.service },
+    composition: input.personnel == null ? force.composition : {
+      ...force.composition, personnel: [{ quantity: input.personnel, unit: 'person', sourceId: force.source.sourceId }],
+    },
+    position: { ...force.position, task },
     state: { ...force.state, moralePsych: morale as unknown as JsonValue },
   };
 }

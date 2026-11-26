@@ -15,7 +15,7 @@ export function applySupplyPreview(draft: PreparationDraft, input: {
   request: SupplyRequest;
   preview: SupplyDeliveryPreview;
   routeId: string;
-  availableQuantity: number;
+  availableQuantity: number | null;
 }): PreparationDraft {
   const current = draft.logistics ?? emptySupplyPlan();
   const requests = [...current.requests.filter(item => item.id !== input.request.id), input.preview.request];
