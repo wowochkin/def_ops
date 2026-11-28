@@ -126,6 +126,32 @@ describe('шаг технической оснащённости', () => {
     expect(screen.getByText('Распределение превышает фактическое количество')).toBeTruthy();
   });
 
+  it('добавляет штатный образец ВВТ в один клик и принимает простую таблицу CSV из 5 колонок', () => {
+    const force = createScenarioForce('2030-01-01T00:00:00Z', 'force-1');
+    const onChange = vi.fn();
+    render(<EquipmentStep initialRows={[]} forces={[force]} operations={operations} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить технику' }));
+    const dialog = screen.getByRole('group', { name: 'Добавить технику' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Танк Т-72Б3/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить технику' }));
+    const afterPreset = onChange.mock.calls.at(-1)?.[0] as readonly EquipmentEditorRow[];
+    expect(afterPreset).toHaveLength(1);
+    expect(afterPreset[0]).toMatchObject({
+      typeTitle: 'Танк Т-72Б3',
+      authorized: 10,
+      actual: 10,
+      massTonnes: 46.5,
+      stateCounts: { SERVICEABLE: 10, DEGRADED: 0, UNDER_REPAIR: 0, DAMAGED: 0, DESTROYED: 0, UNKNOWN: 0 },
+    });
+
+    fireEvent.click(screen.getByText('Импорт и экспорт таблицы'));
+    fireEvent.click(screen.getByRole('button', { name: 'Заполнить пример' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Импортировать таблицу' }));
+    const imported = onChange.mock.calls.at(-1)?.[0] as readonly EquipmentEditorRow[];
+    expect(imported.length).toBeGreaterThanOrEqual(3);
+    expect(imported[0]?.typeSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it('использует браузерный вход пакета и не импортирует Node API в компонент', () => {
     const source = readFileSync('apps/editor/src/modern/kshvi/preparation/EquipmentStep.tsx', 'utf8');
     expect(source).toContain("@def-ops/kshvi/browser");

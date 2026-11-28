@@ -79,7 +79,10 @@ export function ForcesStep({ draft = emptyPreparationDraft(new Date(0).toISOStri
     </div>
     {error && <p role="alert">{error}</p>}
     {tab === 'forces' && <section aria-label="Силы и состояние">
-      <h2>Силы и состояние</h2>
+      <div className="forces-substep-header">
+        <h2>Кто участвует</h2>
+        <p>Слева список подразделений, справа карточка выбранного. Сначала сохраните карточку, потом переходите к оснащению, построению и снабжению.</p>
+      </div>
       {adding && <ForceCreateDialog draft={draft} onClose={() => setAdding(false)} onCreate={force => {
         setCreated(force); setSelectedId(force.id); setAdding(false); setError('');
       }} />}
@@ -88,7 +91,9 @@ export function ForcesStep({ draft = emptyPreparationDraft(new Date(0).toISOStri
         {selected ? <ForceEditor draft={draft} force={selected} onApply={apply} onDelete={remove} onOpenMap={onOpenMap} />
           : <p>Выберите подразделение или добавьте новое. Положение, задача и состояние сохраняются в общей редакции сценария.</p>}
       </div>
-      {client && selected && <ForceKnowledgeImport client={client} sideId={selected.identity.sideId} parentNodeId={selected.identity.nodeId} onImported={imported} />}
+      {client && selected && <details><summary>Взять подразделение из базы знаний</summary>
+        <ForceKnowledgeImport client={client} sideId={selected.identity.sideId} parentNodeId={selected.identity.nodeId} onImported={imported} />
+      </details>}
     </section>}
     {tab === 'equipment' && <EquipmentStep forces={draft.forces} initialRows={draft.equipment.map(equipmentRowFromHolding)} operations={equipmentOperations}
       onSave={rows => {

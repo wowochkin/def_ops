@@ -37,7 +37,19 @@ export class ReadinessService {
   async saveStage(actor: ExerciseActor, exerciseId: string, input: { expectedRevision: number; stage: ReadinessStage }): Promise<ExerciseCard> {
     const { card, draft } = await readPreparation(this.store, actor.organizationId, exerciseId);
     if (card.revision !== input.expectedRevision) throw new ExerciseStoreError('REVISION_CONFLICT', 'Данные изменились, обновите редакцию');
-    const states = draft.forces.map(force => draft.readinessStates.find(state => state.subjectKind === 'FORCE' && state.subjectId === force.id) ?? initialState(force));
+    const validActivityIds = new Set(input.stage.activities.map(item => item.id));
+    const states = draft.forces.map(force => {
+      const existing = draft.readinessStates.find(state => state.subjectKind === 'FORCE' && state.subjectId === force.id);
+      if (!existing) return initialState(force);
+      return {
+        ...existing,
+        ...(existing.signalReceipt && existing.signalReceipt.signalId !== input.stage.signal.id
+          ? { signalReceipt: { ...existing.signalReceipt, signalId: input.stage.signal.id } }
+          : {}),
+        completedActivityIds: existing.completedActivityIds.filter(id => validActivityIds.has(id)),
+        activityRecords: existing.activityRecords.filter(record => validActivityIds.has(record.activityId)),
+      };
+    });
     return savePreparation(this.store, actor, exerciseId, input.expectedRevision, { ...draft, readinessStage: input.stage, readinessStates: states });
   }
 

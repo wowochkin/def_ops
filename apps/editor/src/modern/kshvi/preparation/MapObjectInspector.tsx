@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import type { SymbolDefinition } from '@def-ops/tactical-symbols';
-import type { MapLayerId, MapMarker } from '../../../../../../packages/kshvi/src/scenario/initial-map';
+import { areaSignPattern, lineSignPattern, sanitizeSampleLabel, signMode, type SymbolDefinition } from '@def-ops/tactical-symbols';
+import type { MapLayerId, MapMarker, MapSymbolUse } from '../../../../../../packages/kshvi/src/scenario/initial-map';
 import type { ScenarioSide } from '../../../../../../packages/kshvi/src/scenario/sides';
 import type { ScenarioForce } from '@def-ops/kshvi/preparation-draft';
 import type { InitialMapAudience } from './InitialMapStep';
@@ -23,7 +23,7 @@ function dateInput(value: string): string {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString().slice(0, 16) : '';
 }
 
-export function MapObjectInspector({ value, symbol, layers, forces, audiences, sides = [], onChange, disabled = false, allowIdChange = false }: {
+export function MapObjectInspector({ value, symbol, layers, forces, audiences, sides = [], onChange, onScale, onPatchSymbol, onBindCurrentZoom, disabled = false, allowIdChange = false }: {
   value: MapMarker;
   symbol?: SymbolDefinition;
   layers: readonly MapLayerId[];
@@ -31,21 +31,83 @@ export function MapObjectInspector({ value, symbol, layers, forces, audiences, s
   audiences: readonly InitialMapAudience[];
   sides?: readonly ScenarioSide[];
   onChange(value: MapMarker): void;
+  onScale?(scale: number): void;
+  onPatchSymbol?(change: Partial<MapSymbolUse>): void;
+  onBindCurrentZoom?(): void;
   disabled?: boolean;
   allowIdChange?: boolean;
 }) {
   const uid = useId();
   const patch = (change: Partial<MapMarker>) => onChange({ ...value, ...change });
+  const updateSymbol = (change: Partial<MapSymbolUse>) => {
+    if (onPatchSymbol) onPatchSymbol(change);
+    else patch({ symbol: { ...value.symbol, ...change } });
+  };
   const link = (field: 'forceId' | 'taskId' | 'documentId', input: string) => {
     const links = { ...value.links };
     if (input.trim()) links[field] = input.trim(); else delete links[field];
     patch({ links });
   };
   const tasks = forces.map(force => ({ id: forceTask(force).markerId ?? force.id, title: forceTask(force).title }));
+
+  let mode: 'point' | 'line' | 'area' = value.geometry?.type === 'LineString' ? 'line' : value.geometry?.type === 'Polygon' ? 'area' : 'point';
+  if (!value.geometry && symbol) {
+    try { mode = signMode(symbol); } catch { /* резерв */ }
+  }
+  const lp = symbol ? lineSignPattern(symbol) : null;
+  const ap = symbol ? areaSignPattern(symbol) : null;
+
+  const canRotate = mode === 'point'
+    || (mode === 'area' && !!(ap?.tacticalShape || ap?.edgeTeeth === 'front' || ap?.interiorSvg))
+    || !!(lp?.bracketHooks || lp?.exteriorTeeth || (lp?.endTicks && lp?.sideArrow));
+
+  const hasIndependentRayEnds = mode === 'line' && !!(lp?.taperedArrow || (lp?.defaultStartWidth !== undefined && lp?.defaultEndWidth !== undefined && lp.defaultStartWidth !== lp.defaultEndWidth));
+  const hasUniformBandWidth = mode === 'line' && !hasIndependentRayEnds && !!(lp?.parallel && !lp.hooks && !lp.bracketHooks);
+
+  const rotationDeg = Math.round(value.symbol.rotation ?? 0);
+  const startWidth = value.symbol.rayStartWidth ?? lp?.defaultStartWidth ?? (lp?.taperedArrow ? 28 : 16);
+  const endWidth = value.symbol.rayEndWidth ?? lp?.defaultEndWidth ?? (lp?.taperedArrow ? 10 : startWidth);
+
   return <aside className="initial-editor-inspector" aria-label="Атрибуты объекта">
     <h3>{allowIdChange ? 'Новый объект' : 'Выбранный объект'}</h3>
     <fieldset disabled={disabled}>
-      <label>Название объекта<input value={value.name ?? ''} onChange={event => patch({ name: event.target.value })} /></label>
+      <label>Подпись на карте<input aria-label="Название объекта" value={value.name ?? ''} placeholder="Коротко, как на рабочей карте" onChange={event => patch({ name: event.target.value })} /></label>
+      <label>Размер знака
+        <input aria-label="Размер знака" type="range" min="0.4" max="2.5" step="0.1" value={value.symbol.scale ?? 1}
+          onChange={event => {
+            const scale = Number(event.target.value);
+            if (onScale) onScale(scale); else updateSymbol({ scale });
+          }} />
+        <span>{(value.symbol.scale ?? 1).toFixed(1)}</span>
+        {onBindCurrentZoom && <button type="button" title="Привязать текущий размер знака к открытому масштабу карты" onClick={onBindCurrentZoom}>К масштабу карты</button>}
+      </label>
+      {canRotate && <label>Поворот знака, °
+        <input aria-label="Поворот знака" type="range" min="-180" max="180" step="1" value={rotationDeg}
+          onChange={event => updateSymbol({ rotation: Number(event.target.value) })} />
+        <span>{rotationDeg}°</span>
+        {rotationDeg !== 0 && <button type="button" onClick={() => updateSymbol({ rotation: 0 })}>0°</button>}
+      </label>}
+      {hasIndependentRayEnds && <>
+        <label>Ширина в начале, пкс
+          <input aria-label="Ширина начала лучей" type="range" min="4" max="80" step="2" value={startWidth}
+            onChange={event => updateSymbol({ rayStartWidth: Number(event.target.value) })} />
+          <span>{startWidth}</span>
+        </label>
+        <label>Ширина у конца, пкс
+          <input aria-label="Ширина конца лучей" type="range" min="0" max="70" step="2" value={endWidth}
+            onChange={event => updateSymbol({ rayEndWidth: Number(event.target.value) })} />
+          <span>{endWidth}</span>
+        </label>
+      </>}
+      {hasUniformBandWidth && <label>Ширина полосы, пкс
+        <input aria-label="Ширина начала лучей" type="range" min="4" max="80" step="2" value={startWidth}
+          onChange={event => {
+            const w = Number(event.target.value);
+            updateSymbol({ rayStartWidth: w, rayEndWidth: w });
+          }} />
+        <span>{startWidth}</span>
+      </label>}
+      {(value.geometry?.type === 'Polygon' || value.geometry?.type === 'LineString') && <p>По контуру идут штрих и засечки этого знака. Подпись пишется один раз и остаётся прямой. Двойной щелчок добавляет вершину.</p>}
       <label>Сторона объекта<select value={value.sideId} onChange={event => patch({ sideId: event.target.value, symbol: { ...value.symbol, sideId: event.target.value } })}>
         <option value="">Без стороны</option>
         {sides.map(side => <option key={side.id} value={side.id}>{side.name}{side.country ? ` · ${side.country}` : ''}</option>)}
@@ -64,18 +126,31 @@ export function MapObjectInspector({ value, symbol, layers, forces, audiences, s
       {!!tasks.length && <label>Связанная задача<select value={value.links.taskId ?? ''} onChange={event => link('taskId', event.target.value)}>
         <option value="">Не выбрана</option>{tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
       </select></label>}
-      {symbol?.inscriptions?.length ? <fieldset><legend>Надписи знака</legend>{symbol.inscriptions.map(inscription => <div key={inscription.id}>
-        <label>Надпись «{inscription.text}»<input value={value.symbol.labels?.[inscription.id] ?? inscription.text} onChange={event => patch({
-          symbol: { ...value.symbol, labels: { ...value.symbol.labels, [inscription.id]: event.target.value } },
+      {symbol?.inscriptions?.length ? <fieldset><legend>Надписи знака</legend>{symbol.inscriptions.map(inscription => {
+        const cleanDefault = mode === 'point' ? inscription.text : (sanitizeSampleLabel(inscription.text) || inscription.text);
+        const bannerLabels: Readonly<Record<string, string>> = {
+          opLine1: '1-я строка заголовка операции',
+          opLine2: '2-я строка заголовка операции',
+          opDates: 'Даты / период операции (3-я строка)',
+          frontTitle: 'Наименование фронта / объединения (над чертой)',
+          frontUnits: 'Состав объединений и армий (под чертой)',
+        };
+        const fieldCaption = bannerLabels[inscription.id] ?? `Надпись «${cleanDefault}»`;
+        return <div key={inscription.id}>
+        <label>{fieldCaption}<input value={value.symbol.labels?.[inscription.id] ?? cleanDefault} onChange={event => updateSymbol({
+          labels: { ...value.symbol.labels, [inscription.id]: event.target.value },
         })} /></label>
-        <label><input type="checkbox" checked={(value.symbol.inscriptionStyles?.[inscription.id]?.fontWeight ?? inscription.fontWeight) === '700'}
-          onChange={event => patch({ symbol: { ...value.symbol, inscriptionStyles: { ...value.symbol.inscriptionStyles,
-            [inscription.id]: { ...value.symbol.inscriptionStyles?.[inscription.id], fontWeight: event.target.checked ? '700' : '400' } } } })} />Жирный</label>
-        <label><input type="checkbox" checked={(value.symbol.inscriptionStyles?.[inscription.id]?.fontStyle ?? inscription.fontStyle) === 'italic'}
-          onChange={event => patch({ symbol: { ...value.symbol, inscriptionStyles: { ...value.symbol.inscriptionStyles,
-            [inscription.id]: { ...value.symbol.inscriptionStyles?.[inscription.id], fontStyle: event.target.checked ? 'italic' : 'normal' } } } })} />Курсив</label>
+        <div className="inspector-inline-checks">
+          <label><input type="checkbox" checked={(value.symbol.inscriptionStyles?.[inscription.id]?.fontWeight ?? inscription.fontWeight) === '700'}
+            onChange={event => updateSymbol({ inscriptionStyles: { ...value.symbol.inscriptionStyles,
+              [inscription.id]: { ...value.symbol.inscriptionStyles?.[inscription.id], fontWeight: event.target.checked ? '700' : '400' } } })} /><span>Жирный</span></label>
+          <label><input type="checkbox" checked={(value.symbol.inscriptionStyles?.[inscription.id]?.fontStyle ?? inscription.fontStyle) === 'italic'}
+            onChange={event => updateSymbol({ inscriptionStyles: { ...value.symbol.inscriptionStyles,
+              [inscription.id]: { ...value.symbol.inscriptionStyles?.[inscription.id], fontStyle: event.target.checked ? 'italic' : 'normal' } } })} /><span>Курсив</span></label>
+        </div>
         <small>{inscription.fontFamily ?? 'sans-serif'} · исходные цвет и положение</small>
-      </div>)}</fieldset> : null}
+      </div>;
+      })}</fieldset> : null}
       <details>
         <summary>Дополнительные параметры</summary>
         <label>Идентификатор объекта<input value={value.id} readOnly={!allowIdChange} onChange={event => patch({ id: event.target.value })} /></label>

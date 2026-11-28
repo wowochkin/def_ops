@@ -4,13 +4,14 @@ import { approveInitialMap, createInitialSituationMap, type ApprovedInitialMap, 
 import { hashCanonical } from '../../../../../../packages/kshvi/src/scenario/initial-map-hash';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { ScenarioSide } from '../../../../../../packages/kshvi/src/scenario/sides';
-import type { SymbolSet } from '../../../../../../packages/tactical-symbols/src/model';
+import type { SymbolDefinition, SymbolSet } from '../../../../../../packages/tactical-symbols/src/model';
 import type { EnvironmentImpact } from '../../../../../../services/kshvi/src/store/environment-revision';
 import { isExerciseAccessLost, KshviHttpError, type ExerciseCard, type KshviClient } from '../kshvi-api';
 import { initialMapAudiences } from './initial-map-audiences';
 import { InitialMapCanvas } from './InitialMapCanvas';
 import { EnvironmentSelectionEditor } from './EnvironmentSelectionEditor';
 import { InitialMapEditor } from './InitialMapEditor';
+import { syncDraftWithInitialMap } from './map-forces-sync';
 
 function makeInitialMap(exerciseId: string, revision: number, snapshot: EnvironmentSnapshot, weather: EnvironmentWeather,
   symbols: SymbolSet, startsAt: string | null, sides?: readonly ScenarioSide[]): InitialSituationMap | null {
@@ -45,7 +46,7 @@ type Props = {
   onConflict(reason: string): void;
   onAccessLost(cause: KshviHttpError): void;
   onPendingChange(dirty: boolean, busy: boolean): void;
-  onMapChange(map: InitialSituationMap): void;
+  onMapChange(map: InitialSituationMap, symbols?: readonly SymbolDefinition[]): void;
   onCartography?(): void;
   acceptsCardResponse?(): boolean;
   initialMapOnly?: boolean;
@@ -137,7 +138,9 @@ export function EnvironmentMapPreparation({
     if (operation.current || !canEdit || card.state === 'SEALED') throw new Error('Сначала завершите текущую операцию подготовки');
     operation.current = true; setBusy(true); setError('');
     try {
-      const next = await savePreparation({ ...draft, initialMap: map, initialMapStatus: map.markers.some(marker => marker.geometry) ? 'MAPPED' : 'DRAFT' });
+      const synced = syncDraftWithInitialMap(draft, map, symbols?.symbols);
+      const savedInitialMap = synced.initialMap ?? map;
+      const next = await savePreparation({ ...synced, initialMap: savedInitialMap, initialMapStatus: savedInitialMap.markers.some(marker => marker.geometry) ? 'MAPPED' : 'DRAFT' });
       if (!canApply()) return;
       onRevision(next); setMapEdit(null);
     } catch (cause) { commandError(cause); throw cause; }
@@ -226,7 +229,8 @@ export function EnvironmentMapPreparation({
     : null, [mapOpen, current, symbols, card.id, revision, card.startsAt, draft.sides]);
   const map = mapEdit?.environment.snapshotId === current?.snapshot.id ? mapEdit : savedMap ?? generatedMap;
   const editing = (canEdit || dirty || busy) && !initialMapOnly && (!snapshotId || editOpen);
-  return <section className="kshvi-environment-preparation" aria-labelledby="environment-preparation-title">
+  const showSavedMap = !initialMapOnly && !editing && !mapOpen && !!current && !!savedMap;
+  return <section className={`kshvi-environment-preparation${showSavedMap ? ' kshvi-environment-with-map' : ''}`} aria-labelledby="environment-preparation-title">
     {!initialMapOnly && <>
       <h2 id="environment-preparation-title">Карта и погода исходной обстановки</h2>
       {current && <section className="kshvi-environment-snapshot" aria-label="Сохранённый снимок среды">
@@ -258,6 +262,7 @@ export function EnvironmentMapPreparation({
         busy={busy} locked={locked || !canEdit} impact={impact} candidate={candidate} onEdit={onEdit}
         onPrepare={selection => void prepare(selection)} onFix={() => void fix()} onCartography={onCartography} />}
     </>}
+    {showSavedMap && current && savedMap && <InitialMapCanvas client={client} snapshot={current.snapshot} map={savedMap} />}
     {initialMapOnly && !snapshotId && <p className="preparation-empty">Сначала сформируйте и зафиксируйте среду</p>}
     {snapshotId && !current && !loadsError && <p role="status">Загружаем сохранённый снимок…</p>}
     {notice && <p role="status">{notice}</p>}
@@ -265,15 +270,21 @@ export function EnvironmentMapPreparation({
     {mapOpen && current && <>
       <h3>Карта исходной обстановки</h3>
       {map && symbols ? <>
-        {symbols.status !== 'APPROVED' && <p role="alert">Набор знаков ещё не утверждён методистом.</p>}
+        {symbols.symbols.length === 0 && <p role="alert">В наборе условных знаков пока нет доступных обозначений.</p>}
         <InitialMapEditor map={map} client={client} snapshot={current.snapshot} symbols={symbols.symbols} audiences={audiences}
           truthAuthorized={canReadTruth} role={truthRole} authorId={authorId} endsAt={card.endsAt} forces={draft.forces}
           canEdit={canEdit && card.state !== 'SEALED'} busy={busy}
           saved={!locked && ['MAPPED', 'APPROVED'].includes(draft.initialMapStatus)}
           onPendingChange={markMapPending} onSave={saveMap} onApprove={canApproveMap ? approveOnServer : undefined}
           onChange={next => {
-          setMapEdit(next);
-          if (next.state === 'DRAFT') onMapChange(next);
+          if (next.state === 'DRAFT') {
+            const synced = syncDraftWithInitialMap(draft, next, symbols?.symbols);
+            const nextMap = synced.initialMap ?? next;
+            setMapEdit(nextMap);
+            onMapChange(nextMap, symbols?.symbols);
+          } else {
+            setMapEdit(next);
+          }
         }} />
       </> : <InitialMapCanvas client={client} snapshot={current.snapshot} />}
     </>}

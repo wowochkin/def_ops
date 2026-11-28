@@ -29,8 +29,9 @@ it('показывает факт сохранения данных даже е�
     readinessStage: {}, readinessStates: [{}],
   } as unknown as PreparationDraft;
   const statuses = preparationStepStates({ state: 'DRAFT', validation: 'NOT_RUN' } as ExerciseCard, saved);
+  expect(Object.keys(statuses)).toEqual(['environment', 'initialMap', 'forces', 'events', 'readiness', 'launch']);
   expect(Object.values(statuses)).toEqual([
-    'DATA_PRESENT', 'DATA_PRESENT', 'DATA_PRESENT', 'DATA_PRESENT', 'NEEDS_DATA',
+    'DATA_PRESENT', 'DATA_PRESENT', 'DATA_PRESENT', 'DATA_PRESENT', 'DATA_PRESENT', 'NEEDS_DATA',
   ]);
   expect(stateLabel('DATA_PRESENT')).toBe('Данные сохранены');
 });

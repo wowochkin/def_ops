@@ -28,17 +28,17 @@ it('показывает один шаг и ведёт от среды до за
   expect(screen.getByRole('button', { name: /Среда/ }).getAttribute('aria-current')).toBe('step');
   const steps = screen.getByRole('navigation', { name: 'Этапы подготовки' });
   expect(within(steps).getAllByRole('button').map(item => item.getAttribute('aria-label')))
-    .toEqual(['Среда', 'Силы и МТО', 'Исходная обстановка', 'События', 'Готовность', 'Запуск']);
+    .toEqual(['Среда', 'Исходная обстановка', 'Силы и МТО', 'События', 'Готовность', 'Запуск']);
   expect(screen.queryByRole('heading', { name: 'Материально-техническое обеспечение' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Библиотека событий' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
-  expect(screen.getByRole('heading', { name: 'Силы и МТО' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Исходная обстановка' }).getAttribute('aria-current')).toBe('step');
+  expect(screen.getByText('Сначала сформируйте и зафиксируйте среду')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Карта и погода исходной обстановки' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
-  expect(screen.getByRole('button', { name: 'Исходная обстановка' }).getAttribute('aria-current')).toBe('step');
-  expect(screen.getByText('Сначала сформируйте и зафиксируйте среду')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Силы и МТО' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
   expect(screen.getByRole('heading', { name: 'События' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Далее' }));

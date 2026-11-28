@@ -31,8 +31,8 @@ it('показывает отдельный этап, сигнал, сроки, 
   expect(screen.getByText('Начало: 2030-01-01 06:00')).toBeTruthy();
   expect(screen.getByText('Срок: 2030-01-01 08:00')).toBeTruthy();
   expect(screen.getByText('Доклад не получен')).toBeTruthy();
-  expect(screen.getByText('SUPPLIES_NOT_REPLENISHED')).toBeTruthy();
-  expect(screen.getByText('AREA_NOT_OCCUPIED')).toBeTruthy();
+  expect(screen.getByText('Запасы не пополнены')).toBeTruthy();
+  expect(screen.getByText('Район не занят')).toBeTruthy();
   expect(screen.getByText('Решение 7: Приказ руководителя 2')).toBeTruthy();
 });
 
@@ -45,5 +45,5 @@ it('команды этапа не выдают разрешение за зав
   expect(onAuthorize).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Разрешить частичную готовность' }));
   expect(onAuthorize).toHaveBeenCalledOnce();
-  expect(screen.getByText('SUPPLIES_NOT_REPLENISHED')).toBeTruthy();
+  expect(screen.getByText('Запасы не пополнены')).toBeTruthy();
 });

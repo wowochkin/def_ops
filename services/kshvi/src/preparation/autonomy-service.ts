@@ -28,6 +28,9 @@ const reasonLabels: Record<string, string> = {
   SEVERITY_LIMIT: 'Превышена допустимая тяжесть',
   SEVERITY_BUDGET_EXCEEDED: 'Исчерпан бюджет тяжести этапа',
   MUTUALLY_EXCLUDED: 'Событие исключено уже выбранным событием',
+  NO_CANDIDATES: 'Для этой попытки нет события',
+  NO_ELIGIBLE_CANDIDATES: 'В черновике нет объекта и фактов, при которых посредник выбрал бы это событие',
+  ZERO_INTENSITY: 'Интенсивность этой группы событий выставлена в ноль',
 };
 const unknownReasons = new Set(['PRECONDITION_UNKNOWN', 'ENVIRONMENT_COVERAGE_MISSING', 'OBSERVATION_SOURCE_UNAVAILABLE', 'OBSERVATION_CHANNEL_UNAVAILABLE']);
 

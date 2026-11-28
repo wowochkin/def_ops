@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { AutonomyEditor } from '../src/modern/kshvi/preparation/AutonomyEditor';
 import { CatalogBrowser } from '../src/modern/kshvi/preparation/CatalogBrowser';
+import type { AutonomyCatalogItem } from '../src/modern/kshvi/kshvi-api';
 import { RehearsalReport } from '../src/modern/kshvi/preparation/RehearsalReport';
 import { AutonomyMonitor } from '../src/modern/kshvi/conduct/AutonomyMonitor';
 import { AgentAssignmentPanel } from '../src/modern/kshvi/conduct/AgentAssignmentPanel';
@@ -17,6 +18,27 @@ it('объясняет нулевую интенсивность и не отм�
   render(<AutonomyEditor profile={mediumProfile} />);
   fireEvent.change(screen.getByLabelText('Интенсивность разведки'), { target: { value: '0' } });
   expect(screen.getByText('Вероятностные события разведки отключены; плановые и реактивные сохранены')).toBeTruthy();
+});
+
+it('объясняет, почему событие не выбирается, и прячет проверку механизма', () => {
+  const base = {
+    version: 1, baseWeight: 1, severity: { cost: 1 }, preconditions: [], effects: [],
+    provenance: { type: 'TRAINING_ASSUMPTION', statement: 'допущение', rationale: 'учебное', approvedBy: 'автор' },
+  };
+  const items = [
+    { availability: 'UNAVAILABLE', reasons: ['NO_ELIGIBLE_CANDIDATES'], template: { ...base, templateId: 'settlements-01', category: 'settlements', title: 'Отключение света', description: 'Пункт теряет электроснабжение.', learningQuestion: 'Как учесть свет?' } },
+    { availability: 'UNAVAILABLE', reasons: ['PRECONDITION_FAILED'], template: { ...base, templateId: 'control-20-domain-key-collision', category: 'control', title: 'Конфликт доменного ключа повторной команды', description: 'Две попытки с одним ключом.', learningQuestion: 'Как защитить идемпотентность?' } },
+  ] as unknown as AutonomyCatalogItem[];
+  render(<CatalogBrowser items={items} />);
+  const playable = screen.getByText('Отключение света').closest('article')!;
+  expect(playable.querySelector('summary')!.textContent).toContain('Населённые пункты');
+  expect(playable.querySelector('summary')!.textContent).toContain('не выбирается');
+  expect(playable.querySelector('summary')!.textContent).toContain('нет объекта и фактов');
+  expect(playable.querySelector('summary')!.textContent).not.toContain('Учебный вопрос');
+  const service = screen.getByText(/Учёт данных и проверки программы/).closest('details')!;
+  expect(service.textContent).toContain('Конфликт доменного ключа');
+  expect(service.querySelector(':scope > summary')!.textContent).not.toContain('идемпотент');
+  expect(service.open).toBe(false);
 });
 
 it('показывает полный каталог и репетицию причин отклонений', () => {

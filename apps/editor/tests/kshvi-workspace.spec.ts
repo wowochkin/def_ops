@@ -47,13 +47,15 @@ test('мастер ведёт от среды до запуска, а справ
   expect(geometry.fieldBottom).toBeLessThanOrEqual(geometry.footerTop);
 
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Исходная обстановка' })).toHaveAttribute('aria-current', 'step');
+  await page.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Силы и МТО' })).toBeVisible();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'События' })).toBeVisible();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Готовность' })).toBeVisible();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Запустить официальный сеанс' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Проверка перед запуском' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Условные знаки', exact: true }).click();
   await page.getByRole('button', { name: 'По документам', exact: true }).click();

@@ -92,6 +92,29 @@ it('различает участок оповещения и его пять в
   expect(firstVariant.name).not.toContain('2 - пункт');
 });
 
+it('разделяет склеенные знаки 39, 40, 58 и 61–63 на отдельные линейные рубежи и области', () => {
+  const set = JSON.parse(readFileSync(path, 'utf8'));
+  const find = (id: string) => set.symbols.find((symbol: { id: string }) => symbol.id === id);
+
+  expect(find('source-39-1')).toMatchObject({ kind: 'LINE' });
+  expect(find('source-39-1').inscriptions.map((i: { text: string }) => i.text)).toEqual(['3 А']);
+  expect(find('source-39-2')).toMatchObject({ kind: 'LINE' });
+  expect(find('source-39-2').inscriptions.map((i: { text: string }) => i.text)).toEqual(['5 А']);
+
+  expect(find('source-40-1')).toMatchObject({ kind: 'AREA' });
+  expect(find('source-40-1').inscriptions.map((i: { text: string }) => i.text)).toEqual(['4 тд']);
+  expect(find('source-40-2')).toMatchObject({ kind: 'AREA' });
+  expect(find('source-40-2').inscriptions.map((i: { text: string }) => i.text)).toEqual(['2 мсд']);
+
+  expect(find('source-50-1')).toMatchObject({ kind: 'LINE' });
+  for (let v = 1; v <= 4; v += 1) expect(find(`source-58-${v}`)).toMatchObject({ kind: 'LINE' });
+
+  expect(find('source-61-1')).toMatchObject({ kind: 'LINE', name: 'Рубеж обороны, позиция, занятая войсками' });
+  expect(find('source-62-1')).toMatchObject({ kind: 'AREA', name: 'Укрепленный район' });
+  expect(find('source-63-1').kind).toBe('AREA');
+  expect(find('source-63-1').name).toContain('Исходный район для десантирования');
+});
+
 function idStartsWithMpo(id: string) {
   return id.startsWith('mpo-');
 }

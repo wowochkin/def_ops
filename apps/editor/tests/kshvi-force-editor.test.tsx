@@ -38,7 +38,7 @@ it('создаёт реальную силу с составом, состоян
   fireEvent.change(screen.getByLabelText('Личный состав'), { target: { value: '820' } });
   fireEvent.change(screen.getByLabelText('Боевая задача'), { target: { value: 'Занять рубеж' } });
   fireEvent.change(screen.getByLabelText('Позиция на карте'), { target: { value: 'position-1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Применить данные силы' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить подразделение' }));
 
   expect(current.forces).toHaveLength(1);
   const force = current.forces[0]!;
@@ -70,7 +70,7 @@ it('мастер принимает родителя, состав, позици
   fireEvent.change(within(dialog).getByLabelText('Позиция на карте'), { target: { value: 'position-1' } });
   fireEvent.change(within(dialog).getByLabelText('Боевая задача'), { target: { value: 'Держать рубеж' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Создать силу' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Применить данные силы' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить подразделение' }));
   const saved = onChange.mock.calls.at(-1)?.[0] as PreparationDraft;
   const force = saved.forces.find(item => item.id !== 'parent')!;
   expect(force.identity.parentId).toBe('parent');
@@ -86,7 +86,7 @@ it('не удаляет силу вместе со связанными запи
   const { rerender } = render(<ForcesStep draft={current} onChange={onChange} onOpenMap={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Добавить силу' }));
   fireEvent.click(screen.getByRole('button', { name: 'Создать силу' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Применить данные силы' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить подразделение' }));
   const saved = onChange.mock.calls.at(-1)?.[0] as PreparationDraft;
   const withEquipment = { ...saved, equipment: [{ id: 'equipment-1', forceId: saved.forces[0]!.id }] } as unknown as PreparationDraft;
 

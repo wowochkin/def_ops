@@ -4377,10 +4377,10 @@
     {
       "id": "source-39-1",
       "version": "3.0.0",
-      "name": "Положение объединения, соединения, части, подразделения в наступлении; для батальона на стрелке ставятся три поперечные черточки, для роты - две, для взвода - одна",
+      "name": "Положение объединения, соединения, части, подразделения в наступлении — общевойсковое",
       "code": "39.1",
       "purpose": "Положение объединения, соединения, части, подразделения в наступлении; для батальона на стрелке ставятся три поперечные черточки, для роты - две, для взвода - одна",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -4406,9 +4406,61 @@
           "fontFamily": "Arial",
           "fontWeight": "700",
           "fontStyle": "italic"
-        },
+        }
+      ],
+      "labelLayout": {},
+      "color": "#000000",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scaling": {
+        "minPx": 16,
+        "maxPx": 512,
+        "simplifyBelowZoom": 0
+      },
+      "geometry": {
+        "version": 1,
+        "template": "SOURCE_VECTOR",
+        "parameters": {
+          "pageId": "doc-003-02razg-linii-row-011",
+          "elements": "109,110,111,112,114",
+          "viewBox": "109.121 83.728 54.097 92.218"
+        }
+      },
+      "status": "MAPPED",
+      "source": {
+        "sourceDocument": "02разг линии.doc",
+        "page": 1,
+        "symbolNumber": "39",
+        "variant": 1,
+        "fragmentId": "doc-003-page-001",
+        "ruleText": "Положение объединения, соединения, части, подразделения в наступлении; для батальона на стрелке ставятся три поперечные черточки, для роты - две, для взвода - одна",
+        "gaps": [
+          "Векторный вариант изолирован из исходной строки DOC.",
+          "Пояснительная цифра варианта не входит в рабочий знак.",
+          "Методическое утверждение не присвоено автоматически."
+        ]
+      }
+    },
+    {
+      "id": "source-39-2",
+      "version": "3.0.0",
+      "name": "Положение объединения, соединения, части, подразделения в наступлении — танковое",
+      "code": "39.2",
+      "purpose": "Положение объединения, соединения, части, подразделения в наступлении; для батальона на стрелке ставятся три поперечные черточки, для роты - две, для взвода - одна",
+      "kind": "LINE",
+      "frame": "NONE",
+      "affiliation": "UNKNOWN",
+      "forceType": "BOUNDARY_LINES",
+      "objectType": "SOURCE_39_2",
+      "organizationalLevel": null,
+      "modifiers": [],
+      "allowedModifierIds": [],
+      "labels": {},
+      "inscriptions": [
         {
-          "id": "inscription-2",
+          "id": "inscription-1",
           "text": "5 А",
           "elements": [
             118,
@@ -4441,8 +4493,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-011",
-          "elements": "109,110,111,112,114,115,116,117,118,120,121,122",
-          "viewBox": "108.621 83.228 119.871 93.566"
+          "elements": "115,116,117,118,120,121,122",
+          "viewBox": "176.641 84.078 51.352 92.216"
         }
       },
       "status": "MAPPED",
@@ -4450,7 +4502,7 @@
         "sourceDocument": "02разг линии.doc",
         "page": 1,
         "symbolNumber": "39",
-        "variant": 1,
+        "variant": 2,
         "fragmentId": "doc-003-page-001",
         "ruleText": "Положение объединения, соединения, части, подразделения в наступлении; для батальона на стрелке ставятся три поперечные черточки, для роты - две, для взвода - одна",
         "gaps": [
@@ -4463,10 +4515,10 @@
     {
       "id": "source-40-1",
       "version": "3.0.0",
-      "name": "Соединение, часть, подразделение в обороне",
+      "name": "Соединение, часть, подразделение в обороне — танковое",
       "code": "40.1",
       "purpose": "Соединение, часть, подразделение в обороне",
-      "kind": "POINT",
+      "kind": "AREA",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -4493,9 +4545,61 @@
           "fontFamily": "Arial",
           "fontWeight": "700",
           "fontStyle": "italic"
-        },
+        }
+      ],
+      "labelLayout": {},
+      "color": "#000000",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scaling": {
+        "minPx": 16,
+        "maxPx": 512,
+        "simplifyBelowZoom": 0
+      },
+      "geometry": {
+        "version": 1,
+        "template": "SOURCE_VECTOR",
+        "parameters": {
+          "pageId": "doc-003-02razg-linii-row-012",
+          "elements": "52,53,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73",
+          "viewBox": "107.621 75.797 69.125 77.914"
+        }
+      },
+      "status": "MAPPED",
+      "source": {
+        "sourceDocument": "02разг линии.doc",
+        "page": 1,
+        "symbolNumber": "40",
+        "variant": 1,
+        "fragmentId": "doc-003-page-001",
+        "ruleText": "Соединение, часть, подразделение в обороне",
+        "gaps": [
+          "Векторный вариант изолирован из исходной строки DOC.",
+          "Пояснительная цифра варианта не входит в рабочий знак.",
+          "Методическое утверждение не присвоено автоматически."
+        ]
+      }
+    },
+    {
+      "id": "source-40-2",
+      "version": "3.0.0",
+      "name": "Соединение, часть, подразделение в обороне — мотострелковое (общевойсковое)",
+      "code": "40.2",
+      "purpose": "Соединение, часть, подразделение в обороне",
+      "kind": "AREA",
+      "frame": "NONE",
+      "affiliation": "UNKNOWN",
+      "forceType": "BOUNDARY_LINES",
+      "objectType": "SOURCE_40_2",
+      "organizationalLevel": null,
+      "modifiers": [],
+      "allowedModifierIds": [],
+      "labels": {},
+      "inscriptions": [
         {
-          "id": "inscription-2",
+          "id": "inscription-1",
           "text": "2 мсд",
           "elements": [
             32,
@@ -4530,8 +4634,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-012",
-          "elements": "31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73",
-          "viewBox": "107.121 75.297 142.441 80.313"
+          "elements": "31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51",
+          "viewBox": "184.23 77.195 64.832 77.914"
         }
       },
       "status": "MAPPED",
@@ -4539,7 +4643,7 @@
         "sourceDocument": "02разг линии.doc",
         "page": 1,
         "symbolNumber": "40",
-        "variant": 1,
+        "variant": 2,
         "fragmentId": "doc-003-page-001",
         "ruleText": "Соединение, часть, подразделение в обороне",
         "gaps": [
@@ -4973,7 +5077,7 @@
       "name": "Ближайшая задача *",
       "code": "46.1",
       "purpose": "Ближайшая задача *",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -4982,49 +5086,7 @@
       "modifiers": [],
       "allowedModifierIds": [],
       "labels": {},
-      "inscriptions": [
-        {
-          "id": "inscription-1",
-          "text": "** Задача сил флота обозначается этим",
-          "elements": [
-            13,
-            14,
-            16,
-            17,
-            18,
-            19,
-            20,
-            21,
-            23,
-            24,
-            26,
-            27,
-            28,
-            29,
-            30,
-            32,
-            33,
-            34,
-            35,
-            36,
-            37,
-            38,
-            39,
-            40,
-            41,
-            43
-          ],
-          "x": 92.32976531982422,
-          "y": 772.2715454101562,
-          "width": 172.23664093017578,
-          "height": 9.125,
-          "fontSize": 12.17,
-          "fill": "rgb(0%, 0%, 0%)",
-          "fontFamily": "sans-serif",
-          "fontWeight": "400",
-          "fontStyle": "normal"
-        }
-      ],
+      "inscriptions": [],
       "labelLayout": {},
       "color": "#000000",
       "anchor": [
@@ -5041,8 +5103,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-018",
-          "elements": "13,14,16,17,18,19,20,21,23,24,26,27,28,29,30,32,33,34,35,36,37,38,39,40,41,43,73,74,75,76",
-          "viewBox": "81.949 103.465 185.617 671.807"
+          "elements": "74,75,76",
+          "viewBox": "134.141 103.965 42.207 82.957"
         }
       },
       "status": "MAPPED",
@@ -5066,7 +5128,7 @@
       "name": "Дальнейшая задача *",
       "code": "47.1",
       "purpose": "Дальнейшая задача *",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -5117,7 +5179,7 @@
       "name": "Задача дня",
       "code": "48.1",
       "purpose": "Задача дня",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -5219,7 +5281,7 @@
       "name": "Обозначение обеспечивающих действий (задач) Планируемые действия - штриховой линией",
       "code": "50.1",
       "purpose": "Обозначение обеспечивающих действий (задач) Планируемые действия - штриховой линией",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -5692,10 +5754,10 @@
     {
       "id": "source-58-1",
       "version": "3.0.0",
-      "name": "Положение наступающих войск к определенному времени",
+      "name": "Положение наступающих войск к определенному времени — к 04.00",
       "code": "58.1",
       "purpose": "Положение наступающих войск к определенному времени",
-      "kind": "POINT",
+      "kind": "LINE",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -5707,51 +5769,6 @@
       "inscriptions": [
         {
           "id": "inscription-1",
-          "text": "16.00",
-          "elements": [
-            63,
-            64,
-            65,
-            66,
-            67
-          ],
-          "x": 88.18577575683594,
-          "y": 192.33808946609497,
-          "width": 23.93292236328125,
-          "height": 7.296875476837158,
-          "fontSize": 9.73,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "Arial",
-          "fontWeight": "700",
-          "fontStyle": "italic"
-        },
-        {
-          "id": "inscription-2",
-          "text": "12.00 10.00",
-          "elements": [
-            73,
-            74,
-            75,
-            76,
-            77,
-            82,
-            83,
-            84,
-            85,
-            86
-          ],
-          "x": 127.0003890991211,
-          "y": 192.3380889892578,
-          "width": 60.000755310058594,
-          "height": 7.296875,
-          "fontSize": 9.73,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "Arial",
-          "fontWeight": "700",
-          "fontStyle": "italic"
-        },
-        {
-          "id": "inscription-3",
           "text": "04.00",
           "elements": [
             92,
@@ -5760,10 +5777,10 @@
             95,
             96
           ],
-          "x": 201.33596801757812,
-          "y": 192.3380889892578,
-          "width": 24.479782104492188,
-          "height": 7.296875,
+          "x": 201.336,
+          "y": 192.338,
+          "width": 24.48,
+          "height": 7.3,
           "fontSize": 9.73,
           "fill": "rgb(0%, 0%, 3.921509%)",
           "fontFamily": "Arial",
@@ -5787,8 +5804,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-030",
-          "elements": "39,40,41,42,43,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,73,74,75,76,77,82,83,84,85,86,92,93,94,95,96",
-          "viewBox": "82.102 102.766 151.68 93.496"
+          "elements": "42,49,50,92,93,94,95,96",
+          "viewBox": "179.539 103.266 48.777 91.572"
         }
       },
       "status": "MAPPED",
@@ -5797,6 +5814,222 @@
         "page": 4,
         "symbolNumber": "58",
         "variant": 1,
+        "fragmentId": "doc-003-page-004",
+        "ruleText": "Положение наступающих войск к определенному времени",
+        "gaps": [
+          "Векторный вариант изолирован из исходной строки DOC.",
+          "Пояснительная цифра варианта не входит в рабочий знак.",
+          "Методическое утверждение не присвоено автоматически."
+        ]
+      }
+    },
+    {
+      "id": "source-58-2",
+      "version": "3.0.0",
+      "name": "Положение наступающих войск к определенному времени — к 10.00",
+      "code": "58.2",
+      "purpose": "Положение наступающих войск к определенному времени",
+      "kind": "LINE",
+      "frame": "NONE",
+      "affiliation": "UNKNOWN",
+      "forceType": "BOUNDARY_LINES",
+      "objectType": "SOURCE_58_2",
+      "organizationalLevel": null,
+      "modifiers": [],
+      "allowedModifierIds": [],
+      "labels": {},
+      "inscriptions": [
+        {
+          "id": "inscription-1",
+          "text": "10.00",
+          "elements": [
+            82,
+            83,
+            84,
+            85,
+            86
+          ],
+          "x": 162.5,
+          "y": 192.338,
+          "width": 24.48,
+          "height": 7.3,
+          "fontSize": 9.73,
+          "fill": "rgb(0%, 0%, 3.921509%)",
+          "fontFamily": "Arial",
+          "fontWeight": "700",
+          "fontStyle": "italic"
+        }
+      ],
+      "labelLayout": {},
+      "color": "#000000",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scaling": {
+        "minPx": 16,
+        "maxPx": 512,
+        "simplifyBelowZoom": 0
+      },
+      "geometry": {
+        "version": 1,
+        "template": "SOURCE_VECTOR",
+        "parameters": {
+          "pageId": "doc-003-02razg-linii-row-030",
+          "elements": "41,47,48,52,82,83,84,85,86",
+          "viewBox": "143.578 103.266 45.923 91.572"
+        }
+      },
+      "status": "MAPPED",
+      "source": {
+        "sourceDocument": "02разг линии.doc",
+        "page": 4,
+        "symbolNumber": "58",
+        "variant": 2,
+        "fragmentId": "doc-003-page-004",
+        "ruleText": "Положение наступающих войск к определенному времени",
+        "gaps": [
+          "Векторный вариант изолирован из исходной строки DOC.",
+          "Пояснительная цифра варианта не входит в рабочий знак.",
+          "Методическое утверждение не присвоено автоматически."
+        ]
+      }
+    },
+    {
+      "id": "source-58-3",
+      "version": "3.0.0",
+      "name": "Положение наступающих войск к определенному времени — к 12.00",
+      "code": "58.3",
+      "purpose": "Положение наступающих войск к определенному времени",
+      "kind": "LINE",
+      "frame": "NONE",
+      "affiliation": "UNKNOWN",
+      "forceType": "BOUNDARY_LINES",
+      "objectType": "SOURCE_58_3",
+      "organizationalLevel": null,
+      "modifiers": [],
+      "allowedModifierIds": [],
+      "labels": {},
+      "inscriptions": [
+        {
+          "id": "inscription-1",
+          "text": "12.00",
+          "elements": [
+            73,
+            74,
+            75,
+            76,
+            77
+          ],
+          "x": 127,
+          "y": 192.338,
+          "width": 24.48,
+          "height": 7.3,
+          "fontSize": 9.73,
+          "fill": "rgb(0%, 0%, 3.921509%)",
+          "fontFamily": "Arial",
+          "fontWeight": "700",
+          "fontStyle": "italic"
+        }
+      ],
+      "labelLayout": {},
+      "color": "#000000",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scaling": {
+        "minPx": 16,
+        "maxPx": 512,
+        "simplifyBelowZoom": 0
+      },
+      "geometry": {
+        "version": 1,
+        "template": "SOURCE_VECTOR",
+        "parameters": {
+          "pageId": "doc-003-02razg-linii-row-030",
+          "elements": "40,45,46,53,54,55,56,57,58,59,60,61,73,74,75,76,77",
+          "viewBox": "107.621 103.266 45.812 91.572"
+        }
+      },
+      "status": "MAPPED",
+      "source": {
+        "sourceDocument": "02разг линии.doc",
+        "page": 4,
+        "symbolNumber": "58",
+        "variant": 3,
+        "fragmentId": "doc-003-page-004",
+        "ruleText": "Положение наступающих войск к определенному времени",
+        "gaps": [
+          "Векторный вариант изолирован из исходной строки DOC.",
+          "Пояснительная цифра варианта не входит в рабочий знак.",
+          "Методическое утверждение не присвоено автоматически."
+        ]
+      }
+    },
+    {
+      "id": "source-58-4",
+      "version": "3.0.0",
+      "name": "Положение наступающих войск к определенному времени — к 16.00",
+      "code": "58.4",
+      "purpose": "Положение наступающих войск к определенному времени",
+      "kind": "LINE",
+      "frame": "NONE",
+      "affiliation": "UNKNOWN",
+      "forceType": "BOUNDARY_LINES",
+      "objectType": "SOURCE_58_4",
+      "organizationalLevel": null,
+      "modifiers": [],
+      "allowedModifierIds": [],
+      "labels": {},
+      "inscriptions": [
+        {
+          "id": "inscription-1",
+          "text": "16.00",
+          "elements": [
+            63,
+            64,
+            65,
+            66,
+            67
+          ],
+          "x": 88.186,
+          "y": 192.338,
+          "width": 24.48,
+          "height": 7.3,
+          "fontSize": 9.73,
+          "fill": "rgb(0%, 0%, 3.921509%)",
+          "fontFamily": "Arial",
+          "fontWeight": "700",
+          "fontStyle": "italic"
+        }
+      ],
+      "labelLayout": {},
+      "color": "#000000",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scaling": {
+        "minPx": 16,
+        "maxPx": 512,
+        "simplifyBelowZoom": 0
+      },
+      "geometry": {
+        "version": 1,
+        "template": "SOURCE_VECTOR",
+        "parameters": {
+          "pageId": "doc-003-02razg-linii-row-030",
+          "elements": "39,43,44,51,63,64,65,66,67",
+          "viewBox": "71.664 103.266 45.852 91.572"
+        }
+      },
+      "status": "MAPPED",
+      "source": {
+        "sourceDocument": "02разг линии.doc",
+        "page": 4,
+        "symbolNumber": "58",
+        "variant": 4,
         "fragmentId": "doc-003-page-004",
         "ruleText": "Положение наступающих войск к определенному времени",
         "gaps": [
@@ -5923,44 +6156,7 @@
       "modifiers": [],
       "allowedModifierIds": [],
       "labels": {},
-      "inscriptions": [
-        {
-          "id": "inscription-1",
-          "text": "УР",
-          "elements": [
-            81,
-            82
-          ],
-          "x": 183.4428253173828,
-          "y": 160.02587985992432,
-          "width": 15.606155395507812,
-          "height": 8.703125953674316,
-          "fontSize": 11.6,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "Arial",
-          "fontWeight": "700",
-          "fontStyle": "italic"
-        },
-        {
-          "id": "inscription-2",
-          "text": "2 вдд",
-          "elements": [
-            86,
-            88,
-            89,
-            90
-          ],
-          "x": 167.1646270751953,
-          "y": 211.98077392578125,
-          "width": 29.853775024414062,
-          "height": 9.09375,
-          "fontSize": 12.13,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "sans-serif",
-          "fontWeight": "400",
-          "fontStyle": "normal"
-        }
-      ],
+      "inscriptions": [],
       "labelLayout": {},
       "color": "#000000",
       "anchor": [
@@ -5977,8 +6173,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-033",
-          "elements": "27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,88,89,90",
-          "viewBox": "149.463 66.008 74.08 175.622"
+          "elements": "27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44",
+          "viewBox": "182.785 66.508 27.672 60.035"
         }
       },
       "status": "MAPPED",
@@ -5999,10 +6195,10 @@
     {
       "id": "source-62-1",
       "version": "3.0.0",
-      "name": "Рубеж обороны, позиция, занятая войсками",
+      "name": "Укрепленный район",
       "code": "62.1",
-      "purpose": "Рубеж обороны, позиция, занятая войсками",
-      "kind": "LINE",
+      "purpose": "Укрепленный район",
+      "kind": "AREA",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -6028,25 +6224,6 @@
           "fontFamily": "Arial",
           "fontWeight": "700",
           "fontStyle": "italic"
-        },
-        {
-          "id": "inscription-2",
-          "text": "2 вдд",
-          "elements": [
-            86,
-            88,
-            89,
-            90
-          ],
-          "x": 167.1646270751953,
-          "y": 211.98077392578125,
-          "width": 29.853775024414062,
-          "height": 9.09375,
-          "fontSize": 12.13,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "sans-serif",
-          "fontWeight": "400",
-          "fontStyle": "normal"
         }
       ],
       "labelLayout": {},
@@ -6065,8 +6242,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-033",
-          "elements": "27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,88,89,90",
-          "viewBox": "149.463 66.008 74.08 175.622"
+          "elements": "45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82",
+          "viewBox": "166.352 127.836 56.691 53.992"
         }
       },
       "status": "MAPPED",
@@ -6076,7 +6253,7 @@
         "symbolNumber": "62",
         "variant": 1,
         "fragmentId": "doc-003-page-004",
-        "ruleText": "Рубеж обороны, позиция, занятая войсками",
+        "ruleText": "Укрепленный район",
         "gaps": [
           "Векторный вариант изолирован из исходной строки DOC.",
           "Пояснительная цифра варианта не входит в рабочий знак.",
@@ -6087,10 +6264,10 @@
     {
       "id": "source-63-1",
       "version": "3.0.0",
-      "name": "Рубеж обороны, позиция, занятая войсками",
+      "name": "Исходный район для десантирования (район обороны воздушно-десантного соединения)",
       "code": "63.1",
-      "purpose": "Рубеж обороны, позиция, занятая войсками",
-      "kind": "LINE",
+      "purpose": "Исходный район для десантирования (район обороны воздушно-десантного соединения)",
+      "kind": "AREA",
       "frame": "NONE",
       "affiliation": "UNKNOWN",
       "forceType": "BOUNDARY_LINES",
@@ -6102,23 +6279,6 @@
       "inscriptions": [
         {
           "id": "inscription-1",
-          "text": "УР",
-          "elements": [
-            81,
-            82
-          ],
-          "x": 183.4428253173828,
-          "y": 160.02587985992432,
-          "width": 15.606155395507812,
-          "height": 8.703125953674316,
-          "fontSize": 11.6,
-          "fill": "rgb(0%, 0%, 3.921509%)",
-          "fontFamily": "Arial",
-          "fontWeight": "700",
-          "fontStyle": "italic"
-        },
-        {
-          "id": "inscription-2",
           "text": "2 вдд",
           "elements": [
             86,
@@ -6153,8 +6313,8 @@
         "template": "SOURCE_VECTOR",
         "parameters": {
           "pageId": "doc-003-02razg-linii-row-033",
-          "elements": "27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,88,89,90",
-          "viewBox": "149.463 66.008 74.08 175.622"
+          "elements": "83,84,85,86,88,89,90",
+          "viewBox": "149.963 184.951 59.082 56.179"
         }
       },
       "status": "MAPPED",
@@ -6164,7 +6324,7 @@
         "symbolNumber": "63",
         "variant": 1,
         "fragmentId": "doc-003-page-004",
-        "ruleText": "Рубеж обороны, позиция, занятая войсками",
+        "ruleText": "Исходный район для десантирования (район обороны воздушно-десантного соединения)",
         "gaps": [
           "Векторный вариант изолирован из исходной строки DOC.",
           "Пояснительная цифра варианта не входит в рабочий знак.",

@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import { ExerciseClient } from '../src/modern/kshvi/kshvi-api';
 import { ExercisePreparation } from '../src/modern/kshvi/preparation/PreparationWorkspace';
+import { EnvironmentMapPreparation } from '../src/modern/kshvi/preparation/EnvironmentMapPreparation';
+import { emptyPreparationDraft } from '@def-ops/kshvi/preparation-draft';
+import { createInitialSituationMap } from '../../../packages/kshvi/src/scenario/initial-map';
 import { useState } from 'react';
 import type { ExerciseCard } from '../src/modern/kshvi/kshvi-api';
 import { symbolSet } from '@def-ops/tactical-symbols';
@@ -72,4 +75,23 @@ it('подключает выбор среды к фактической под�
   expect(onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 2 }));
   const revisionRequest = requests.find(request => request.url.endsWith('/preparation'));
   expect(JSON.parse(String(revisionRequest?.init?.body))).toMatchObject({ expectedRevision: 1, draft: { environmentSnapshotId: snapshot.id } });
+});
+
+it('оставляет утверждённую карту на шаге среды', async () => {
+  const map = { ...createInitialSituationMap({
+    id: 'map-1', revision: 1,
+    environment: { snapshotId: snapshot.id, manifestSha256: snapshot.manifestSha256, bounds: snapshot.region.bounds as [number, number, number, number] },
+    initialOperationalAt: now, timeZone: 'UTC', weatherFrameRef: 'weather', terrainStateRef: 'terrain',
+    symbolSet: { id: 'ru-modern', revision: 1, sha256: 'c'.repeat(64) }, attribution: ['© Источник'],
+  }), state: 'APPROVED' as const, sha256: 'd'.repeat(64) };
+  const client = {
+    getEnvironmentSnapshot: vi.fn(async () => snapshot),
+    getEnvironmentSnapshotStyle: vi.fn(async () => ({ version: 8, sources: {}, layers: [] })),
+    getEnvironmentSnapshotWeather: vi.fn(async () => snapshot.weather),
+  };
+  render(<EnvironmentMapPreparation client={client as never} card={card} revision={1} truthRole="DIRECTOR" canEdit={false} locked={false}
+    draft={{ ...emptyPreparationDraft(now), environmentSnapshotId: snapshot.id, initialMap: map, initialMapStatus: 'APPROVED' }}
+    savePreparation={vi.fn()} onRevision={vi.fn()} onConflict={vi.fn()} onAccessLost={vi.fn()} onPendingChange={vi.fn()} onMapChange={vi.fn()} />);
+  expect(await screen.findByRole('region', { name: 'Карта исходной обстановки' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Завершить нанесение' })).toBeNull();
 });

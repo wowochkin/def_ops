@@ -352,15 +352,15 @@ export type LifecycleContext = Readonly<{
 export function transitionLifecycle(state: ScenarioLifecycleState, command: LifecycleCommand, context: LifecycleContext): ScenarioLifecycleState {
   if (!context.serverCommand) throw new Error('SERVER_COMMAND_REQUIRED');
   let next: ScenarioLifecycleState | null = null;
-  if (command === 'SUBMIT' && state === 'DRAFT' && context.role === 'AUTHOR') next = 'IN_REVIEW';
-  if (command === 'APPROVE' && state === 'IN_REVIEW' && context.role === 'APPROVER') next = 'APPROVED';
-  if (command === 'SEAL' && state === 'APPROVED' && context.role === 'DIRECTOR' && context.sealedArtifact) next = 'SEALED';
-  if (command === 'CANCEL' && ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SEALED'].includes(state) && context.role === 'DIRECTOR') next = 'CANCELLED';
-  if (command === 'PAUSE' && state === 'ACTIVE' && context.role === 'DIRECTOR') next = 'PAUSED';
-  if (command === 'RESUME' && state === 'PAUSED' && context.role === 'DIRECTOR') next = 'ACTIVE';
-  if (command === 'COMPLETE' && (state === 'ACTIVE' || state === 'PAUSED') && context.role === 'DIRECTOR') next = 'COMPLETED';
-  if (command === 'ABORT' && (state === 'ACTIVE' || state === 'PAUSED') && context.role === 'DIRECTOR' && context.reason?.trim()) next = 'ABORTED';
-  if (command === 'ARCHIVE' && (state === 'COMPLETED' || state === 'ABORTED') && context.role === 'ARCHIVIST') next = 'ARCHIVED';
+  if (command === 'SUBMIT' && state === 'DRAFT' && ['AUTHOR', 'DIRECTOR', 'LEADER'].includes(context.role)) next = 'IN_REVIEW';
+  if (command === 'APPROVE' && state === 'IN_REVIEW' && ['APPROVER', 'DIRECTOR', 'LEADER'].includes(context.role)) next = 'APPROVED';
+  if (command === 'SEAL' && state === 'APPROVED' && ['DIRECTOR', 'LEADER'].includes(context.role) && context.sealedArtifact) next = 'SEALED';
+  if (command === 'CANCEL' && ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SEALED'].includes(state) && ['DIRECTOR', 'LEADER'].includes(context.role)) next = 'CANCELLED';
+  if (command === 'PAUSE' && state === 'ACTIVE' && ['DIRECTOR', 'LEADER'].includes(context.role)) next = 'PAUSED';
+  if (command === 'RESUME' && state === 'PAUSED' && ['DIRECTOR', 'LEADER'].includes(context.role)) next = 'ACTIVE';
+  if (command === 'COMPLETE' && (state === 'ACTIVE' || state === 'PAUSED') && ['DIRECTOR', 'LEADER'].includes(context.role)) next = 'COMPLETED';
+  if (command === 'ABORT' && (state === 'ACTIVE' || state === 'PAUSED') && ['DIRECTOR', 'LEADER'].includes(context.role) && context.reason?.trim()) next = 'ABORTED';
+  if (command === 'ARCHIVE' && (state === 'COMPLETED' || state === 'ABORTED') && ['ARCHIVIST', 'LEADER'].includes(context.role)) next = 'ARCHIVED';
   if (!next) throw new Error('TRANSITION_FORBIDDEN');
   return next;
 }

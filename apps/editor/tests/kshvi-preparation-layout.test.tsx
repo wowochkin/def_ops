@@ -38,7 +38,7 @@ it('отличает старый сервер без области досту�
     authorities={['exercise:read', 'exercise:revise', 'TRUTH_READ']} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Продолжить подготовку Учение' }));
   const nav = await screen.findByRole('navigation', { name: 'Этапы подготовки' });
-  for (const name of ['Среда', 'Силы и МТО', 'Исходная обстановка', 'События', 'Готовность', 'Запуск']) {
+  for (const name of ['Среда', 'Исходная обстановка', 'Силы и МТО', 'События', 'Готовность', 'Запуск']) {
     fireEvent.click(within(nav).getByRole('button', { name }));
     expect(screen.getByText(/Интерфейс и сервер КШВИ разных версий/)).toBeTruthy();
     expect(screen.queryByText(/недоступен для этой роли/)).toBeNull();
@@ -52,7 +52,7 @@ it('показывает шесть этапов, отдельную нижню�
 
   const nav = await screen.findByRole('navigation', { name: 'Этапы подготовки' });
   expect(within(nav).getAllByRole('button').map(item => item.getAttribute('aria-label')))
-    .toEqual(['Среда', 'Силы и МТО', 'Исходная обстановка', 'События', 'Готовность', 'Запуск']);
+    .toEqual(['Среда', 'Исходная обстановка', 'Силы и МТО', 'События', 'Готовность', 'Запуск']);
   expect(screen.getByText(/Редакция 2 · Черновик · Руководитель учения/)).toBeTruthy();
   expect(screen.getByText(/Сохранена редакция 2/)).toBeTruthy();
 
@@ -64,7 +64,7 @@ it('показывает шесть этапов, отдельную нижню�
   expect(back.parentElement).toBe(next.parentElement);
   expect(content?.nextElementSibling).toBe(next.parentElement);
   fireEvent.click(next);
-  expect(within(nav).getByRole('button', { name: 'Силы и МТО' }).getAttribute('aria-current')).toBe('step');
+  expect(within(nav).getByRole('button', { name: 'Исходная обстановка' }).getAttribute('aria-current')).toBe('step');
   expect(back.disabled).toBe(false);
   fireEvent.click(back);
   expect(within(nav).getByRole('button', { name: 'Среда' }).getAttribute('aria-current')).toBe('step');

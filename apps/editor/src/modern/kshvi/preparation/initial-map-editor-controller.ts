@@ -16,7 +16,9 @@ export type InitialMapEditorAction =
   | Readonly<{ type: 'APPEND_VERTEX'; point: Position }>
   | Readonly<{ type: 'DELETE_PENDING_VERTEX'; index?: number }>
   | Readonly<{ type: 'MOVE_PENDING_VERTEX'; index: number; point: Position }>
+  | Readonly<{ type: 'SET_PENDING_POINTS'; points: readonly Position[] }>
   | Readonly<{ type: 'DELETE_VERTEX'; markerId: string; vertex: number; ring?: number }>
+  | Readonly<{ type: 'INSERT_VERTEX'; markerId: string; point: Position }>
   | Readonly<{ type: 'FINISH_DRAW' }>
   | Readonly<{ type: 'CANCEL_DRAW' }>
   | Readonly<{ type: 'CREATE_POINT'; marker: MapMarker }>
@@ -75,6 +77,40 @@ export function checkEditorGeometry(geometry: MapGeometry, map: InitialSituation
   }
 }
 
+function nearestEdge(points: readonly Position[], point: Position): { index: number; t: number } | null {
+  const count = points.length - 1;
+  if (count < 1) return null;
+  let best: { index: number; t: number; distance: number } | null = null;
+  for (let index = 0; index < count; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    const dx = end[0] - start[0];
+    const dy = end[1] - start[1];
+    const length = dx * dx + dy * dy;
+    const t = length === 0 ? 0 : Math.min(1, Math.max(0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length));
+    const nearest: Position = [start[0] + t * dx, start[1] + t * dy];
+    const distance = Math.hypot(point[0] - nearest[0], point[1] - nearest[1]);
+    if (!best || distance < best.distance) best = { index, t, distance };
+  }
+  return best;
+}
+
+/** Вставляет вершину в ближайшее ребро. Щелчок у уже существующей вершины контур не меняет. */
+export function insertVertex(geometry: MapGeometry, point: Position): MapGeometry | null {
+  if (geometry.type === 'Point') return null;
+  const closed = geometry.type === 'Polygon';
+  const source = closed ? geometry.coordinates[0] ?? [] : geometry.coordinates;
+  const points = source.map(item => [...item] as Position);
+  const edge = nearestEdge(points, point);
+  if (!edge || edge.t < 0.04 || edge.t > 0.96) return null;
+  points.splice(edge.index + 1, 0, [...point] as Position);
+  if (geometry.type === 'Polygon') {
+    points[points.length - 1] = points[0];
+    return { type: 'Polygon', coordinates: geometry.coordinates.map((ring, index) => index === 0 ? points : ring) };
+  }
+  return { type: 'LineString', coordinates: points };
+}
+
 function commit(history: EditorHistory, next: InitialSituationMap): EditorHistory {
   if (next === history.present) return history;
   return { past: [...history.past, history.present], present: next, future: [], pending: null };
@@ -99,6 +135,12 @@ export function applyInitialMapAction(history: EditorHistory, action: InitialMap
     const index = action.index ?? history.pending.points.length - 1;
     if (!Number.isSafeInteger(index) || index < 0 || index >= history.pending.points.length) throw new Error('Вершина не найдена');
     return { ...history, pending: { ...history.pending, points: history.pending.points.filter((_, current) => current !== index) } };
+  }
+  if (action.type === 'SET_PENDING_POINTS') {
+    if (!history.pending) throw new Error('Сначала выберите инструмент нанесения');
+    if (!action.points.length) throw new Error('Фигуре нужна хотя бы одна вершина');
+    for (const point of action.points) checkPoint(point, map);
+    return { ...history, pending: { ...history.pending, points: action.points.map(point => [...point] as Position) } };
   }
   if (action.type === 'MOVE_PENDING_VERTEX') {
     if (!history.pending) throw new Error('Незавершённое нанесение не найдено');
@@ -156,7 +198,7 @@ export function applyInitialMapAction(history: EditorHistory, action: InitialMap
     const marker = map.markers.find(item => item.id === action.markerId);
     if (!marker?.geometry) throw new Error('Объект с геометрией не найден');
     const geometry = structuredClone(marker.geometry) as MapGeometry;
-    if (geometry.type === 'Point') throw new Error('У точечного объекта нет удаляемых вершин');
+    if (geometry.type === 'Point') return history;
     const points = geometry.type === 'LineString' ? [...geometry.coordinates] : [...(geometry.coordinates[action.ring ?? 0] ?? [])];
     if (!Number.isSafeInteger(action.vertex) || action.vertex < 0 || action.vertex >= points.length) throw new Error('Вершина не найдена');
     points.splice(action.vertex, 1);
@@ -165,15 +207,25 @@ export function applyInitialMapAction(history: EditorHistory, action: InitialMap
       : { ...geometry, coordinates: geometry.coordinates.map((ring, index) => index === (action.ring ?? 0) ? points : ring) };
     return applyInitialMapAction(history, { type: 'UPDATE_ATTRIBUTES', markerId: marker.id, patch: { geometry: nextGeometry } });
   }
+  if (action.type === 'INSERT_VERTEX') {
+    const marker = map.markers.find(item => item.id === action.markerId);
+    if (!marker?.geometry || marker.geometry.type === 'Point') return history;
+    const geometry = insertVertex(marker.geometry, action.point);
+    if (!geometry) return history;
+    checkEditorGeometry(geometry, map);
+    return applyInitialMapAction(history, { type: 'UPDATE_ATTRIBUTES', markerId: marker.id, patch: { geometry } });
+  }
   if (action.type === 'DELETE_MARKERS') {
     const ids = new Set(action.markerIds);
     if (!ids.size) return history;
     if ([...ids].some(id => !map.markers.some(marker => marker.id === id))) throw new Error('Объект не найден');
-    if (map.markers.some(marker => !ids.has(marker.id) && marker.links.linkedMarkerIds?.some(id => ids.has(id)))) {
-      throw new Error('Удаление оставит неразрешённые связи: выберите связанные объекты вместе');
-    }
+    const markers = map.markers.filter(marker => !ids.has(marker.id)).map(marker => {
+      const linked = marker.links.linkedMarkerIds?.filter(id => !ids.has(id));
+      if (!linked || linked.length === marker.links.linkedMarkerIds?.length) return marker;
+      return { ...marker, links: { ...marker.links, ...(linked.length ? { linkedMarkerIds: linked } : { linkedMarkerIds: undefined }) } };
+    });
     return commit(history, { ...map, revision: map.revision + 1, state: 'DRAFT', sha256: undefined,
-      markers: map.markers.filter(marker => !ids.has(marker.id)), history: [...map.history, ...map.markers.filter(marker => ids.has(marker.id))] });
+      markers, history: [...map.history, ...map.markers.filter(marker => ids.has(marker.id))] });
   }
   if (action.type === 'DUPLICATE_MARKERS') {
     const ids = new Map(action.copies.map(copy => [copy.id, copy.newId]));

@@ -31,6 +31,16 @@ export type MapSymbolUse = Readonly<{
   status: 'IMPORTED' | 'MAPPED' | 'VERIFIED' | 'APPROVED' | 'DEPRECATED';
   sourceDocument: string;
   sourcePage: number;
+  /** Множитель рисунка знака на карте. 1 — исходный размер. */
+  scale?: number;
+  /** Масштаб карты (zoom), на котором знак был нанесён или привязан по размеру. */
+  referenceZoom?: number;
+  /** Угол поворота знака / направления на карте в градусах (-180..180). */
+  rotation?: number;
+  /** Ширина расхождения лучей стрелы или полосы в начале (пкс). */
+  rayStartWidth?: number;
+  /** Ширина схождения лучей стрелы или полосы у конца (пкс). */
+  rayEndWidth?: number;
   labels?: Readonly<Record<string, string>>;
   inscriptionStyles?: Readonly<Record<string, Readonly<{ fontWeight?: '400' | '700'; fontStyle?: 'normal' | 'italic' }>>>;
 }>;
@@ -60,6 +70,8 @@ export type MapMarker = Readonly<{
   links: MapMarkerLinks;
   sideId: string;
   symbol: MapSymbolUse;
+  /** Куда перетащили подпись. Пока пусто, подпись стоит рядом со знаком. */
+  captionAt?: Position;
   loadTonnes?: number;
   crossingCapacityTonnes?: number;
   speedKph?: number;
@@ -283,6 +295,11 @@ function importedMarker(feature: Readonly<Record<string, unknown>>): MapMarker {
       id: text(symbol.id), version: text(symbol.version), sideId: text(symbol.sideId),
       status: text(symbol.status) as MapSymbolUse['status'], sourceDocument: text(symbol.sourceDocument),
       sourcePage: typeof symbol.sourcePage === 'number' ? symbol.sourcePage : 0,
+      ...(typeof symbol.scale === 'number' ? { scale: symbol.scale } : {}),
+      ...(typeof symbol.referenceZoom === 'number' ? { referenceZoom: symbol.referenceZoom } : {}),
+      ...(typeof symbol.rotation === 'number' ? { rotation: symbol.rotation } : {}),
+      ...(typeof symbol.rayStartWidth === 'number' ? { rayStartWidth: symbol.rayStartWidth } : {}),
+      ...(typeof symbol.rayEndWidth === 'number' ? { rayEndWidth: symbol.rayEndWidth } : {}),
     },
     ...(typeof properties.loadTonnes === 'number' ? { loadTonnes: properties.loadTonnes } : {}),
     ...(typeof properties.crossingCapacityTonnes === 'number' ? { crossingCapacityTonnes: properties.crossingCapacityTonnes } : {}),

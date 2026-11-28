@@ -505,7 +505,7 @@ function lifecycleState(actor: ExerciseSealActor, record: ExerciseCard, input: E
   try {
     return transitionLifecycle(record.state, input.command, { serverCommand: true, role: actor.activeRole ?? '' }) as Exclude<ExerciseState, 'ARCHIVED'>;
   } catch {
-    fail('FORBIDDEN', 'Переход жизненного цикла недоступен для текущего состояния и роли');
+    fail('VALIDATION', `Действие «${input.command}» недоступно для состояния «${record.state}» и роли «${actor.activeRole ?? 'не выбрана'}»`);
   }
 }
 function validateCreate(input: CreateExerciseInput): void {

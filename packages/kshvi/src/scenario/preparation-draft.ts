@@ -176,11 +176,18 @@ const marker = object({
   sideId: id,
   symbol: object({
     id, version: id, sideId: id, status: oneOf('IMPORTED', 'MAPPED', 'VERIFIED', 'APPROVED', 'DEPRECATED'),
-    sourceDocument: string, sourcePage: positiveInt, labels: optional(dictionary(string)),
+    sourceDocument: string, sourcePage: positiveInt,
+    scale: optional((value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.25 || value > 4) invalid(path); }),
+    referenceZoom: optional((value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 24) invalid(path); }),
+    rotation: optional((value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < -360 || value > 360) invalid(path); }),
+    rayStartWidth: optional((value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 160) invalid(path); }),
+    rayEndWidth: optional((value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 160) invalid(path); }),
+    labels: optional(dictionary(string)),
     inscriptionStyles: optional(dictionary(object({ fontWeight: optional(oneOf('400', '700')), fontStyle: optional(oneOf('normal', 'italic')) }))),
   }),
   loadTonnes: optional(nonnegative), crossingCapacityTonnes: optional(nonnegative), speedKph: optional(nonnegative), crossingMinutes: optional(nonnegative), passable: optional(boolean),
   routeId: optional(nullable(id)), offRoadJustification: optional(string), geometryRequired: optional(boolean),
+  captionAt: optional(position),
 });
 const side = object({ id, name: id, country: optional(nullable(id)), color: oneOf('red', 'blue') });
 const initialMap = object({

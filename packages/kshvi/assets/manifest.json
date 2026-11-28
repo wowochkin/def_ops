@@ -3612,7 +3612,7 @@
       "attribution": "data/source-registry.json и NOTICE.txt",
       "autonomousArchive": "ALLOWED",
       "path": "vendor/tactical-symbols/data/sets/ru-modern-v3.json",
-      "sha256": "46649622f4ab36637b1e4181d2f6dd72dc22ef682e56d6e8558eb9b1833510a6",
+      "sha256": "d271d244993606af3e954eb15d4d9b596e5847392287c8062311e9b93d74bfbf",
       "offlineReady": true
     },
     {
@@ -3690,7 +3690,7 @@
       "attribution": "data/source-registry.json и NOTICE.txt",
       "autonomousArchive": "ALLOWED",
       "path": "vendor/tactical-symbols/data/vector-row-build-report.json",
-      "sha256": "7f3d715529b5df66e7a21682921c3027d0eda659ad674aeaa45333b4800db273",
+      "sha256": "9e4f40e06f8c8ad17bccc49edd9e6b55d9bf6634da57b6606715db2f894b81eb",
       "offlineReady": true
     },
     {
@@ -3742,7 +3742,7 @@
       "attribution": "data/source-registry.json и NOTICE.txt",
       "autonomousArchive": "ALLOWED",
       "path": "vendor/tactical-symbols/src/index.ts",
-      "sha256": "ab5d3f2ac0fdcf57f86e43aa6f7b8e4a69ec6742b83d5466cc1cffb4ff8908b4",
+      "sha256": "548267ae9bd37fca0247ec50ec2170b0a75370bd58b77bea1a241b63a7d11039",
       "offlineReady": true
     },
     {
@@ -3807,7 +3807,7 @@
       "attribution": "data/source-registry.json и NOTICE.txt",
       "autonomousArchive": "ALLOWED",
       "path": "vendor/tactical-symbols/src/source-vector.ts",
-      "sha256": "72e4797cbaa6e2b3b3c38be359e1fadb034708c8fbce1a483b35188fffa52307",
+      "sha256": "608b88be3e9b1ebad67787a61951a6a7ff60bd3a5985a8e0203578e433ffa91b",
       "offlineReady": true
     },
     {

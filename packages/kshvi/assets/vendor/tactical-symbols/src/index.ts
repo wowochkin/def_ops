@@ -40,6 +40,8 @@ export {
 } from './geometry';
 export type { CrossingLabelKey, SymbolSize } from './geometry';
 export { renderSymbol } from './render-svg';
+export { areaSignPattern, lineSignPattern, sanitizeSampleLabel, signMode } from './source-vector';
+export type { AreaSignPattern, LineSignPattern } from './source-vector';
 export type { RenderSymbolOptions } from './render-svg';
 export {
   expandSymbolCluster,

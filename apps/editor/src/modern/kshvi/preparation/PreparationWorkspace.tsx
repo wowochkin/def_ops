@@ -1,6 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { emptyPreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import { EnvironmentMapPreparation } from './EnvironmentMapPreparation';
+import { syncDraftWithInitialMap } from './map-forces-sync';
 import { isExerciseAccessLost, KshviHttpError, type ExerciseCard, type KshviClient } from '../kshvi-api';
 import { stateLabel } from '../library-actions';
 import { PreparationStatus, preparationStepStates } from './PreparationStatus';
@@ -104,8 +105,20 @@ export function ExercisePreparation({ card, client, role, userId = '', initialSt
       const refreshed = await client.getCard(card.id);
       if (acceptsCardResponse?.() !== false) onCard(refreshed);
     } catch (cause) {
-      if (isExerciseAccessLost(cause)) onAccessLost(cause);
-      else setError(cause instanceof Error ? cause.message : 'Серверное действие не выполнено');
+      if (cause instanceof KshviHttpError && cause.status === 403) {
+        try {
+          const check = await client.getCard(card.id);
+          if (acceptsCardResponse?.() !== false) onCard(check);
+          setError('Для выполнения этого перехода перезапустите приложение (обновлены полномочия руководителя учения для отправки и утверждения редакции). Ваши данные сохранены.');
+        } catch (verifyCause) {
+          if (isExerciseAccessLost(verifyCause)) onAccessLost(verifyCause);
+          else setError(cause.message);
+        }
+      } else if (isExerciseAccessLost(cause)) {
+        onAccessLost(cause);
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Серверное действие не выполнено');
+      }
     } finally { setSaving(false); }
   }
 
@@ -139,7 +152,10 @@ export function ExercisePreparation({ card, client, role, userId = '', initialSt
         onConflict={reason => { setConflict({ reason, refreshed: false }); void refreshConflict(reason); }}
         onPendingChange={markEnvironment} acceptsCardResponse={acceptsCardResponse} onCartography={onCartography}
         initialMapOnly={activeStep === 'initialMap'} onOpenInitialMap={() => setActiveStep('initialMap')}
-        onMapChange={map => preparation.setDraft(draft => ({ ...draft, initialMap: map, initialMapStatus: 'DRAFT' }))} />
+        onMapChange={(map, catalog) => preparation.setDraft(draft => ({
+          ...syncDraftWithInitialMap(draft, map, catalog),
+          initialMapStatus: 'DRAFT',
+        }))} />
       {canEdit && legacySnapshotId && !preparation.draft.environmentSnapshotId && !conflict && !applying && !environmentStatus.dirty
         && <button type="button" onClick={() => {
           preparation.setDraft(draft => draft.environmentSnapshotId ? draft : { ...draft, environmentSnapshotId: legacySnapshotId });
@@ -247,7 +263,7 @@ export function PreparationWorkspace({
       </section>}
       {step === 'forces' && draft && <ForcesStep draft={draft} onChange={onDraftChange} onOpenMap={() => goToStep('initialMap')} client={client} />}
       {step === 'events' && draft && card && client && onCard
-        ? <EventsWorkspace card={card} draft={draft} client={client} onCard={onCard} />
+        ? <EventsWorkspace card={card} draft={draft} client={client} onCard={onCard} onDraftChange={onDraftChange} />
         : step === 'events' && <p className="preparation-empty">Для работы с событиями требуется серверное подключение.</p>}
       {step === 'readiness' && draft && card && client && onCard
         ? <ReadinessWorkspace card={card} draft={draft} client={client} actorId={userId} onCard={onCard} />

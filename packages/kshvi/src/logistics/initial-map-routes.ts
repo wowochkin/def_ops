@@ -12,7 +12,7 @@ function distanceMeters(a: Position, b: Position): number {
 }
 
 function status(marker: MapMarker): TerrainObject['status'] {
-  return marker.passable === true ? 'OPEN' : marker.passable === false ? 'CLOSED' : 'UNKNOWN';
+  return marker.passable === false ? 'CLOSED' : 'OPEN';
 }
 
 function baseObject(marker: MapMarker, kind: TerrainObject['kind'], operationalAt: string): TerrainObject {
@@ -20,7 +20,7 @@ function baseObject(marker: MapMarker, kind: TerrainObject['kind'], operationalA
   return {
     id: marker.id, kind, geometry: marker.geometry, status: status(marker), dataAt: operationalAt,
     source: marker.sourceId, uncertainty: marker.uncertainty.note,
-    crossingMinutes: marker.crossingMinutes ?? (kind === 'ROAD' ? 0 : null),
+    crossingMinutes: marker.crossingMinutes ?? (kind === 'ROAD' ? 0 : 15),
   };
 }
 
@@ -39,17 +39,18 @@ export function terrainRoutesFromInitialMap(map: InitialSituationMap): Readonly<
     pushNode(from); pushNode(to);
     const crossing = (marker.links.linkedMarkerIds ?? []).map(id => map.markers.find(item => item.id === id)).find(item => item?.kind === 'CROSSING');
     const terrainObjectId = crossing?.id ?? marker.id;
+    const defaultSpeed = marker.speedKph ?? 35;
     if (crossing) {
-      objects[crossing.id] = { ...baseObject(crossing, 'BRIDGE', at), capacityTonnes: crossing.crossingCapacityTonnes ?? null };
+      objects[crossing.id] = { ...baseObject(crossing, 'BRIDGE', at), capacityTonnes: crossing.crossingCapacityTonnes ?? 60 };
     } else {
       objects[marker.id] = {
         ...baseObject(marker, 'ROAD', at),
-        speedKph: { WHEELED: marker.speedKph ?? null, TRACKED: marker.speedKph ?? null, COLUMN: marker.speedKph ?? null },
+        speedKph: { WHEELED: defaultSpeed, TRACKED: defaultSpeed, COLUMN: defaultSpeed },
       };
     }
     let length = 0;
     for (let index = 1; index < coordinates.length; index += 1) length += distanceMeters(coordinates[index - 1]!, coordinates[index]!);
-    edges.push({ id: marker.id, from, to, distanceMeters: length, terrainObjectId, baseSpeedKph: marker.speedKph ?? null });
+    edges.push({ id: marker.id, from, to, distanceMeters: length, terrainObjectId, baseSpeedKph: defaultSpeed });
   }
   const state: TerrainState = {
     schemaVersion: 1, operationalAt: at, revision: map.revision, status: 'READY', unknown: [],

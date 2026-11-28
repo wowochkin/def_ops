@@ -89,7 +89,9 @@ describe('история графического редактора', () => {
     const point = { ...marker('first'), kind: 'TASK' as const, geometry: { type: 'Point' as const, coordinates: [0.2, 0.2] as const } };
     history = applyInitialMapAction(history, { type: 'CREATE_POINT', marker: point });
     history = applyInitialMapAction(history, { type: 'CREATE_POINT', marker: { ...point, id: 'second', links: { linkedMarkerIds: ['first'] } } });
-    expect(() => applyInitialMapAction(history, { type: 'DELETE_MARKERS', markerIds: ['first'] })).toThrow(/связ/);
+    history = applyInitialMapAction(history, { type: 'DELETE_MARKERS', markerIds: ['first'] });
+    expect(history.present.markers.map(item => item.id)).toEqual(['second']);
+    expect(history.present.markers[0].links.linkedMarkerIds ?? []).not.toContain('first');
     history = undo(history);
     history = applyInitialMapAction(history, { type: 'UPDATE_ATTRIBUTES', markerId: 'first', patch: { sourceId: 'another-document' } });
     expect(history.future).toHaveLength(0);
@@ -117,6 +119,16 @@ it('удаляет и перемещает вершины незавершённ
   expect(history.pending?.points).toEqual([[0.1, 0.1], [0.4, 0.4]]);
   history = applyInitialMapAction(history, { type: 'DELETE_PENDING_VERTEX' });
   expect(history.pending?.points).toEqual([[0.1, 0.1]]);
+});
+
+it('двойной щелчок добавляет вершину на ближайшее ребро области', () => {
+  let history = applyInitialMapAction(createEditorHistory(emptyMap()), { type: 'BEGIN_DRAW', marker: { ...marker('area'), kind: 'AREA' }, geometryKind: 'AREA' });
+  for (const point of [[0.1, 0.1], [0.7, 0.1], [0.7, 0.7], [0.1, 0.7]] as const) history = applyInitialMapAction(history, { type: 'APPEND_VERTEX', point });
+  history = applyInitialMapAction(history, { type: 'FINISH_DRAW' });
+  history = applyInitialMapAction(history, { type: 'INSERT_VERTEX', markerId: 'area', point: [0.4, 0.15] });
+  expect(history.present.markers[0].geometry).toEqual({ type: 'Polygon', coordinates: [[[0.1, 0.1], [0.4, 0.15], [0.7, 0.1], [0.7, 0.7], [0.1, 0.7], [0.1, 0.1]]] });
+  const unchanged = applyInitialMapAction(history, { type: 'INSERT_VERTEX', markerId: 'area', point: [0.1, 0.1] });
+  expect(unchanged.present).toBe(history.present);
 });
 
 it('удаляет вершину сохранённой линии и не оставляет неправильную геометрию', () => {

@@ -17,12 +17,10 @@ it('передаёт фактический доклад и критерий в 
   const onAdvance = vi.fn();
   render(<ReadinessStep {...props} onAdvance={onAdvance} />);
   fireEvent.change(screen.getByLabelText('Доклад: Занять район'), { target: { value: 'Район занят' } });
-  fireEvent.change(screen.getByLabelText('Автор: Занять район'), { target: { value: 'hq-blue' } });
-  fireEvent.change(screen.getByLabelText('Время: Занять район'), { target: { value: '2026-11-25T06:00:00Z' } });
-  fireEvent.click(screen.getByLabelText('Критерий: Занять район'));
+  fireEvent.click(screen.getByLabelText('Сделано'));
   fireEvent.click(screen.getByRole('button', { name: 'Обновить готовность' }));
   expect(onAdvance).toHaveBeenCalledWith(expect.objectContaining({
-    completions: [expect.objectContaining({ activityId: 'deploy', report: expect.objectContaining({ authorId: 'hq-blue', submittedAt: '2026-11-25T06:00:00Z', text: 'Район занят' }) })],
+    completions: [expect.objectContaining({ activityId: 'deploy', report: expect.objectContaining({ authorId: 'hq-blue', text: 'Район занят' }) })],
     criteria: { c1: true },
   }));
 });
