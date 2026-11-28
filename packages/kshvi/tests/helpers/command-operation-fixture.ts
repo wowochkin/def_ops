@@ -1,7 +1,9 @@
 import type { EquipmentCondition, EquipmentHolding } from '../../src/forces/equipment';
+import { createInitialSituationMap, type Bounds, type MapMarker, type MapMarkerState } from '../../src/scenario/initial-map';
 import { defaultScenarioSides } from '../../src/scenario/sides';
 import { emptyPreparationDraft, type PreparationDraft, type ScenarioForce } from '../../src/scenario/preparation-draft';
-import { referenceCommandScenario } from '../../src/command';
+import { createOperation, referenceCommandScenario } from '../../src/command';
+import type { OperationState } from '../../src/command';
 
 export const AT = '2030-01-01T06:00:00Z';
 
@@ -215,9 +217,62 @@ function defaultCommand() {
   };
 }
 
+const FIXTURE_MAP_BOUNDS: Bounds = [29.5, 49.5, 30.5, 50.5];
+
+function baseInitialMap(markers: readonly MapMarker[] = []) {
+  return {
+    ...createInitialSituationMap({
+      id: 'fixture-map',
+      revision: 1,
+      environment: { snapshotId: 'fixture-env', manifestSha256: 'a'.repeat(64), bounds: FIXTURE_MAP_BOUNDS },
+      initialOperationalAt: AT,
+      timeZone: 'UTC',
+      weatherFrameRef: 'fixture-weather',
+      terrainStateRef: 'fixture-terrain',
+      symbolSet: { id: 'fixture-symbols', revision: 1, sha256: 'b'.repeat(64) },
+      attribution: ['Фикстура'],
+    }),
+    bounds: FIXTURE_MAP_BOUNDS,
+    markers,
+  };
+}
+
+export function fixtureMarker(input: Readonly<{
+  id: string;
+  forceId: string;
+  sideId: string;
+  position: readonly [number, number];
+  visibleTo?: readonly string[];
+  state?: MapMarkerState;
+  confidence?: number | null;
+}>): MapMarker {
+  const visibility = input.visibleTo ? { sideIds: [...input.visibleTo] } : { sideIds: [input.sideId] };
+  return {
+    id: input.id,
+    revision: 1,
+    kind: 'FORCE',
+    layerId: 'TRUE_FORCES',
+    truth: 'TRUTH',
+    geometry: { type: 'Point', coordinates: [...input.position] },
+    sourceId: 'fixture',
+    authorId: 'fixture',
+    eventId: 'fixture-event',
+    validFrom: AT,
+    validUntil: '2030-01-02T06:00:00Z',
+    state: input.state ?? 'OBSERVED',
+    confidence: input.confidence === undefined ? 0.8 : input.confidence,
+    uncertainty: { radiusM: null, note: '' },
+    visibility,
+    links: { forceId: input.forceId },
+    sideId: input.sideId,
+    symbol: { id: 'fixture-symbol', version: '1', sideId: input.sideId, status: 'APPROVED', sourceDocument: 'fixture', sourcePage: 1 },
+  };
+}
+
 export function fixtureDraft(options?: Readonly<{
   forces?: readonly ScenarioForce[];
-  markers?: unknown;
+  markers?: readonly MapMarker[];
+  seed?: string;
   mutate?: (draft: PreparationDraft) => PreparationDraft;
 }>): PreparationDraft {
   let draft: PreparationDraft = {
@@ -226,7 +281,19 @@ export function fixtureDraft(options?: Readonly<{
     forces: [...(options?.forces ?? defaultForces())],
     equipment: defaultEquipment(),
     command: defaultCommand(),
+    initialMap: baseInitialMap(options?.markers),
+    initialMapStatus: 'MAPPED',
+    environmentSnapshotId: 'fixture-env',
   };
   if (options?.mutate) draft = options.mutate(draft);
   return draft;
+}
+
+export function fixtureOperation(options?: Parameters<typeof fixtureDraft>[0]): OperationState {
+  return createOperation({
+    sessionId: 's1',
+    mode: 'TEAM_VS_COMPUTER',
+    draft: fixtureDraft(options),
+    seed: options?.seed ?? 'seed-1',
+  });
 }
