@@ -7,6 +7,8 @@ import {
   REHEARSAL_CHECKS, sealScenario, transitionLifecycle, validateKit, validatePreparationDraft,
   type JsonValue, type ScenarioKit, type SealScenarioInput, type SealedScenario,
 } from '@def-ops/kshvi';
+import { COMMAND_MODES, type CommandMode } from '@def-ops/kshvi/command';
+import { assertCommandModeAllowed } from '../command/command-mode-gate';
 import { validateScenario, type ScenarioValidationInput } from '../../../../packages/kshvi/src/scenario/validation';
 import { initialMapHash, type ApprovedInitialMap, type InitialSituationMap } from '../../../../packages/kshvi/src/scenario/initial-map';
 import { hashCanonical } from '../../../../packages/kshvi/src/scenario/initial-map-hash';
@@ -72,6 +74,7 @@ export type ExerciseSession = Readonly<{
   confirmedRevision: number;
   createdBy: string;
   createdAt: string;
+  commandMode: CommandMode | null;
 }>;
 
 export type ArchiveHideInput = Readonly<{ expectedRevision: number; title: string; reason: string }>;
@@ -153,6 +156,7 @@ export type ExerciseFilters = Readonly<{
 
 export type CreateSessionInput = Readonly<{
   revision: number;
+  commandMode?: CommandMode;
   /** Черновик клиента принимается только как транспортный шум и никогда не становится официальным миром. */
   optimisticWorld?: unknown;
 }>;
@@ -226,6 +230,10 @@ export const KSHVI_EXERCISE_MIGRATIONS: Migration[] = [{
   id: 10,
   name: 'archive-visibility',
   sql: await import('node:fs').then(fs => fs.readFileSync(new URL('./migrations/010-archive-visibility.sql', import.meta.url), 'utf8')),
+}, {
+  id: 11,
+  name: 'command-sessions',
+  sql: await import('node:fs').then(fs => fs.readFileSync(new URL('./migrations/011-command-sessions.sql', import.meta.url), 'utf8')),
 }];
 
 const purposes = new Set<ExercisePurpose>(['planned', 'special', 'inspection', 'research', 'exposition', 'custom']);
@@ -686,6 +694,9 @@ function validateCopyTitle(title: unknown): void {
 function validateSessionInput(input: CreateSessionInput): void {
   if (!input || typeof input !== 'object') fail('VALIDATION', 'Проверьте данные сеанса');
   validateRevisionInput({ expectedRevision: input.revision });
+  if (input.commandMode !== undefined && !COMMAND_MODES.includes(input.commandMode)) {
+    fail('VALIDATION', 'Выберите режим проведения');
+  }
 }
 function nextSessionState(current: ExerciseSession['state'], command: SessionCommand): ExerciseSession['state'] {
   if (current === 'COMPLETED' || current === 'ABORTED' || current === 'ARCHIVED') fail('REVISION_CONFLICT', 'Завершённый сеанс нельзя изменить');
@@ -1121,10 +1132,14 @@ export class InMemoryExerciseStore implements ExerciseStore {
     if (record.state !== 'SEALED' || record.revision !== input.revision || current?.id !== revision.id || current.state !== 'SEALED') {
       fail('REVISION_CONFLICT', 'Редакция изменилась во время проверки артефакта; сеанс не создан');
     }
+    if (input.commandMode !== undefined) {
+      assertCommandModeAllowed(preparationOf(revision.payload), input.commandMode);
+    }
     const session: ExerciseSession = {
       id: randomUUID(), exerciseId, scenarioRevisionId: revision.id, revision: revision.revision,
       state: 'ACTIVE', mode: 'NETWORK', authority: 'SERVER', confirmedRevision: 0,
       createdBy: actor.userId, createdAt: this.now().toISOString(),
+      commandMode: input.commandMode ?? null,
     };
     (record.sessions as ExerciseSession[]).push(session);
     record.lastSessionId = session.id;
@@ -1226,6 +1241,7 @@ function mapSession(row: ExerciseRow): ExerciseSession {
     id: row.id, exerciseId: row.exercise_id, scenarioRevisionId: row.scenario_revision_id,
     revision: Number(row.revision), state: row.state, mode: row.mode, authority: row.authority,
     confirmedRevision: Number(row.confirmed_revision), createdBy: row.created_by, createdAt: instant(row.created_at),
+    commandMode: row.command_mode ?? null,
   };
 }
 async function lockExercise(db: Queryable, schema: string, organizationId: string, exerciseId: string): Promise<void> {
@@ -1480,15 +1496,19 @@ export class PgExerciseStore implements ExerciseStore {
       const revision = current.revisions.find(item => item.revision === input.revision);
       if (!revision) fail('REVISION_NOT_FOUND', 'Редакция сценария не найдена');
       await verifiedSealedArtifact(actor, exerciseId, current, revision, this.evidence, this.environment);
+      if (input.commandMode !== undefined) {
+        assertCommandModeAllowed(preparationOf(revision.payload), input.commandMode);
+      }
       const session: ExerciseSession = {
         id: randomUUID(), exerciseId, scenarioRevisionId: revision.id, revision: revision.revision,
         state: 'ACTIVE', mode: 'NETWORK', authority: 'SERVER', confirmedRevision: 0,
         createdBy: actor.userId, createdAt: new Date().toISOString(),
+        commandMode: input.commandMode ?? null,
       };
       await db.query(
-        `insert into ${this.schema}.exercise_sessions (organization_id, id, exercise_id, scenario_revision_id, revision, state, mode, authority, confirmed_revision, created_by, created_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [actor.organizationId, session.id, exerciseId, revision.id, revision.revision, session.state, session.mode, session.authority, 0, actor.userId, session.createdAt],
+        `insert into ${this.schema}.exercise_sessions (organization_id, id, exercise_id, scenario_revision_id, revision, state, mode, authority, confirmed_revision, created_by, created_at, command_mode)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [actor.organizationId, session.id, exerciseId, revision.id, revision.revision, session.state, session.mode, session.authority, 0, actor.userId, session.createdAt, session.commandMode],
       );
       await db.query(`update ${this.schema}.exercises set updated_at=$3 where organization_id=$1 and id=$2`, [actor.organizationId, exerciseId, session.createdAt]);
       return session;

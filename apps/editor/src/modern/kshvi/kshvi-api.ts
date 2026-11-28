@@ -6,6 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
+import type { CommandMode } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -71,6 +72,7 @@ export type ExerciseSession = Readonly<{
   confirmedRevision: number;
   createdBy: string;
   createdAt: string;
+  commandMode: CommandMode | null;
 }>;
 
 export type ExerciseCard = ExerciseSummary & Readonly<{
@@ -207,7 +209,7 @@ export interface KshviClient {
   approveInitialMap(exerciseId: string, input: { expectedRevision: number; map: InitialSituationMap }): Promise<{ sha256: string }>;
   listSessions(exerciseId: string): Promise<readonly ExerciseSession[]>;
   getSession(exerciseId: string, sessionId: string): Promise<ExerciseSession>;
-  createSession(exerciseId: string, input: { revision: number }): Promise<ExerciseSession>;
+  createSession(exerciseId: string, input: { revision: number; commandMode?: CommandMode }): Promise<ExerciseSession>;
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
@@ -398,8 +400,11 @@ export class ExerciseClient implements KshviClient {
   getSession(exerciseId: string, sessionId: string): Promise<ExerciseSession> {
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}`);
   }
-  createSession(exerciseId: string, input: { revision: number }): Promise<ExerciseSession> {
-    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions`, { revision: input.revision });
+  createSession(exerciseId: string, input: { revision: number; commandMode?: CommandMode }): Promise<ExerciseSession> {
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions`, {
+      revision: input.revision,
+      ...(input.commandMode !== undefined ? { commandMode: input.commandMode } : {}),
+    });
   }
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession> {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/commands`, input);
