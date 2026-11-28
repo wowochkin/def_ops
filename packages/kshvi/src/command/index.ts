@@ -16,4 +16,5 @@ export {
   type StaffAreaId,
 } from './command-scenario';
 export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup } from './indicator-catalog';
+export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { validateCommandScenario } from '../scenario/preparation-draft';
