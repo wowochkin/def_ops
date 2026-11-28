@@ -7,6 +7,11 @@ import type { FormationPlan } from '../forces/formation';
 import type { ReadinessState } from '../forces/readiness';
 import type { ReadinessStage } from '../forces/readiness-stage';
 import type { SupplyPlan } from '../logistics/supply-request';
+import {
+  COMMAND_MODES,
+  STAFF_AREAS,
+  type CommandScenario,
+} from '../command/command-scenario';
 import { initialMapHash, type InitialSituationMap } from './initial-map';
 import type { ScenarioSide } from './sides';
 import { INITIAL_MAP_LAYER_IDS } from './initial-map-layers';
@@ -26,6 +31,7 @@ export type PreparationDraft = Readonly<{
   autonomy: AutonomyProfile | null;
   readinessStage: ReadinessStage | null;
   readinessStates: readonly ReadinessState[];
+  command?: CommandScenario | null;
   updatedAt: string;
 }>;
 
@@ -150,6 +156,10 @@ const nonnegative: Check = (value, path) => { if (typeof value !== 'number' || !
 const count: Check = (value, path) => { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) invalid(path); };
 const positiveInt: Check = (value, path) => { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) invalid(path); };
 const fraction: Check = (value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) invalid(path); };
+const positive: Check = (value, path) => { if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) invalid(path); };
+const combatIneffectivePercent: Check = (value, path) => {
+  if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 100)) invalid(path);
+};
 const ids = array(id);
 const unknownJson = tagged('status', {
   KNOWN: object({ status: oneOf('KNOWN'), value: checkJson }),
@@ -307,6 +317,39 @@ const logistics = object({
   nodes: optional(array(object({ id, remainingStorageCapacity: nullable(nonnegative), throughputQuantityPerHour: nullable(nonnegative), queuedQuantity: nonnegative }))),
 });
 
+const commandMode = oneOf(...COMMAND_MODES);
+const agentBoldness = oneOf('CAUTIOUS', 'BOLD', 'RECKLESS');
+const skyDensity = oneOf('LOW', 'HIGH', 'SATURATED');
+const majorEventKind = oneOf('DAM_BREACH', 'NPP_ACCIDENT', 'SABOTAGE', 'CHEMICAL_PLANT', 'GRID_COLLAPSE', 'OTHER');
+const modernAssetKind = oneOf(
+  'RECON_DRONE', 'STRIKE_DRONE', 'LOITERING_MUNITION', 'EW_SYSTEM', 'AIR_DEFENSE', 'MISSILE_LAUNCHER',
+  'ARTILLERY', 'MLRS', 'AIRCRAFT', 'SATELLITE_PASS', 'REMOTE_MINING', 'SPECIAL_FORCES',
+);
+const staffAreaId = oneOf(...STAFF_AREAS);
+
+const commandScenario = object({
+  schemaVersion: oneOf(1),
+  modes: array(commandMode, 1),
+  sides: array(object({ sideId: id, playable: boolean, agentBoldness })),
+  directions: array(object({ id, name: id, sideId: id })),
+  objectives: array(object({
+    id, sideId: id, directionId: id, title: string, lineMarkerId: nullable(id), deadlineAt: date,
+  })),
+  plannedIndicators: array(object({ id, sideId: id, indicatorId: id, at: date, value: number })),
+  time: object({
+    startAt: date, endAt: date, tempo: positive, checkpointEveryOperationalMinutes: positive,
+    checkpointsOnMajorEvents: boolean,
+  }),
+  completion: object({ onObjectiveOutcome: boolean, combatIneffectivePercent }),
+  escalation: array(object({ at: date, intensity: fraction })),
+  majorEvents: array(object({
+    id, kind: majorEventKind, title: string, markerId: nullable(id), from: date, to: date, probability: fraction,
+  })),
+  skyAreas: array(object({ id, sideId: id, markerId: nullable(id), density: skyDensity })),
+  modernAssets: array(object({ id, sideId: id, kind: modernAssetKind, quantity: count })),
+  staffAreas: array(staffAreaId),
+});
+
 const autonomy = object({
   schemaVersion: oneOf(1), profileId: id, level: oneOf(...AUTONOMY_LEVELS),
   methodicalProfile: object({ profileId: id, version: positiveInt }),
@@ -364,8 +407,15 @@ const shape = object({
   schemaVersion: oneOf(1), environmentSnapshotId: nullable(id), initialMap: nullable(initialMap),
   initialMapStatus: oneOf('DRAFT', 'MAPPED', 'APPROVED'), sides: optional(array(side)), forces: array(force), equipment: array(equipment),
   formation: nullable(formation), logistics: nullable(logistics), autonomy: nullable(autonomy),
-  readinessStage: nullable(readinessStage), readinessStates: array(readinessState), updatedAt: date,
+  readinessStage: nullable(readinessStage), readinessStates: array(readinessState),
+  command: optional(nullable(commandScenario)),
+  updatedAt: date,
 } satisfies Record<keyof PreparationDraft, Check>);
+
+export function validateCommandScenario(value: unknown): CommandScenario {
+  commandScenario(value, 'command');
+  return value as CommandScenario;
+}
 
 function uniqueIds(items: readonly { id: string }[], label: string): Set<string> {
   const ids = new Set<string>();
