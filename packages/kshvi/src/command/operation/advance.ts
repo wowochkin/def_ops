@@ -20,6 +20,25 @@ function factKey(fact: Pick<OperationFact, 'at' | 'type' | 'sideId' | 'payload'>
 
 type PendingFact = Omit<OperationFact, 'seq'>;
 
+function rngRecordingRandom(state: OperationState, rng: Rng, pending: PendingFact[]): Rng {
+  return {
+    next(purpose: string) {
+      const counter = rng.state().counter;
+      const value = rng.next(purpose);
+      pending.push({
+        at: state.clock.now,
+        type: 'random',
+        sideId: null,
+        payload: { purpose, counter, value },
+      });
+      return value;
+    },
+    state() {
+      return rng.state();
+    },
+  };
+}
+
 function applySystems(
   state: OperationState,
   dtMinutes: number,
@@ -68,7 +87,8 @@ export function runOperationStep(
   rng: Rng,
 ): { state: OperationState; facts: readonly OperationFact[] } {
   const pending: PendingFact[] = [];
-  const next = applySystems(state, dtMinutes, weather, rng, pending);
+  const recording = rngRecordingRandom(state, rng, pending);
+  const next = applySystems(state, dtMinutes, weather, recording, pending);
   return commitStepFacts(state, next, pending, rng);
 }
 
@@ -78,16 +98,10 @@ function runLiveStep(
   weather: OperationWeather | null,
 ): OperationState {
   const pending: PendingFact[] = [];
-  const rng = createRng(state.rng.seed, state.rng.counter, draw => {
-    pending.push({
-      at: state.clock.now,
-      type: 'random',
-      sideId: null,
-      payload: { purpose: draw.purpose, counter: draw.counter, value: draw.value },
-    });
-  });
+  const base = createRng(state.rng.seed, state.rng.counter);
+  const rng = rngRecordingRandom(state, base, pending);
   const next = applySystems(state, dtMinutes, weather, rng, pending);
-  return commitStepFacts(state, next, pending, rng).state;
+  return commitStepFacts(state, next, pending, base).state;
 }
 
 export function advanceOperation(

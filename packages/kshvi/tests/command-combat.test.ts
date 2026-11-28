@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { advanceOperation, replayOperation } from '../src/command';
 import { AT, fixtureOperation, runSystem, withUnit } from './helpers/command-operation-fixture';
+
+const minutes = (m: number) => new Date(Date.parse(AT) + m * 60_000).toISOString();
 
 const contact = (patch: Record<string, object> = {}) => {
   let state = fixtureOperation();
@@ -55,7 +58,13 @@ describe('система боя', () => {
     const dead = { personnel: { strength: 0, authorized: 4000, killed: 3000, wounded: 1000 } };
     const { state } = runSystem(contact({ 'r-brig-1': dead }), 'combat');
     expect(state.units['r-brig-1']!.personnel).toEqual(dead.personnel);
+    expect(state.units['r-brig-1']!.stocks.ammoSalvos).toBe(10);
     expect(runSystem(contact(), 'combat').state).toEqual(runSystem(contact(), 'combat').state);
     expect(AT).toBeTruthy();
+  });
+  it('бросок в бою записывается один раз; повтор по журналу совпадает', () => {
+    const initial = contact();
+    const live = advanceOperation(initial, minutes(60), 60);
+    expect(replayOperation(initial, live.journal)).toEqual(live);
   });
 });

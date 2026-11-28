@@ -1,6 +1,6 @@
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
-import type { CommandUnit, OperationState, OperationSystem, StepContext } from '../types';
+import type { CommandUnit, OperationSystem, StepContext } from '../types';
 
 const coeffs = OPERATION_COEFFICIENTS.combat;
 const EPS = 1e-9;
@@ -46,17 +46,8 @@ function canStrikeEnemy(unit: CommandUnit, units: Readonly<Record<string, Comman
   return false;
 }
 
-function drawsLuck(ctx: StepContext, state: OperationState, unitId: string): number {
-  const purpose = `combat:${unitId}`;
-  const counter = ctx.rng.state().counter;
-  const value = ctx.rng.next(purpose);
-  ctx.emit({
-    at: state.clock.now,
-    type: 'random',
-    sideId: null,
-    payload: { purpose, counter, value },
-  });
-  return value;
+function drawsLuck(ctx: StepContext, unitId: string): number {
+  return ctx.rng.next(`combat:${unitId}`);
 }
 
 function applyLosses(unit: CommandUnit, f: number): CommandUnit {
@@ -115,7 +106,7 @@ export const combatSystem: OperationSystem = {
       const enemyPower = enemyUnits.reduce((sum, enemy) => sum + combatPower(enemy), 0);
       const power = combatPower(unit);
       const ratio = clamp(enemyPower / Math.max(power, EPS), coeffs.ratioMin, coeffs.ratioMax);
-      const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, state, id);
+      const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, id);
       const f = Math.min(1, coeffs.lossPerHourAtParity * hours * ratio * luck);
       lossFactor.set(id, f);
     }
@@ -123,6 +114,10 @@ export const combatSystem: OperationSystem = {
     const units: Record<string, CommandUnit> = { ...state.units };
     for (const id of sortedIds) {
       let unit = snapshot[id]!;
+      if (unit.personnel.strength <= 0) {
+        units[id] = unit;
+        continue;
+      }
       const inContact = opponents(unit, snapshot).length > 0 || canStrikeEnemy(unit, snapshot);
       if (inContact) unit = spendAmmo(unit, hours);
       const f = lossFactor.get(id);

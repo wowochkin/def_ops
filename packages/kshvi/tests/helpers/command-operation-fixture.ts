@@ -332,14 +332,24 @@ export function runSystem(
   systemId: string,
   dtMinutes = 60,
   weather: OperationWeather | null = state.weather,
-  rng: Rng = createRng('t', 0),
+  rng?: Rng,
 ): { state: OperationState; facts: OperationFact[] } {
   const system = OPERATION_SYSTEMS.find(s => s.id === systemId);
   if (!system) throw new Error(`Система «${systemId}» не найдена`);
   const facts: Omit<OperationFact, 'seq'>[] = [];
+  const ctxRng =
+    rng ??
+    createRng('t', 0, draw => {
+      facts.push({
+        at: state.clock.now,
+        type: 'random',
+        sideId: null,
+        payload: { purpose: draw.purpose, counter: draw.counter, value: draw.value },
+      });
+    });
   const ctx = {
     dtMinutes,
-    rng,
+    rng: ctxRng,
     weather,
     emit(fact: Omit<OperationFact, 'seq'>) {
       facts.push(fact);
