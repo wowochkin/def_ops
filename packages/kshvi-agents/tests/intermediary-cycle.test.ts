@@ -68,6 +68,27 @@ describe('полный цикл электронного посредника', 
     expect(result.escalation?.reason).toBe('ADVISORY_APPROVAL_REQUIRED');
   });
 
+  it('в режиме проведения ADVISORY не ждёт человека и команды уходят', async () => {
+    let submissions = 0;
+    const server = serverFixture();
+    const submit = server.submit;
+    server.submit = async command => { submissions += 1; return submit(command); };
+    const result = await runIntermediaryCycle({ assignment: assignmentFixture({ mode: 'ADVISORY' }), wake: wakeFixture, server, commandMode: true });
+    expect(result.status).toBe('COMPLETED');
+    expect(submissions).toBe(projectionFixture().requestedActions.length);
+    expect(result.escalation).toBeUndefined();
+  });
+
+  it('в режиме проведения запрещённое действие не применяется и цикл не перехватывается', async () => {
+    const projection = projectionFixture({ requestedActions: [...projectionFixture().requestedActions,
+      { actionId: 'forbidden', kind: 'changeScenarioConcept', instanceId: 'higher', sectorId: 'north', payload: {} }] });
+    const result = await runIntermediaryCycle({ assignment: assignmentFixture(), wake: wakeFixture, server: serverFixture(projection), commandMode: true });
+    expect(result.status).toBe('COMPLETED');
+    expect(result.assignment.status).not.toBe('INTERCEPTED');
+    expect(result.bypassedEscalation).toBe('OUTSIDE_DELEGATION');
+    expect(result.appliedForbiddenEffects).toEqual([]);
+  });
+
   it('при истечении версионного тайм-бюджета эскалирует без команд', async () => {
     let tick = 0;
     const result = await runIntermediaryCycle({

@@ -32,11 +32,13 @@ export class ConductCommandService {
   private readonly store?: KshviEventStore;
   private readonly organizationId?: string;
   private readonly operations?: ConductOperations;
+  private readonly commandModeOf?: (sessionId: string) => Promise<boolean>;
 
-  constructor(options: { store?: KshviEventStore; organizationId?: string; operations?: ConductOperations } = {}) {
+  constructor(options: { store?: KshviEventStore; organizationId?: string; operations?: ConductOperations; commandModeOf?: (sessionId: string) => Promise<boolean> } = {}) {
     this.store = options.store;
     this.organizationId = options.organizationId;
     this.operations = options.operations;
+    this.commandModeOf = options.commandModeOf;
   }
 
   private key(sessionId: string, branchId: string): string { return `${sessionId}/${branchId}`; }
@@ -59,7 +61,8 @@ export class ConductCommandService {
     }
     const current = this.state(context.sessionId, context.branchId);
     if (current.revision !== context.expectedRevision) throw new Error(`Устаревшая ревизия: ${context.expectedRevision}, актуальная ${current.revision}`);
-    const execution = await executeConductCommand(current, command, context.actor, this.operations);
+    const commandMode = this.commandModeOf ? await this.commandModeOf(context.sessionId) : false;
+    const execution = await executeConductCommand(current, command, context.actor, this.operations, { commandMode });
     const draft = execution.event;
     const normalizedWallClock = wallClockAt(draft.wallClockAt ?? command.at);
     const eventInput: ChainEventInput = {

@@ -27,7 +27,7 @@ import { checkReportDeadline, type ReportDeadlineResult, type ReportInput, type 
 import { recordPaperExchange, type PaperExchangeInput } from '../communications/paper-exchange';
 import type { EnvironmentSnapshot } from '../environment/provider';
 import { validateWeatherScenario, type WeatherScenario } from '@def-ops/core';
-import { applyDelegation, proposeInput, type AdaptiveInput, type Delegation } from '../runtime/input';
+import { applyDelegation, proposeInput, type AdaptiveInput, type Delegation, type GateOptions } from '../runtime/input';
 import { evaluateTrigger, validateTriggerGraph, type TriggerCondition } from '../runtime/triggers';
 
 export type ConductActor = Readonly<{ userId: string; role: string; organizationId: string; sideId?: string; assignedNodeIds?: readonly string[]; authorities?: readonly string[] }>;
@@ -51,6 +51,7 @@ export type ConductInputRecord = Readonly<{
   input: unknown;
   requestId?: string;
   deviation?: 'EARLY' | 'ON_TIME';
+  bypassedGate?: 'REVIEW_REQUIRED' | 'APPROVAL_REQUIRED' | 'REQUIRES_REVIEW';
 }>;
 export type ApprovalRequestRecord = Readonly<{ id: string; inputId: string; reason: 'OUTSIDE_DELEGATION'; status: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
 export type TriggerValidationRecord = Readonly<{ ruleIds: readonly string[]; status: 'VALID' | 'REQUIRES_REVIEW'; issues: readonly { code: string; ruleId: string }[] }>;
@@ -194,7 +195,7 @@ function assertDecisionActor(actor: ConductActor, decision: DecisionInput): void
   if (decision.tasks.some(task => !assigned.includes(task.assigneeId))) throw new Error('403: Задача вне назначенных инстанций');
 }
 
-export async function executeConductCommand(state: ConductState, command: ConductCommand, actor: ConductActor, operations?: ConductOperations): Promise<ConductExecution> {
+export async function executeConductCommand(state: ConductState, command: ConductCommand, actor: ConductActor, operations?: ConductOperations, options?: GateOptions): Promise<ConductExecution> {
   assertCommand(command);
   const time = state.world.state.Time as { status?: 'ACTIVE' | 'PAUSED' };
   if (time.status === 'PAUSED' && !['time.resume', 'time.rate', 'time.jump'].includes(command.type)) {
@@ -446,9 +447,10 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       const input = command.input;
       if (state.inputs[input.id]) throw new Error('Вводная с таким идентификатором уже существует');
       if (!Number.isFinite(Date.parse(input.scheduledAt)) || !Number.isFinite(Date.parse(input.actualAt))) throw new Error('Плановая вводная требует корректное расписание и фактическое время');
-      const proposed = proposeInput(input);
+      const proposed = proposeInput(input, options);
       const record: ConductInputRecord = {
         id: input.id, kind: 'PLANNED', status: proposed.approval.status, causeIds: [], input: proposed, deviation: proposed.deviation,
+        ...('bypassedGate' in proposed ? { bypassedGate: proposed.bypassedGate } : {}),
       };
       return {
         state: next(state, { inputs: { ...state.inputs, [input.id]: record } }),
@@ -462,8 +464,13 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       if (!Number.isFinite(Date.parse(input.actualAt))) throw new Error('Реактивная вводная требует фактическое время');
       const graphIssues = input.rules ? validateTriggerGraph(input.rules) : [];
       const condition = graphIssues.length ? 'UNRESOLVED' : evaluateTrigger(input.condition);
-      const status: ConductInputRecord['status'] = condition === 'UNRESOLVED' ? 'REQUIRES_REVIEW' : condition === 'TRUE' ? 'APPLIED' : 'SUPPRESSED';
-      const record: ConductInputRecord = { id: input.id, kind: 'REACTIVE', status, causeIds: [input.causeId], input: { ...input, graphIssues } };
+      const unresolvedInCommand = options?.commandMode && condition === 'UNRESOLVED';
+      const status: ConductInputRecord['status'] = unresolvedInCommand ? 'SUPPRESSED'
+        : condition === 'UNRESOLVED' ? 'REQUIRES_REVIEW' : condition === 'TRUE' ? 'APPLIED' : 'SUPPRESSED';
+      const record: ConductInputRecord = {
+        id: input.id, kind: 'REACTIVE', status, causeIds: [input.causeId], input: { ...input, graphIssues },
+        ...(unresolvedInCommand ? { bypassedGate: 'REQUIRES_REVIEW' as const } : {}),
+      };
       return {
         state: next(state, { inputs: { ...state.inputs, [input.id]: record } }),
         event: eventFor(state, command, 'input.reactive.evaluated.v1', input.id, { record, condition, recipients: input.recipients, sideId: actor.sideId }),
@@ -475,10 +482,15 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       if (state.inputs[input.id]) throw new Error('Вводная с таким идентификатором уже существует');
       if (!Number.isFinite(Date.parse(input.actualAt))) throw new Error('Адаптивная вводная требует фактическое время');
       const delegation = required(operations?.delegation, 'Пределы адаптации не утверждены');
-      const evaluated = applyDelegation(delegation, input);
+      const evaluated = applyDelegation(delegation, input, options);
+      const bypassed = 'bypassedGate' in evaluated;
       const status: ConductInputRecord['status'] = evaluated.status === 'APPLIED' ? 'APPLIED' : 'APPROVAL_REQUIRED';
       const requestId = evaluated.status === 'APPROVAL_REQUIRED' ? `request-${input.id}` : undefined;
-      const record: ConductInputRecord = { id: input.id, kind: 'ADAPTIVE', status, causeIds: [], input: evaluated, ...(requestId ? { requestId } : {}) };
+      const record: ConductInputRecord = {
+        id: input.id, kind: 'ADAPTIVE', status, causeIds: [], input: evaluated,
+        ...(requestId ? { requestId } : {}),
+        ...(bypassed ? { bypassedGate: evaluated.bypassedGate } : {}),
+      };
       const approvalRequests = requestId
         ? { ...state.approvalRequests, [requestId]: { id: requestId, inputId: input.id, reason: 'OUTSIDE_DELEGATION' as const, status: 'PENDING' as const } }
         : state.approvalRequests;
@@ -490,6 +502,7 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       };
     }
     case 'input.approve': {
+      if (options?.commandMode) throw new Error('В проведении вводные не утверждаются: шлюз не останавливает поток');
       if (!['LEADER', 'DIRECTOR'].includes(actor.role)) throw new Error('Утверждение адаптивной вводной недоступно этой роли');
       const request = required(state.approvalRequests[command.requestId], 'Заявка на адаптивную вводную не найдена');
       if (request.status !== 'PENDING') throw new Error('Заявка уже обработана');
@@ -667,12 +680,14 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       };
     }
     case 'time.pause': {
+      if (options?.commandMode) throw new Error('В проведении время идёт само: пауза, темп и скачок недоступны');
       if (!['LEADER', 'DIRECTOR'].includes(actor.role)) throw new Error('Пауза доступна только руководителю');
       const current = state.world.state.Time as Record<string, unknown>;
       const world = withResourceAlias({ ...state.world, state: { ...state.world.state, Time: { ...current, status: 'PAUSED', wallClockAt: command.at, playbackRate: current.playbackRate ?? 1 } } });
       return { state: next(state, { world }), event: eventFor(state, command, 'time.paused.v1', state.scenarioId, { status: 'PAUSED' }), revision: state.revision + 1 };
     }
     case 'time.rate': {
+      if (options?.commandMode) throw new Error('В проведении время идёт само: пауза, темп и скачок недоступны');
       if (!['LEADER', 'DIRECTOR'].includes(actor.role)) throw new Error('Изменение скорости доступно только руководителю');
       if (!Number.isFinite(command.rate) || command.rate <= 0 || command.rate > 16) throw new Error('Скорость должна быть в интервале (0; 16]');
       const current = state.world.state.Time as Record<string, unknown>;
@@ -680,12 +695,14 @@ export async function executeConductCommand(state: ConductState, command: Conduc
       return { state: next(state, { world }), event: eventFor(state, command, 'time.rate.changed.v1', state.scenarioId, { playbackRate: command.rate }), revision: state.revision + 1 };
     }
     case 'time.resume': {
+      if (options?.commandMode) throw new Error('В проведении время идёт само: пауза, темп и скачок недоступны');
       if (!['LEADER', 'DIRECTOR'].includes(actor.role)) throw new Error('Возобновление доступно только руководителю');
       const current = state.world.state.Time as Record<string, unknown>;
       const world = withResourceAlias({ ...state.world, state: { ...state.world.state, Time: { ...current, status: 'ACTIVE', wallClockAt: command.at, playbackRate: current.playbackRate ?? 1 } } });
       return { state: next(state, { world }), event: eventFor(state, command, 'time.resumed.v1', state.scenarioId, { status: 'ACTIVE' }), revision: state.revision + 1 };
     }
     case 'time.jump': {
+      if (options?.commandMode) throw new Error('В проведении время идёт само: пауза, темп и скачок недоступны');
       if (!['LEADER', 'DIRECTOR'].includes(actor.role)) throw new Error('Скачок времени доступен только руководителю');
       const currentTime = state.world.state.Time as { operationalAt?: string | null; playbackRate?: number };
       const currentOperationalAt = currentTime.operationalAt ?? command.currentOperationalAt;

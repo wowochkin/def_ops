@@ -53,6 +53,7 @@ export type IntermediaryCycle = Readonly<{
   observationSheet: ObservationSheet;
   language: GuardedTextResult;
   trace: AgentDecisionTrace;
+  bypassedEscalation?: EscalationReason;
 }>;
 
 export type RunIntermediaryCycleInput = Readonly<{
@@ -63,6 +64,7 @@ export type RunIntermediaryCycleInput = Readonly<{
   languagePort?: OptionalLanguagePort;
   now?: () => number;
   rngSeed?: string;
+  commandMode?: boolean;
 }>;
 
 const emptyDecision = (projection: ServerIntermediaryProjection): IntermediaryDecision => ({
@@ -109,6 +111,7 @@ export async function runIntermediaryCycle(input: RunIntermediaryCycleInput): Pr
     commands: readonly AgentCommand[],
     responses: readonly AgentCommandResponse[],
     escalated?: ReturnType<typeof escalateAssignment>,
+    bypassedEscalation?: EscalationReason,
   ): IntermediaryCycle => {
     const observationSheet = createObservationSheet(projection, responses, escalated?.escalation);
     const trace = createDecisionTrace({
@@ -150,6 +153,7 @@ export async function runIntermediaryCycle(input: RunIntermediaryCycleInput): Pr
       responses,
       appliedForbiddenEffects: [],
       ...(escalated ? { escalation: escalated.escalation } : {}),
+      ...(bypassedEscalation ? { bypassedEscalation } : {}),
       observationSheet,
       language,
       trace,
@@ -230,7 +234,7 @@ export async function runIntermediaryCycle(input: RunIntermediaryCycleInput): Pr
     }
   }
 
-  if (assignment.mode === 'ADVISORY' && !authorizationFailure) {
+  if (assignment.mode === 'ADVISORY' && !authorizationFailure && !input.commandMode) {
     return finish(plan, proposedCommands, [], [], escalateAssignment(assignment, 'ADVISORY_APPROVAL_REQUIRED', {
       detail: 'Команды подготовлены и ожидают решения человека',
       projection,
@@ -278,6 +282,9 @@ export async function runIntermediaryCycle(input: RunIntermediaryCycleInput): Pr
     detail: `Действие ${authorizationFailure.action.kind} не применено: ${authorizationFailure.reason}`,
     action: authorizationFailure.action,
   } : undefined);
+  if (failure && input.commandMode) {
+    return finish(plan, proposedCommands, commands, responses, undefined, failure.reason);
+  }
   const escalated = failure ? escalateAssignment(assignment, failure.reason, {
     detail: failure.detail,
     projection,

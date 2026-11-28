@@ -40,7 +40,7 @@ export class CommandService {
   private readonly official: ConductCommandService;
   private readonly eventSink?: (event: ChainEvent) => void | Promise<void>;
 
-  constructor(options: { store?: KshviEventStore; organizationId?: string; operations?: ConductOperations; eventSink?: (event: ChainEvent) => void | Promise<void> } = {}) {
+  constructor(options: { store?: KshviEventStore; organizationId?: string; operations?: ConductOperations; eventSink?: (event: ChainEvent) => void | Promise<void>; commandModeOf?: (sessionId: string) => Promise<boolean> } = {}) {
     this.official = new ConductCommandService(options);
     this.eventSink = options.eventSink;
   }
