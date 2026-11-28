@@ -1,4 +1,5 @@
 import type { SessionManager } from './sessions';
+import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES } from './command-roles';
 
 export type DevelopmentAccountEnvironment = Record<string, string | undefined>;
 
@@ -17,13 +18,17 @@ export async function ensureDevelopmentAccount(
   if (accounts.some(account => account.username === username)) return { created: false, username };
   await sessions.createAccount({
     userId: 'local-leader', username, password: env.KSHVI_DEVELOPMENT_PASSWORD ?? 'local-kshvi', organizationId,
-    roles: [{
-      id: 'local-director-role', role: 'DIRECTOR', sideId: null,
-      authorities: [
-        'exercise:read', 'exercise:create', 'exercise:copy', 'exercise:revise', 'exercise:conduct', 'exercise:archive',
-        'scenario.seal', 'initialMap.approve', 'archive.export', 'TRUTH_READ', 'projection:read', 'instance:start', 'instance:command', 'OFFICIAL_DECISION',
-      ],
-    }],
+    roles: [
+      {
+        id: 'local-director-role', role: 'DIRECTOR', sideId: null,
+        authorities: [
+          'exercise:read', 'exercise:create', 'exercise:copy', 'exercise:revise', 'exercise:conduct', 'exercise:archive',
+          'scenario.seal', 'initialMap.approve', 'archive.export', 'TRUTH_READ', 'projection:read', 'instance:start', 'instance:command', 'OFFICIAL_DECISION',
+        ],
+      },
+      { id: 'local-commander-role', role: 'COMMANDER', sideId: null, authorities: [...COMMANDER_AUTHORITIES] },
+      { id: 'local-staff-role', role: 'STAFF_OFFICER', sideId: null, authorities: [...STAFF_OFFICER_AUTHORITIES] },
+    ],
   });
   return { created: true, username };
 }

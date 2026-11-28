@@ -4,7 +4,8 @@ import type { KshviClient, LoginResult, Participant } from './kshvi-api';
 export const roleNames: Record<string, string> = {
   AUTHOR: 'Автор', APPROVER: 'Утверждающий',
   PLAYGROUP: 'Группа розыгрыша', ANALYST: 'Аналитик', PROJECTOR: 'Проектор',
-  DIRECTOR: 'Руководитель учения', LEADER: 'Командир', TRAINEE: 'Обучаемый',
+  DIRECTOR: 'Руководитель учения', COMMANDER: 'Командующий', STAFF_OFFICER: 'Офицер штаба',
+  LEADER: 'Командир', TRAINEE: 'Обучаемый',
   INTERMEDIARY: 'Посредник', TECH_ADMIN: 'Технический администратор', OBSERVER: 'Наблюдатель',
 };
 

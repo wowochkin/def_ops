@@ -1,0 +1,15 @@
+import { expect, it } from 'vitest';
+import { SessionManager, InMemorySessionStore } from '../src/auth/sessions';
+import { ensureDevelopmentAccount } from '../src/auth/development-account';
+import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES } from '../src/auth/command-roles';
+
+it('учётная запись разработки получает роли командующего и офицера штаба', async () => {
+  const sessions = new SessionManager({ store: new InMemorySessionStore() });
+  await ensureDevelopmentAccount(sessions, { KSHVI_DEVELOPMENT_AUTH: '1' });
+  const [account] = await sessions.listAccounts('default');
+  const roles = Object.fromEntries(account!.roles.map(role => [role.role, role.authorities]));
+  expect(roles.COMMANDER).toEqual([...COMMANDER_AUTHORITIES]);
+  expect(roles.STAFF_OFFICER).toEqual([...STAFF_OFFICER_AUTHORITIES]);
+  expect(roles.STAFF_OFFICER).not.toContain('command:decide');
+  expect(roles.DIRECTOR).toContain('TRUTH_READ');
+});
