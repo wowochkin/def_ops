@@ -3715,7 +3715,10 @@
       "module": "packages/core/src/weather-elevation.ts",
       "title": "Высотная поправка сценарной погоды",
       "source": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/earth-atmosphere-equation-metric/",
-      "parameters": { "referenceElevationM": 0, "temperatureLapseKPerKm": 6.5 },
+      "parameters": {
+        "referenceElevationM": 0,
+        "temperatureLapseKPerKm": 6.5
+      },
       "description": "Постоянный пользовательский вертикальный градиент и гидростатическая поправка давления по средней температуре слоя. Значение 6,5 К/км — округлённое стандартное приближение, не фактический градиент конкретного дня. В ручном режиме опорные температура и давление относятся к заданной высоте. Для климатической температуры отсчёт ведётся от высоты поверхности исходной сетки NOAA.",
       "limitations": "Применяется только к синтетической погоде при известной числовой высоте. Архив не корректируется повторно. Ветер, осадки, инверсии и циркуляция вокруг гор этим правилом не рассчитываются. Эмпирическая калибровка не выполнена; правило не участвует в историческом боевом арбитре."
     },
@@ -3756,7 +3759,7 @@
         "historyHours": 72,
         "stepHours": 1,
         "infiltrationPerMm": 0.0008,
-        "evaporationPerDegreeHour": 2e-05,
+        "evaporationPerDegreeHour": 0.00002,
         "snowDepthMPerMm": 0.001,
         "meltMPerDegreeHour": 0.0005,
         "thermalRelaxationPerHour": 0.08
@@ -3778,6 +3781,237 @@
       },
       "description": "Выбранная ЦМР корректирует температуру и гидростатическое давление до определения фазы осадков и интегрирования истории. Климатическая опорная высота берётся из профиля NOAA, ручная — из настроенной модели высоты. WorldCover читается только по точному RGB легенды MBTiles; прозрачность, неизвестный цвет и внешняя точка сохраняются неизвестными. Для выбранного водного класса нет влажности грунта и наземного снега; коэффициент инфильтрации застройки — учебное допущение 20% от базового.",
       "limitations": "Нет данных — явное ограничение; отсутствие выбранного источника отражается как ограниченный региональный режим. Вертикальный градиент и поправки покрова не являются местным прогнозом. Не моделируются горные ветры, орографические осадки и динамика городской гидрологии."
+    },
+    {
+      "id": "kshvi-operation-step",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/advance.ts",
+      "title": "Шаг и журнал модели операции проведения (учебное допущение)",
+      "description": "Дискретный шаг 5 минут; повтор шага с тем же зерном и порядком систем; события пишутся в журнал операции.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "stepMinutes": 5
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-first-frame",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/first-frame.ts",
+      "title": "Первый кадр операции проведения (учебное допущение)",
+      "description": "Уровни звеньев, остаток численности, сворачивание батальонов и ниже, соответствие родов войск, состояния повреждённой техники, начальные запасы топлива и боеприпасов.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "levelAliases": {
+          "ARMY": "ARMY",
+          "CORPS": "CORPS",
+          "DIVISION": "DIVISION",
+          "BRIGADE": "BRIGADE",
+          "REGIMENT": "REGIMENT",
+          "UNIT": "REGIMENT"
+        },
+        "foldedLevels": [
+          "BATTALION",
+          "COMPANY",
+          "PLATOON",
+          "SQUAD"
+        ],
+        "serviceAliases": {
+          "COMBINED_ARMS": "GROUND",
+          "ARMOR": "GROUND",
+          "RECONNAISSANCE": "GROUND",
+          "ARTILLERY": "ARTILLERY",
+          "AIR_DEFENSE": "AIR_DEFENSE",
+          "ENGINEERS": "ENGINEERS",
+          "SIGNAL": "SIGNALS",
+          "LOGISTICS": "LOGISTICS",
+          "MEDICAL": "LOGISTICS",
+          "GROUND": "GROUND",
+          "AIR": "AIR",
+          "MISSILE": "MISSILE",
+          "DRONES": "DRONES",
+          "EW": "EW",
+          "SPECIAL": "SPECIAL",
+          "NAVY": "NAVY",
+          "SIGNALS": "SIGNALS",
+          "PROTECTION": "PROTECTION"
+        },
+        "equipmentDamagedStates": [
+          "DEGRADED",
+          "UNDER_REPAIR",
+          "DAMAGED"
+        ],
+        "stockResourceIds": {
+          "fuel": "fuel",
+          "ammo": "ammo"
+        }
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-movement",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/systems/movement.ts",
+      "title": "Скорость марша частей в операции проведения (учебное допущение)",
+      "description": "Км за шаг = v_базовая(род) × k_уровень × k_местность × k_погода × k_состояние × часы; форма как у advanceMovement; топливо списывается 1:1 с путём.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "baseSpeedKmh": {
+          "GROUND": 20,
+          "ARTILLERY": 18,
+          "AIR_DEFENSE": 20,
+          "MISSILE": 15,
+          "DRONES": 20,
+          "EW": 20,
+          "SPECIAL": 10,
+          "AIR": 400,
+          "NAVY": 30,
+          "LOGISTICS": 22,
+          "ENGINEERS": 15,
+          "SIGNALS": 20,
+          "PROTECTION": 18
+        },
+        "echelonFactor": {
+          "ARMY": 0.6,
+          "CORPS": 0.7,
+          "DIVISION": 0.85,
+          "BRIGADE": 1,
+          "REGIMENT": 1
+        },
+        "precipitation": {
+          "moderateMmH": 0.5,
+          "moderateFactor": 0.85,
+          "heavyMmH": 4,
+          "heavyFactor": 0.65
+        },
+        "visibility": {
+          "lowKm": 1,
+          "lowFactor": 0.8,
+          "veryLowKm": 0.2,
+          "veryLowFactor": 0.6
+        },
+        "fuelKmPerKm": 1
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-combat",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/systems/combat.ts",
+      "title": "Бой в операции проведения (учебное допущение)",
+      "description": "Доля потерь за час при паритете, мощность сторон, соотношение убитых и раненых 1 : 3, техники 2 : 1, радиусы вовлечённости по роду.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "engagementRangeKm": {
+          "GROUND": 5,
+          "ARTILLERY": 25,
+          "AIR_DEFENSE": 10,
+          "SPECIAL": 5,
+          "DRONES": 10,
+          "ENGINEERS": 3,
+          "LOGISTICS": 3,
+          "SIGNALS": 3,
+          "EW": 3,
+          "PROTECTION": 3,
+          "MISSILE": 0,
+          "AIR": 0,
+          "NAVY": 0
+        },
+        "serviceWeight": {
+          "GROUND": 1,
+          "ARTILLERY": 1.5,
+          "AIR_DEFENSE": 0.6,
+          "SPECIAL": 1.2,
+          "DRONES": 0.5,
+          "ENGINEERS": 0.3,
+          "LOGISTICS": 0.1,
+          "SIGNALS": 0.1,
+          "EW": 0.2,
+          "PROTECTION": 0.1,
+          "MISSILE": 0,
+          "AIR": 0,
+          "NAVY": 0
+        },
+        "lossPerHourAtParity": 0.002,
+        "ratioMin": 0.25,
+        "ratioMax": 4,
+        "luckMin": 0.5,
+        "luckSpan": 1,
+        "killedShare": 0.25,
+        "equipmentDamagedShare": 0.6667,
+        "readinessFloor": 0.5,
+        "noAmmoPowerFactor": 0.3,
+        "ammoSalvosPerHourInContact": 0.5
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-supply",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/systems/supply.ts",
+      "title": "Снабжение в операции проведения (учебное допущение)",
+      "description": "Радиус снабжения 80 км от узлов; скорости подвоза топлива и боеприпасов на час марша и залпа.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 80,
+        "fuelKmPerHour": 20,
+        "ammoSalvosPerHour": 0.25
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-comms",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/systems/comms.ts",
+      "title": "Связь в операции проведения (учебное допущение)",
+      "description": "Дальности связи в штатном и потерянном режиме; задержки ретрансляции по звеньям для CONNECTED и DEGRADED.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "rangeKm": 60,
+        "lostRangeKm": 120,
+        "hopDelayMinutes": {
+          "CONNECTED": 3,
+          "DEGRADED": 20
+        }
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-operation-knowledge",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",
+      "title": "Разведывательная картина в операции проведения (учебное допущение)",
+      "description": "Радиусы обнаружения по роду, скорость накопления, влияние видимости, доверие и ошибка положения, ложные донесения, старение уверенности.",
+      "source": "Учебное допущение OP-COMMAND-V1",
+      "parameters": {
+        "detectRangeKm": {
+          "GROUND": 10,
+          "ARTILLERY": 6,
+          "AIR_DEFENSE": 15,
+          "SPECIAL": 25,
+          "DRONES": 40,
+          "AIR": 60,
+          "EW": 30,
+          "ENGINEERS": 4,
+          "LOGISTICS": 2,
+          "SIGNALS": 3,
+          "MISSILE": 3,
+          "NAVY": 20,
+          "PROTECTION": 2
+        },
+        "detectRatePerHour": 2,
+        "visibilityLowKm": 1,
+        "visibilityLowFactor": 0.5,
+        "confidenceClose": 0.9,
+        "confidenceEdge": 0.5,
+        "positionErrorCloseKm": 0.3,
+        "positionErrorEdgeKm": 3,
+        "falseReportProbability": 0.05,
+        "falseOffsetKm": 15,
+        "confidenceHalfLifeHours": 6,
+        "dropBelow": 0.1
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
     }
   ],
   "findings": [
