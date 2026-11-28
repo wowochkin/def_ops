@@ -17,6 +17,7 @@ export {
   type StaffAreaId,
 } from './command-scenario';
 export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup } from './indicator-catalog';
+export { BASE_INDICATOR_COMPUTERS, computeIndicators, type IndicatorComputeInput, type IndicatorComputer, type IndicatorValue } from './indicators';
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export { validateCommandScenario } from '../scenario/preparation-draft';
