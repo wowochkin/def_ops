@@ -15,7 +15,14 @@ export async function ensureDevelopmentAccount(
   const username = env.KSHVI_DEVELOPMENT_USERNAME ?? 'local-leader';
   const organizationId = env.KSHVI_ORGANIZATION_ID ?? 'default';
   const accounts = await sessions.listAccounts(organizationId);
-  if (accounts.some(account => account.username === username)) return { created: false, username };
+  const existing = accounts.find(account => account.username === username);
+  if (existing) {
+    await sessions.mergeMissingRoles(existing.userId, [
+      { id: 'local-commander-role', role: 'COMMANDER', sideId: null, authorities: [...COMMANDER_AUTHORITIES] },
+      { id: 'local-staff-role', role: 'STAFF_OFFICER', sideId: null, authorities: [...STAFF_OFFICER_AUTHORITIES] },
+    ]);
+    return { created: false, username };
+  }
   await sessions.createAccount({
     userId: 'local-leader', username, password: env.KSHVI_DEVELOPMENT_PASSWORD ?? 'local-kshvi', organizationId,
     roles: [

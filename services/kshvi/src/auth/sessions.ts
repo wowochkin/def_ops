@@ -107,6 +107,17 @@ export class SessionManager {
     return updated;
   }
 
+  async mergeMissingRoles(userId: string, roles: readonly RoleAssignment[]): Promise<AccountRecord> {
+    const account = await this.store.findAccountById(userId);
+    if (!account) throw new HttpError(404, 'not_found', 'Учётная запись не найдена');
+    const existing = new Set(account.roles.map(role => role.id));
+    const missing = roles.filter(role => !existing.has(role.id));
+    if (!missing.length) return account;
+    const updated = { ...account, roles: [...account.roles, ...missing] };
+    await this.store.saveAccount(updated);
+    return updated;
+  }
+
   async login(username: string, password: string): Promise<{ token: string; csrfToken: string; cookie: string; participant: ParticipantContext; roles: readonly Pick<RoleAssignment, 'id' | 'role' | 'sideId'>[] }> {
     const account = await this.store.findAccount(username);
     if (!account || account.state !== 'ACTIVE' || !(await verifyPassword(password, account.passwordHash))) unauthorized();

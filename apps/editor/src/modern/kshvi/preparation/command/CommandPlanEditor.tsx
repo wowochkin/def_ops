@@ -7,22 +7,20 @@ import { defaultScenarioSides, type ScenarioSide } from '../../../../../../../pa
 type Props = Readonly<{
   command: CommandScenario;
   scenarioSides: readonly ScenarioSide[];
-  markerIds: readonly string[];
+  markers: readonly Readonly<{ id: string; name?: string | null }>[];
   onChange(command: CommandScenario): void;
   disabled?: boolean;
 }>;
 
-let idCounter = 0;
 function newId(prefix: string): string {
-  idCounter += 1;
-  return `${prefix}-${idCounter}`;
+  return `${prefix}-${crypto.randomUUID()}`;
 }
 
 function sideTitle(sides: readonly ScenarioSide[], sideId: string): string {
   return sides.find(item => item.id === sideId)?.name ?? sideId;
 }
 
-export function CommandPlanEditor({ command, scenarioSides, markerIds, onChange, disabled = false }: Props) {
+export function CommandPlanEditor({ command, scenarioSides, markers, onChange, disabled = false }: Props) {
   const sides = scenarioSides.length ? scenarioSides : defaultScenarioSides();
 
   function replace(next: CommandScenario) {
@@ -94,7 +92,7 @@ export function CommandPlanEditor({ command, scenarioSides, markerIds, onChange,
               ? { ...item, lineMarkerId: event.target.value || null } : item),
           })}>
             <option value="">Без знака</option>
-            {markerIds.map(markerId => <option key={markerId} value={markerId}>{markerId}</option>)}
+            {markers.map(marker => <option key={marker.id} value={marker.id}>{marker.name ?? marker.id}</option>)}
           </select>
         </label>
         <label>Срок

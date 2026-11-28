@@ -242,6 +242,14 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 
 function fail(code: ExerciseStoreErrorCode, message: string): never { throw new ExerciseStoreError(code, message); }
 function clone<T>(value: T): T { return structuredClone(value); }
+
+function normalizeExerciseSession(session: ExerciseSession): ExerciseSession {
+  return { ...clone(session), commandMode: session.commandMode ?? null };
+}
+
+function normalizeExerciseCard(record: ExerciseCard): ExerciseCard {
+  return { ...clone(record), sessions: record.sessions.map(normalizeExerciseSession) };
+}
 function digest(payload: JsonValue): string { return createHash('sha256').update(canonicalJson(payload)).digest('hex'); }
 function instant(value: Date | string): string { return value instanceof Date ? value.toISOString() : new Date(value).toISOString(); }
 function checkDate(value: string | null | undefined, label: string): void {
@@ -654,7 +662,7 @@ async function verifiedSealedArtifact(
     const candidateRevision = { ...revision, state: 'APPROVED' as const, sealedArtifact: undefined };
     const reconstructed = await sealedArtifactFor(actor, exerciseId, candidateRecord, candidateRevision, evidence, artifact.sealedAt, environment);
     if (canonicalJson(reconstructed) === canonicalJson(artifact)) return artifact;
-    if (preparationOf(revision.payload) !== undefined && preparationSealCompatible(artifact, reconstructed)) return artifact;
+    if (preparationSealCompatible(artifact, reconstructed)) return artifact;
     throw new Error('артефакт не совпадает с заново вычисленными серверными доказательствами');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -924,8 +932,10 @@ export class InMemoryExerciseStore implements ExerciseStore {
     this.evidence = options.evidence;
     this.environment = options.environment;
     this.onSnapshot = options.onSnapshot;
-    for (const [key, record] of options.snapshot?.records ?? []) this.records.set(key, clone(record));
-    for (const [key, command] of options.snapshot?.sessionCommands ?? []) this.sessionCommands.set(key, clone(command));
+    for (const [key, record] of options.snapshot?.records ?? []) this.records.set(key, normalizeExerciseCard(record));
+    for (const [key, command] of options.snapshot?.sessionCommands ?? []) {
+      this.sessionCommands.set(key, { ...clone(command), session: normalizeExerciseSession(command.session) });
+    }
   }
   private key(organizationId: string, exerciseId: string): string { return `${organizationId}/${exerciseId}`; }
   private required(organizationId: string, exerciseId: string): ExerciseCard {

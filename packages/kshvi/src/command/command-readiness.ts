@@ -27,11 +27,12 @@ export function commandScenarioReadiness(
   const indicatorIds = new Set(COMMAND_INDICATORS.map(item => item.id));
   const directionIds = new Set(command.directions.map(direction => direction.id));
 
-  if (command.modes.includes('TEAM_VS_TEAM')) {
-    const playableCount = command.sides.filter(side => side.playable).length;
-    if (playableCount < 2) {
-      issues.push('Для режима «Команда против команды» нужны две играбельные стороны');
-    }
+  const playableCount = command.sides.filter(side => side.playable).length;
+  if (command.modes.includes('TEAM_VS_TEAM') && playableCount < 2) {
+    issues.push('Для режима «Команда против команды» нужны две играбельные стороны');
+  }
+  if (command.modes.includes('TEAM_VS_COMPUTER') && playableCount < 1) {
+    issues.push('Для режима «Команда против компьютера» нужна играбельная сторона');
   }
 
   const playableSides = command.sides.filter(side => side.playable);

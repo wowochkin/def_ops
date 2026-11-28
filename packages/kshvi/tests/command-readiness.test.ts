@@ -26,6 +26,15 @@ describe('готовность сценария к проведению', () => 
   it('полный раздел готов', () => {
     expect(commandScenarioReadiness(ready())).toEqual({ ready: true, issues: [] });
   });
+  it('против компьютера без играбельной стороны не готов', () => {
+    const draft = ready();
+    const command = {
+      ...draft.command,
+      modes: ['TEAM_VS_COMPUTER' as const],
+      sides: draft.command.sides.map(side => ({ ...side, playable: false })),
+    };
+    expect(commandScenarioReadiness({ ...draft, command }).issues).toContain('Для режима «Команда против компьютера» нужна играбельная сторона');
+  });
   it('две команды при одной играбельной стороне не готовы', () => {
     const draft = ready();
     const command = { ...draft.command, modes: ['TEAM_VS_TEAM' as const], sides: draft.command.sides.map(side => ({ ...side, playable: side.sideId === 'red' })) };

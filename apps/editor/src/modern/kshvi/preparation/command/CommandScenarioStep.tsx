@@ -20,7 +20,7 @@ export function CommandScenarioStep({ draft, onChange, disabled = false }: Props
   const draftWithCommand = command == null ? draft : { ...draft, command };
   const readiness = commandScenarioReadiness(draftWithCommand);
   const scenarioSides = draft.sides ?? defaultScenarioSides();
-  const markerIds = (draft.initialMap?.markers ?? []).map(marker => marker.id);
+  const markers = (draft.initialMap?.markers ?? []).map(marker => ({ id: marker.id, name: marker.name }));
 
   function replaceCommand(next: CommandScenario) {
     setCommand(next);
@@ -51,8 +51,8 @@ export function CommandScenarioStep({ draft, onChange, disabled = false }: Props
         : <ul>{readiness.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
     </div>
     <CommandModesEditor command={command} scenarioSides={scenarioSides} disabled={disabled} onChange={replaceCommand} />
-    <CommandPlanEditor command={command} scenarioSides={scenarioSides} markerIds={markerIds} disabled={disabled} onChange={replaceCommand} />
+    <CommandPlanEditor command={command} scenarioSides={scenarioSides} markers={markers} disabled={disabled} onChange={replaceCommand} />
     <CommandTimeEditor command={command} disabled={disabled} onChange={replaceCommand} />
-    <CommandThreatsEditor command={command} scenarioSides={scenarioSides} markerIds={markerIds} disabled={disabled} onChange={replaceCommand} />
+    <CommandThreatsEditor command={command} scenarioSides={scenarioSides} markers={markers} disabled={disabled} onChange={replaceCommand} />
   </section>;
 }

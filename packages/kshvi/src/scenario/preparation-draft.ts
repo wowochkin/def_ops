@@ -506,6 +506,20 @@ function checkReferences(draft: PreparationDraft): void {
     ...formation?.controlPosts.map(item => item.id) ?? [],
     ...draft.initialMap?.markers.filter(item => item.kind === 'COMMAND_POST').map(item => item.id) ?? [],
   ]);
+  if (draft.command) {
+    const command = draft.command;
+    uniqueIds(command.directions, 'направления проведения');
+    uniqueIds(command.objectives, 'задачи проведения');
+    uniqueIds(command.plannedIndicators, 'планового показателя проведения');
+    uniqueIds(command.majorEvents, 'события большого размера');
+    uniqueIds(command.skyAreas, 'района неба');
+    uniqueIds(command.modernAssets, 'современного средства');
+    const commandSideIds = new Set<string>();
+    for (const side of command.sides) {
+      if (commandSideIds.has(side.sideId)) throw new Error(`Повторяющийся идентификатор стороны проведения: ${side.sideId}`);
+      commandSideIds.add(side.sideId);
+    }
+  }
   for (const item of draft.readinessStates) {
     requireReference(item.subjectId, item.subjectKind === 'FORCE' ? forceIds : postIds, 'состояния готовности');
     // Текущие записи влияют на продвижение этапа. Доклады и журнал сохраняют историю прежних этапов.
