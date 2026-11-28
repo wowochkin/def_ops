@@ -125,6 +125,8 @@ it('рассчитывает доставку по реальному дорож
   expect(current.logistics?.routes[0]).toMatchObject({ routeId: 'route-1', status: 'OPEN' });
   view.rerender(<LogisticsStep requests={[]} movements={[]} balances={[]} repairs={[]} draft={current} onChange={onChange} terrain={{ state, graph }} />);
   expect(screen.getByRole('cell', { name: 'Топливо' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+  expect(current.logistics?.requests).toEqual([]);
 });
 
 

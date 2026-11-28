@@ -28,3 +28,13 @@ export function applySupplyPreview(draft: PreparationDraft, input: {
   };
   return { ...draft, logistics: plan };
 }
+
+export function removeSupplyRequest(draft: PreparationDraft, requestId: string): PreparationDraft {
+  const current = draft.logistics;
+  if (!current) return draft;
+  const requests = current.requests.filter(item => item.id !== requestId);
+  const routes = current.routes
+    .map(route => ({ ...route, requestIds: route.requestIds.filter(id => id !== requestId) }))
+    .filter(route => route.requestIds.length > 0 || !requestId);
+  return { ...draft, logistics: { ...current, requests, routes } };
+}

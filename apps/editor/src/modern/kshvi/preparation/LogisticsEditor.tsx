@@ -4,6 +4,7 @@ import { validateSupplyPlan } from '../../../../../../packages/kshvi/src/logisti
 import { terrainRoutesFromInitialMap } from '../../../../../../packages/kshvi/src/logistics/initial-map-routes';
 import type { RouteGraph } from '../../../../../../packages/kshvi/src/terrain/route-graph';
 import type { TerrainState } from '../../../../../../packages/kshvi/src/terrain/types';
+import { removeSupplyRequest } from './logistics-operations';
 import { SupplyRequestEditor } from './SupplyRequestEditor';
 import { markerDisplayTitle } from './map-forces-sync';
 import { SUPPLY_RESOURCES } from './supply-resources';
@@ -65,10 +66,11 @@ export function LogisticsEditor({ draft, onChange, terrain, onOpenMap }: {
 
     <h3>Заявки и дефицит</h3>
     {!plan?.requests.length && <p>Заявки ещё не созданы.</p>}
-    <table><thead><tr><th>Номенклатура</th><th>Потребность</th><th>Выделено</th><th>Дефицит</th><th>Состояние</th><th>Требуется к</th></tr></thead>
+    <table><thead><tr><th>Номенклатура</th><th>Потребность</th><th>Выделено</th><th>Дефицит</th><th>Состояние</th><th>Требуется к</th><th></th></tr></thead>
       <tbody>{plan?.requests.map(request => <tr key={request.id}>
         <td>{resourceTitle(request.resourceId)}</td><td>{request.quantity} {request.unit}</td><td>{request.allocatedQuantity} {request.unit}</td>
         <td>{request.deficit} {request.unit}</td><td>{statusLabels[request.status] ?? request.status}</td><td>{request.requiredBy}</td>
+        <td><button type="button" className="kshvi-danger" onClick={() => onChange(removeSupplyRequest(draft, request.id))}>Удалить</button></td>
       </tr>)}</tbody></table>
 
     <div className="formation-sections-grid">

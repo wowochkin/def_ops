@@ -474,6 +474,9 @@ describe('шлюз: сохранение файла в «Загрузки» (н�
       const journal = await raw(a.port, 'Сторона А.txt', 'Личный журнал', own(a.port));
       expect(journal.status).toBe(200);
       expect(await fs.readFile(journal.json.path!, 'utf8')).toBe('Личный журнал');
+      const csv = await raw(a.port, 'equipment-template.csv', 'Подразделение;Образец;Штат\n', own(a.port));
+      expect(csv.status).toBe(200);
+      expect(csv.json.path).toBe(join(dir, 'equipment-template.csv'));
       // localhost — тот же компьютер
       expect((await raw(a.port, 'журнал.md', 'x', { Host: `localhost:${a.port}`, Origin: `http://localhost:${a.port}` })).status).toBe(200);
     } finally { a.g.close(); await fs.rm(dir, { recursive: true, force: true }); }

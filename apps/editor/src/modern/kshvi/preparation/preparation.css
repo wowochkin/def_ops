@@ -695,6 +695,10 @@
 .formation-sections-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 12px; }
 .formation-panel-card { padding: 12px 14px; border: 1px solid var(--prep-border); border-radius: 8px; background: var(--prep-surface); }
 .formation-panel-card h3 { margin-top: 0; }
+.formation-panel-hint { margin: 0 0 10px; font-size: 12.5px; color: var(--prep-muted); line-height: 1.35; }
+.formation-panel-card .structured-item-list label { display: grid; gap: 4px; margin-top: 6px; font-size: 12.5px; color: var(--prep-muted); }
+.formation-panel-card .structured-item-list select,
+.formation-panel-card .structured-item-list input[type="number"] { min-width: 140px; }
 .structured-item-list { list-style: none !important; padding-left: 0 !important; gap: 8px !important; }
 .structured-item-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid rgba(53, 81, 81, 0.65); border-radius: 6px; background: #102122; }
 .transport-check-list { list-style: none !important; padding-left: 0 !important; margin: 10px 0 !important; display: grid; gap: 6px; }
