@@ -20,7 +20,7 @@ export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup }
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export { validateCommandScenario } from '../scenario/preparation-draft';
-export { OPERATION_COEFFICIENTS, advanceAlongRoute, createRng, distanceKm, offsetKm, pointInPolygon, replayRng } from './operation';
+export { OPERATION_COEFFICIENTS, advanceAlongRoute, buildFirstFrame, createRng, distanceKm, firstFrameIssues, offsetKm, pointInPolygon, replayRng, subtreeStrength } from './operation';
 export type {
   CommandUnit,
   CommsState,
