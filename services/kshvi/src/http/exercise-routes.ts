@@ -12,6 +12,7 @@ import {
   type ExerciseFilters,
   type ExerciseLifecycleInput,
   type ExerciseSealInput,
+  type ExerciseSession,
   type ExerciseStore,
   type SavePreparationInput,
 } from '../store/exercise-store';
@@ -71,8 +72,13 @@ function filters(ctx: Ctx): ExerciseFilters {
   };
 }
 
-export function registerExerciseRoutes(router: Router, options: { store: ExerciseStore; sessions: SessionManager; evidence?: ExerciseEvidenceService }): void {
-  const { store, sessions, evidence } = options;
+export function registerExerciseRoutes(router: Router, options: {
+  store: ExerciseStore;
+  sessions: SessionManager;
+  evidence?: ExerciseEvidenceService;
+  onSessionCreated?: (actor: ExerciseActor, session: ExerciseSession) => Promise<void>;
+}): void {
+  const { store, sessions, evidence, onSessionCreated } = options;
   const participant = async (ctx: Ctx, action: string, mutation = false): Promise<ExerciseActor & Pick<ParticipantContext, 'activeRole' | 'authorities'> & { participant: ParticipantContext }> => {
     const current = await sessions.authenticate(tokenOf(ctx));
     authorize(current, { action, organizationId: current.organizationId, scope: 'organization' });
@@ -243,7 +249,11 @@ export function registerExerciseRoutes(router: Router, options: { store: Exercis
   router.post(`${base}/:id/sessions`, handle(async ctx => {
     const actor = await participant(ctx, 'exercise:conduct', true);
     const body = await ctx.json<CreateSessionInput>();
-    return reply(201, await store.createSession(actor, exerciseId(ctx), body));
+    const session = await store.createSession(actor, exerciseId(ctx), body);
+    if (session.commandMode !== null && onSessionCreated) {
+      await onSessionCreated(actor, session);
+    }
+    return reply(201, session);
   }));
 
   router.get(`${base}/:id/sessions/:sessionId`, handle(async ctx => {

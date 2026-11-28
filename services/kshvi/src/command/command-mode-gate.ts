@@ -2,9 +2,11 @@ import type { JsonValue } from '@def-ops/kshvi';
 import {
   COMMAND_MODE_LABELS,
   commandScenarioReadiness,
+  firstFrameIssues,
   validateCommandScenario,
   type CommandMode,
 } from '@def-ops/kshvi/command';
+import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { ScenarioSide } from '../../../../packages/kshvi/src/scenario/sides';
 import { ExerciseStoreError } from '../store/exercise-store';
 
@@ -44,6 +46,10 @@ export function assertCommandModeAllowed(preparation: JsonValue | undefined, mod
   });
   if (!readiness.ready) {
     throw new ExerciseStoreError('VALIDATION', `Сценарий не готов к проведению: ${readiness.issues[0]}`);
+  }
+  const frameIssues = firstFrameIssues(draft as PreparationDraft);
+  if (frameIssues.length > 0) {
+    throw new ExerciseStoreError('VALIDATION', `Сценарий не готов к проведению: ${frameIssues[0]}`);
   }
   if (!command.modes.includes(mode)) {
     throw new ExerciseStoreError('VALIDATION', `Сценарий не поддерживает режим «${COMMAND_MODE_LABELS[mode]}»`);
