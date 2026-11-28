@@ -1,3 +1,5 @@
+export { OPERATION_COEFFICIENTS } from './coefficients';
+export { advanceAlongRoute, distanceKm, offsetKm, pointInPolygon } from './geo';
 export { createRng, replayRng } from './rng';
 export type {
   CommandUnit,
