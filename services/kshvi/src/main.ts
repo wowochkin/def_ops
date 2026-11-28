@@ -13,6 +13,8 @@ import { loadConfiguredProductionRuntime } from './runtime/production-config';
 import { FileExpositionRepository } from './exposition/exposition-repository';
 import { createFileExpositionService } from './exposition/exposition-runtime';
 import { publishChainEvent, SubscriptionService } from './http/subscription-service';
+import { CommandSessionService, exerciseDraftSource } from './command/command-session-service';
+import { toOperationWeather } from './command/operation-weather';
 
 const environmentStore = new EnvironmentSnapshotStore(env('KSHVI_ENVIRONMENT_DIR', './data/kshvi/environment'));
 const persistence = await createKshviPersistence(process.env, { environment: environmentStore });
@@ -42,6 +44,18 @@ const commands = new CommandService({
   eventSink: event => publishChainEvent(subscriptions, event),
 });
 const commandPort = new RevisionTrackingCommandPort(commands);
+const command = new CommandSessionService({
+  source: exerciseDraftSource(persistence.exerciseStore),
+  operations: persistence.commandOperations,
+  weather: async (snapshotId, at, center) => {
+    const snapshot = await environmentStore.load(snapshotId);
+    if (!snapshot) return null;
+    const [lon, lat] = center;
+    const resolved = await environmentProvider.weatherAtOperational(snapshot, { lon, lat, operationalAt: at });
+    if (resolved.state === null) return null;
+    return toOperationWeather(resolved.state as unknown as Readonly<Record<string, number | null | undefined>>, at);
+  },
+});
 const port = Number(env('PORT', '8105'));
 const production = await loadConfiguredProductionRuntime({
   configPath: process.env.KSHVI_WORKERS_CONFIG,
@@ -59,6 +73,7 @@ const router = buildTask52Router({
   subscriptions,
   wallClock: () => new Date(),
   exposition: { service: exposition, sessions },
+  command,
   audit: async record => {
     audit.append({
       actorId: record.actorId,

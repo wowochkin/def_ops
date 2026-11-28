@@ -76,7 +76,7 @@ export function registerExerciseRoutes(router: Router, options: {
   store: ExerciseStore;
   sessions: SessionManager;
   evidence?: ExerciseEvidenceService;
-  onSessionCreated?: (actor: ExerciseActor, session: ExerciseSession) => Promise<void>;
+  onSessionCreated?: (actor: ExerciseActor, exerciseId: string, session: ExerciseSession) => Promise<void>;
 }): void {
   const { store, sessions, evidence, onSessionCreated } = options;
   const participant = async (ctx: Ctx, action: string, mutation = false): Promise<ExerciseActor & Pick<ParticipantContext, 'activeRole' | 'authorities'> & { participant: ParticipantContext }> => {
@@ -251,7 +251,7 @@ export function registerExerciseRoutes(router: Router, options: {
     const body = await ctx.json<CreateSessionInput>();
     const session = await store.createSession(actor, exerciseId(ctx), body);
     if (session.commandMode !== null && onSessionCreated) {
-      await onSessionCreated(actor, session);
+      await onSessionCreated(actor, exerciseId(ctx), session);
     }
     return reply(201, session);
   }));

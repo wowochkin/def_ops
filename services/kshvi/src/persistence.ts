@@ -8,6 +8,7 @@ import {
   InMemoryExerciseEvidenceService, PgExerciseEvidenceService,
   type ExerciseEnvironmentLoader, type ExerciseEvidenceService,
 } from './store/exercise-evidence-service';
+import { InMemoryCommandOperationStore, PgCommandOperationStore, type CommandOperationStore } from './command/operation-store';
 
 export type PersistenceEnvironment = Record<string, string | undefined>;
 
@@ -25,6 +26,7 @@ export async function createKshviPersistence(env: PersistenceEnvironment, option
   evidence: ExerciseEvidenceService;
   eventStore: KshviEventStore | null;
   schema: string;
+  commandOperations: CommandOperationStore;
 }> {
   assertPersistenceConfig(env);
   const schema = env.KSHVI_SCHEMA ?? 'kshvi';
@@ -41,7 +43,10 @@ export async function createKshviPersistence(env: PersistenceEnvironment, option
       : env.KSHVI_LIBRARY_FILE ? openFileExerciseStore({ file: env.KSHVI_LIBRARY_FILE, evidence, environment })
         : new InMemoryExerciseStore({ evidence, environment });
     if (exerciseStore instanceof PgExerciseStore) await exerciseStore.init();
-    return { pool, sessionStore, exerciseStore, evidence, eventStore, schema };
+    const commandOperations = pool
+      ? new PgCommandOperationStore({ pool, schema })
+      : new InMemoryCommandOperationStore();
+    return { pool, sessionStore, exerciseStore, evidence, eventStore, schema, commandOperations };
   } catch (error) {
     if (pool) await pool.end();
     throw error;

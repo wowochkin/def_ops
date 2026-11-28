@@ -13,3 +13,11 @@ it('учётная запись разработки получает роли �
   expect(roles.STAFF_OFFICER).not.toContain('command:decide');
   expect(roles.DIRECTOR).toContain('TRUTH_READ');
 });
+
+it('учётная запись разработки получает роли командующих красных и синих', async () => {
+  const sessions = new SessionManager({ store: new InMemorySessionStore() });
+  await ensureDevelopmentAccount(sessions, { KSHVI_DEVELOPMENT_AUTH: '1' });
+  const [account] = await sessions.listAccounts('default');
+  const sides = account!.roles.filter(role => role.role === 'COMMANDER').map(role => String(role.sideId)).sort();
+  expect(sides).toEqual(['blue', 'null', 'red']);
+});

@@ -34,6 +34,8 @@ export async function ensureDevelopmentAccount(
         ],
       },
       { id: 'local-commander-role', role: 'COMMANDER', sideId: null, authorities: [...COMMANDER_AUTHORITIES] },
+      { id: 'local-commander-red-role', role: 'COMMANDER', sideId: 'red', authorities: [...COMMANDER_AUTHORITIES] },
+      { id: 'local-commander-blue-role', role: 'COMMANDER', sideId: 'blue', authorities: [...COMMANDER_AUTHORITIES] },
       { id: 'local-staff-role', role: 'STAFF_OFFICER', sideId: null, authorities: [...STAFF_OFFICER_AUTHORITIES] },
     ],
   });

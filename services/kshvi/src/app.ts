@@ -34,6 +34,8 @@ import { SessionAccountDirectory } from './auth/session-account-directory';
 import { AssignmentService } from './auth/assignment-service';
 import { ConfigCatalog } from './admin/config-catalog';
 import { SecurityAudit } from './auth/security-audit';
+import { type CommandSessionService, afterSessionCreated } from './command/command-session-service';
+import { registerCommandRoutes } from './command/command-routes';
 
 function tokenOf(ctx: Ctx): string {
   const bearer = ctx.req.headers.authorization;
@@ -61,9 +63,10 @@ export type BuildRouterOptions = {
   wallClock?: () => Date;
   admin?: AdminOverviewService;
   exposition?: { service: ExpositionSessionService; sessions: SessionManager };
+  command?: CommandSessionService;
 };
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition }: BuildRouterOptions): Router {
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command }: BuildRouterOptions): Router {
   const router = new Router();
   const commands = suppliedCommands ?? new CommandService({ eventSink: event => publishChainEvent(subscriptions, event) });
   const integratedWorkflow = workflow ?? new OfficialSessionService(exerciseStore, { now: wallClock });
@@ -122,7 +125,13 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
       authorities: current.authorities,
     };
   };
-  registerExerciseRoutes(router, { store: exerciseStore, sessions, ...(evidence ? { evidence } : {}) });
+  registerExerciseRoutes(router, {
+    store: exerciseStore,
+    sessions,
+    ...(evidence ? { evidence } : {}),
+    ...(command ? { onSessionCreated: (actor, exerciseId, session) => afterSessionCreated(command, actor.organizationId, exerciseId, session) } : {}),
+  });
+  if (command) registerCommandRoutes(router, { sessions, command });
   registerAutonomyRoutes(router, { store: exerciseStore, sessions });
   registerReadinessRoutes(router, { store: exerciseStore, sessions });
   registerForceRoutes(router, forceStore, sessions);
