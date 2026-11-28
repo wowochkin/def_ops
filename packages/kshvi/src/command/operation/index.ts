@@ -4,6 +4,8 @@ export { HIDDEN_FROM_OTHER_SIDE, ownScenarioView } from './hidden';
 export { OPERATION_COEFFICIENTS } from './coefficients';
 export { advanceAlongRoute, distanceKm, offsetKm, pointInPolygon } from './geo';
 export { createRng, replayRng } from './rng';
+export { OPERATION_FACT_APPLIERS, advanceOperation, replayOperation, runOperationStep } from './advance';
+export { OPERATION_SYSTEMS } from './systems';
 export type {
   CommandUnit,
   CommsState,

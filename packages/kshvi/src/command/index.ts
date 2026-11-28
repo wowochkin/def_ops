@@ -34,6 +34,10 @@ export {
   offsetKm,
   ownScenarioView,
   pointInPolygon,
+  OPERATION_FACT_APPLIERS,
+  OPERATION_SYSTEMS,
+  advanceOperation,
+  replayOperation,
   replayRng,
   subtreeStrength,
 } from './operation';

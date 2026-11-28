@@ -1,0 +1,181 @@
+import { OPERATION_SYSTEMS } from './systems';
+import { createRng, replayRng } from './rng';
+import type {
+  FactApplier,
+  OperationFact,
+  OperationState,
+  OperationWeather,
+  Rng,
+  StepContext,
+  WeatherSampler,
+} from './types';
+
+function parseMs(iso: string): number {
+  return Date.parse(iso);
+}
+
+function factKey(fact: Pick<OperationFact, 'at' | 'type' | 'sideId' | 'payload'>): string {
+  return JSON.stringify({ at: fact.at, type: fact.type, sideId: fact.sideId, payload: fact.payload });
+}
+
+type PendingFact = Omit<OperationFact, 'seq'>;
+
+function applySystems(
+  state: OperationState,
+  dtMinutes: number,
+  weather: OperationWeather | null,
+  rng: Rng,
+  pending: PendingFact[],
+): OperationState {
+  const ctx: StepContext = {
+    dtMinutes,
+    rng,
+    weather,
+    emit(fact) {
+      pending.push(fact);
+    },
+  };
+  let next = state;
+  for (const system of OPERATION_SYSTEMS) {
+    next = system.step(next, ctx);
+  }
+  return next;
+}
+
+function commitStepFacts(
+  state: OperationState,
+  next: OperationState,
+  pending: readonly PendingFact[],
+  rng: Rng,
+): { state: OperationState; facts: readonly OperationFact[] } {
+  const journal = [...state.journal];
+  const facts: OperationFact[] = [];
+  for (const item of pending) {
+    const fact: OperationFact = { ...item, seq: journal.length + 1 };
+    journal.push(fact);
+    facts.push(fact);
+  }
+  return {
+    state: { ...next, journal, rng: rng.state() },
+    facts,
+  };
+}
+
+export function runOperationStep(
+  state: OperationState,
+  dtMinutes: number,
+  weather: OperationWeather | null,
+  rng: Rng,
+): { state: OperationState; facts: readonly OperationFact[] } {
+  const pending: PendingFact[] = [];
+  const next = applySystems(state, dtMinutes, weather, rng, pending);
+  return commitStepFacts(state, next, pending, rng);
+}
+
+function runLiveStep(
+  state: OperationState,
+  dtMinutes: number,
+  weather: OperationWeather | null,
+): OperationState {
+  const pending: PendingFact[] = [];
+  const rng = createRng(state.rng.seed, state.rng.counter, draw => {
+    pending.push({
+      at: state.clock.now,
+      type: 'random',
+      sideId: null,
+      payload: { purpose: draw.purpose, counter: draw.counter, value: draw.value },
+    });
+  });
+  const next = applySystems(state, dtMinutes, weather, rng, pending);
+  return commitStepFacts(state, next, pending, rng).state;
+}
+
+export function advanceOperation(
+  state: OperationState,
+  untilAt: string,
+  stepMinutes = 5,
+  weather?: WeatherSampler,
+): OperationState {
+  if (stepMinutes <= 0) {
+    throw new Error('Шаг должен быть положительным');
+  }
+
+  const limitMs = Math.min(parseMs(untilAt), parseMs(state.clock.endAt));
+  if (state.status !== 'RUNNING' || parseMs(state.clock.now) >= limitMs) {
+    return state;
+  }
+
+  let current = state;
+  while (current.status === 'RUNNING' && parseMs(current.clock.now) < limitMs) {
+    const remainingMinutes = (limitMs - parseMs(current.clock.now)) / 60_000;
+    const dt = Math.min(stepMinutes, remainingMinutes);
+    const stepWeather = weather?.(current.clock.now) ?? null;
+    current = runLiveStep(current, dt, stepWeather);
+  }
+
+  return current;
+}
+
+export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {};
+
+export function replayOperation(
+  initial: OperationState,
+  facts: readonly OperationFact[],
+  appliers: Readonly<Record<string, FactApplier>> = OPERATION_FACT_APPLIERS,
+): OperationState {
+  let state = initial;
+  let index = 0;
+
+  while (index < facts.length) {
+    const fact = facts[index]!;
+
+    if (fact.type === 'tick') {
+      const group: OperationFact[] = [];
+      while (index < facts.length) {
+        group.push(facts[index]!);
+        index += 1;
+        if (index < facts.length && facts[index]!.type === 'tick') break;
+        if (index < facts.length && facts[index]!.type in appliers) break;
+      }
+
+      const tickFact = group[0]!;
+      const dtMinutes = tickFact.payload.dtMinutes as number;
+      const stepWeather = (tickFact.payload.weather as OperationWeather | null | undefined) ?? null;
+      const draws = group
+        .filter(item => item.type === 'random')
+        .map(item => ({
+          purpose: item.payload.purpose as string,
+          counter: item.payload.counter as number,
+          value: item.payload.value as number,
+        }));
+
+      const rng = replayRng(state.rng.seed, state.rng.counter, draws);
+      const { state: next, facts: produced } = runOperationStep(state, dtMinutes, stepWeather, rng);
+
+      if (produced.length !== group.length) {
+        throw new Error(`Журнал расходится с расчётом: факт ${group[produced.length]?.seq ?? tickFact.seq}`);
+      }
+      for (let i = 0; i < group.length; i += 1) {
+        if (factKey(produced[i]!) !== factKey(group[i]!)) {
+          throw new Error(`Журнал расходится с расчётом: факт ${group[i]!.seq}`);
+        }
+      }
+      state = next;
+      continue;
+    }
+
+    if (fact.type in appliers) {
+      state = appliers[fact.type]!(state, fact);
+      const last = state.journal[state.journal.length - 1];
+      if (last === undefined || factKey(last) !== factKey(fact)) {
+        throw new Error(`Журнал расходится с расчётом: факт ${fact.seq}`);
+      }
+      index += 1;
+      continue;
+    }
+
+    throw new Error(`Журнал расходится с расчётом: факт ${fact.seq}`);
+  }
+
+  return state;
+}
