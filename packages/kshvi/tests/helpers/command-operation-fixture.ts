@@ -329,18 +329,24 @@ export function withUnit(
   return { ...state, units: { ...state.units, [id]: next } };
 }
 
+function isRng(value: OperationWeather | null | Rng | undefined): value is Rng {
+  return value != null && typeof value === 'object' && 'next' in value && typeof value.next === 'function' && !('at' in value);
+}
+
 export function runSystem(
   state: OperationState,
   systemId: string,
   dtMinutes = 60,
-  weather: OperationWeather | null = state.weather,
+  weatherOrRng: OperationWeather | null | Rng = state.weather,
   rng?: Rng,
 ): { state: OperationState; facts: OperationFact[] } {
   const system = OPERATION_SYSTEMS.find(s => s.id === systemId);
   if (!system) throw new Error(`Система «${systemId}» не найдена`);
+  const weather = isRng(weatherOrRng) ? state.weather : weatherOrRng;
+  const stepRng = isRng(weatherOrRng) ? weatherOrRng : rng;
   const facts: Omit<OperationFact, 'seq'>[] = [];
   const ctxRng =
-    rng ??
+    stepRng ??
     createRng('t', 0, draw => {
       facts.push({
         at: state.clock.now,
@@ -365,15 +371,14 @@ export function runSystem(
 }
 
 export function stubRng(
-  values: Readonly<Record<string, number>>,
+  values: Readonly<Record<string, number>> = {},
   fallback = 0.5,
-): Rng & { calls: Array<{ purpose: string; value: number }> } {
-  const calls: Array<{ purpose: string; value: number }> = [];
+): Rng & { calls: string[] } {
+  const calls: string[] = [];
   return {
     next(purpose: string) {
-      const value = values[purpose] ?? fallback;
-      calls.push({ purpose, value });
-      return value;
+      calls.push(purpose);
+      return values[purpose] ?? fallback;
     },
     state() {
       return { seed: 'stub', counter: calls.length };

@@ -8,6 +8,9 @@ const ticks = (facts: readonly OperationFact[]) => facts.filter(fact => fact.typ
 const rain: OperationWeather = { at: AT, temperatureC: 5, windMps: 3, precipitationMmH: 5, visibilityKm: 3, soilMoisture: 0.8 };
 
 describe('ход операции', () => {
+  it('порядок систем части 02', () => {
+    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'movement', 'combat', 'supply', 'comms', 'knowledge']);
+  });
   it('первая система — часы; час хода — 12 шагов по 5 минут', () => {
     expect(OPERATION_SYSTEMS[0]!.id).toBe('clock');
     const state = advanceOperation(fixtureOperation(), minutes(60));

@@ -8,6 +8,7 @@ export { OPERATION_FACT_APPLIERS, advanceOperation, replayOperation, runOperatio
 export { OPERATION_SYSTEMS } from './systems';
 export { movementSpeedKmh } from './systems/movement';
 export { commsDeliveryDelayMinutes } from './systems/comms';
+export { upsertContact } from './systems/knowledge';
 export type {
   CommandUnit,
   CommsState,

@@ -42,6 +42,7 @@ export {
   replayOperation,
   replayRng,
   subtreeStrength,
+  upsertContact,
 } from './operation';
 export type {
   CommandUnit,
