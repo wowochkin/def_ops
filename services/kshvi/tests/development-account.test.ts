@@ -15,6 +15,8 @@ it('создаёт локальную учётную запись только �
   expect(login.roles.map(role => ({ id: role.id, role: role.role }))).toEqual([
     { id: 'local-director-role', role: 'DIRECTOR' },
     { id: 'local-commander-role', role: 'COMMANDER' },
+    { id: 'local-commander-red-role', role: 'COMMANDER' },
+    { id: 'local-commander-blue-role', role: 'COMMANDER' },
     { id: 'local-staff-role', role: 'STAFF_OFFICER' },
   ]);
   const participant = await sessions.selectRole(login.token, login.roles[0]!.id);
