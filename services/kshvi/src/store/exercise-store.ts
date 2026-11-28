@@ -654,7 +654,7 @@ async function verifiedSealedArtifact(
     const candidateRevision = { ...revision, state: 'APPROVED' as const, sealedArtifact: undefined };
     const reconstructed = await sealedArtifactFor(actor, exerciseId, candidateRecord, candidateRevision, evidence, artifact.sealedAt, environment);
     if (canonicalJson(reconstructed) === canonicalJson(artifact)) return artifact;
-    if (preparationSealCompatible(artifact, reconstructed)) return artifact;
+    if (preparationOf(revision.payload) !== undefined && preparationSealCompatible(artifact, reconstructed)) return artifact;
     throw new Error('артефакт не совпадает с заново вычисленными серверными доказательствами');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

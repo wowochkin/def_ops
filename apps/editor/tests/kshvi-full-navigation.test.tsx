@@ -11,7 +11,7 @@ const exercise = {
 };
 const activeSession = {
   id: 's1', exerciseId: 'e1', scenarioRevisionId: 'r2', revision: 2, state: 'ACTIVE', mode: 'NETWORK', authority: 'SERVER',
-  confirmedRevision: 0, createdBy: 'leader-1', createdAt: '2030-01-01T00:00:00Z',
+  confirmedRevision: 0, createdBy: 'leader-1', createdAt: '2030-01-01T00:00:00Z', commandMode: null,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -31,17 +31,33 @@ it('ведёт выбранное учение через подготовку, 
     if (url.endsWith('/exercises') || url.includes('/exercises?')) return json({ items: archived ? [] : [exercise] });
     if (url.endsWith('/exercises/e1')) return json({ ...exercise, payloadAccess: 'PROJECTED', revisions: [], sessions: [] });
     if (url.endsWith('/exercises/e1/sessions') && method === 'POST') return json(session, 201);
-    if (url.endsWith('/sessions/s1/commands')) {
+    if (url.includes('/exercises/e1/sessions/s1/projection')) {
+      const items = session.confirmedRevision > 0
+        ? [{ eventId: `event-${session.confirmedRevision}`, type: 'time.change', payload: { command: session.state, state: session.state } }]
+        : [];
+      return json({
+        perspective: url.includes('perspective=TRUTH') ? 'TRUTH' : 'PARTICIPANT',
+        session,
+        domains: {
+          EventFeed: { status: 'KNOWN', items },
+          Map: { status: 'KNOWN', summary: 'Исходная карта фиксации сценария', snapshotId: 'snap-e1', sha256: 'a'.repeat(64), markerCount: 1 },
+          Documents: { status: 'KNOWN', summary: 'Документов в журнале сеанса пока нет', items: [] },
+          Tasks: { status: 'KNOWN', summary: 'Расчётов в журнале сеанса пока нет', items: [] },
+        },
+        reference: { status: 'KNOWN' },
+      });
+    }
+    if (url.endsWith('/exercises/e1/sessions/s1/commands')) {
       const command = JSON.parse(String(init?.body)).command as string;
       session = { ...session, state: command === 'PAUSE' ? 'PAUSED' : command === 'RESUME' ? 'ACTIVE' : 'COMPLETED', confirmedRevision: session.confirmedRevision + 1 };
       return json(session);
     }
-    if (url.endsWith('/sessions/s1/replay?cursor=3&perspective=PARTICIPANT')) return json({
+    if (url.endsWith('/exercises/e1/sessions/s1/replay?cursor=3&perspective=PARTICIPANT')) return json({
       sequence: 3, operationalAt: '2030-01-01T03:00:00Z', wallClockAt: '2030-01-01T09:00:00Z', perspective: 'PARTICIPANT',
       source: 'RECORDED_PARTICIPANT_PROJECTION', stateHash: 'a'.repeat(64), domains: { Map: { sequence: 3 }, Weather: { sequence: 3 } },
       events: [{ eventId: 'event-3', type: 'time.change', sequence: 3 }], maxSequence: 3,
     });
-    if (url.endsWith('/sessions/s1/debrief?scope=GENERAL')) return json({ scope: 'GENERAL', revision: 2, audience: ['GENERAL'], referenceIntent: 'Замысел руководства' });
+    if (url.endsWith('/exercises/e1/sessions/s1/debrief?scope=GENERAL')) return json({ scope: 'GENERAL', revision: 2, audience: ['GENERAL'], referenceIntent: 'Замысел руководства' });
     if (url.endsWith('/archives') && method === 'POST') return json({ archiveId: 'archive-s1', manifestSha256: 'b'.repeat(64), mode: 'AUTONOMOUS', missing: [] }, 201);
     if (url.endsWith('/exercises/e1/archive')) { archived = true; return json({ ...exercise, payloadAccess: 'PROJECTED', revisions: [], sessions: [], state: 'ARCHIVED', archivedAt: '2030-01-01T10:00:00Z' }); }
     if (url.endsWith('/expositions/archive-s1')) return json({ demo: false });

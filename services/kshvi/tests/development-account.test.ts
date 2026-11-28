@@ -12,7 +12,11 @@ it('создаёт локальную учётную запись только �
   await expect(ensureDevelopmentAccount(sessions, enabled)).resolves.toMatchObject({ created: false });
 
   const login = await sessions.login('local-leader', 'local-kshvi');
-  expect(login.roles).toEqual([expect.objectContaining({ id: 'local-director-role', role: 'DIRECTOR' })]);
+  expect(login.roles.map(role => ({ id: role.id, role: role.role }))).toEqual([
+    { id: 'local-director-role', role: 'DIRECTOR' },
+    { id: 'local-commander-role', role: 'COMMANDER' },
+    { id: 'local-staff-role', role: 'STAFF_OFFICER' },
+  ]);
   const participant = await sessions.selectRole(login.token, login.roles[0]!.id);
   expect(participant.authorities).toEqual(expect.arrayContaining(['exercise:read', 'exercise:create', 'exercise:conduct', 'scenario.seal']));
 });
