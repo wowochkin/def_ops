@@ -3715,10 +3715,7 @@
       "module": "packages/core/src/weather-elevation.ts",
       "title": "Высотная поправка сценарной погоды",
       "source": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/earth-atmosphere-equation-metric/",
-      "parameters": {
-        "referenceElevationM": 0,
-        "temperatureLapseKPerKm": 6.5
-      },
+      "parameters": { "referenceElevationM": 0, "temperatureLapseKPerKm": 6.5 },
       "description": "Постоянный пользовательский вертикальный градиент и гидростатическая поправка давления по средней температуре слоя. Значение 6,5 К/км — округлённое стандартное приближение, не фактический градиент конкретного дня. В ручном режиме опорные температура и давление относятся к заданной высоте. Для климатической температуры отсчёт ведётся от высоты поверхности исходной сетки NOAA.",
       "limitations": "Применяется только к синтетической погоде при известной числовой высоте. Архив не корректируется повторно. Ветер, осадки, инверсии и циркуляция вокруг гор этим правилом не рассчитываются. Эмпирическая калибровка не выполнена; правило не участвует в историческом боевом арбитре."
     },
@@ -3759,7 +3756,7 @@
         "historyHours": 72,
         "stepHours": 1,
         "infiltrationPerMm": 0.0008,
-        "evaporationPerDegreeHour": 0.00002,
+        "evaporationPerDegreeHour": 2e-05,
         "snowDepthMPerMm": 0.001,
         "meltMPerDegreeHour": 0.0005,
         "thermalRelaxationPerHour": 0.08
