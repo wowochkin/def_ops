@@ -20,3 +20,35 @@ export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup }
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export { validateCommandScenario } from '../scenario/preparation-draft';
+export { createRng, replayRng } from './operation';
+export type {
+  CommandUnit,
+  CommsState,
+  Contact,
+  Echelon,
+  FactApplier,
+  LonLat,
+  OperationClock,
+  OperationEvent,
+  OperationFact,
+  OperationState,
+  OperationSystem,
+  OperationWeather,
+  Report,
+  Rng,
+  SkyArea,
+  SkyState,
+  StepContext,
+  TerrainOverlay,
+  TerrainZone,
+  WeatherSampler,
+} from './operation';
+export type {
+  AreaBounds,
+  AssembledDecision,
+  DecisionForecast,
+  DecisionGeometry,
+  DecisionSection,
+  EscalationReason,
+  FeasibilityIssue,
+} from './decisions/types';
