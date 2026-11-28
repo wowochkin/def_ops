@@ -307,7 +307,7 @@ export function withUnit(
   state: OperationState,
   id: string,
   patch: Partial<
-    Pick<CommandUnit, 'route' | 'speedKmh' | 'position' | 'service'> & {
+    Pick<CommandUnit, 'route' | 'speedKmh' | 'position' | 'service' | 'comms' | 'sideId'> & {
       stocks: Partial<CommandUnit['stocks']>;
       personnel: Partial<CommandUnit['personnel']>;
     }
@@ -321,6 +321,8 @@ export function withUnit(
     ...('speedKmh' in patch ? { speedKmh: patch.speedKmh ?? null } : {}),
     ...('position' in patch ? { position: patch.position! } : {}),
     ...('service' in patch ? { service: patch.service! } : {}),
+    ...('comms' in patch ? { comms: patch.comms! } : {}),
+    ...('sideId' in patch ? { sideId: patch.sideId! } : {}),
     ...(patch.stocks ? { stocks: { ...unit.stocks, ...patch.stocks } } : {}),
     ...(patch.personnel ? { personnel: { ...unit.personnel, ...patch.personnel } } : {}),
   };
