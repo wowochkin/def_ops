@@ -7,6 +7,7 @@ export { createRng, replayRng } from './rng';
 export { OPERATION_FACT_APPLIERS, advanceOperation, replayOperation, runOperationStep } from './advance';
 export { OPERATION_SYSTEMS } from './systems';
 export { movementSpeedKmh } from './systems/movement';
+export { commsDeliveryDelayMinutes } from './systems/comms';
 export type {
   CommandUnit,
   CommsState,

@@ -38,6 +38,7 @@ export {
   OPERATION_SYSTEMS,
   advanceOperation,
   movementSpeedKmh,
+  commsDeliveryDelayMinutes,
   replayOperation,
   replayRng,
   subtreeStrength,
