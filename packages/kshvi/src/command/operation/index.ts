@@ -5,6 +5,7 @@ export { OPERATION_COEFFICIENTS } from './coefficients';
 export { advanceAlongRoute, distanceKm, offsetKm, pointInPolygon } from './geo';
 export { createRng, replayRng } from './rng';
 export { OPERATION_FACT_APPLIERS, advanceOperation, replayOperation, runOperationStep } from './advance';
+export { projectSide, projectTruth, type SideProjection } from './projection';
 export { OPERATION_SYSTEMS } from './systems';
 export { movementSpeedKmh } from './systems/movement';
 export { commsDeliveryDelayMinutes } from './systems/comms';

@@ -35,6 +35,8 @@ export {
   offsetKm,
   ownScenarioView,
   pointInPolygon,
+  projectSide,
+  projectTruth,
   OPERATION_FACT_APPLIERS,
   OPERATION_SYSTEMS,
   advanceOperation,
@@ -45,6 +47,7 @@ export {
   subtreeStrength,
   upsertContact,
 } from './operation';
+export type { SideProjection } from './operation';
 export type {
   CommandUnit,
   CommsState,

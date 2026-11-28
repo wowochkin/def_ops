@@ -1,0 +1,89 @@
+import type { CommandMode, CommandScenario } from '../command-scenario';
+import type { AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
+import { type IndicatorValue, computeIndicators } from '../indicators/compute';
+import { ownScenarioView } from './hidden';
+import type {
+  CommandUnit,
+  Contact,
+  OperationClock,
+  OperationEvent,
+  OperationState,
+  Report,
+  SkyState,
+  TerrainOverlay,
+} from './types';
+
+export type SideProjection = Readonly<{
+  sessionId: string;
+  sideId: string;
+  mode: CommandMode;
+  status: OperationState['status'];
+  clock: OperationClock;
+  ownUnits: readonly CommandUnit[];
+  contacts: readonly Omit<Contact, 'isFalse'>[];
+  terrain: TerrainOverlay;
+  sky: SkyState;
+  reports: readonly Omit<Report, 'isFalse'>[];
+  events: readonly OperationEvent[];
+  sections: readonly DecisionSection[];
+  decisions: readonly AssembledDecision[];
+  areaBounds: readonly AreaBounds[];
+  indicators: readonly IndicatorValue[];
+  plan: CommandScenario['plannedIndicators'];
+  objectives: CommandScenario['objectives'];
+  directions: CommandScenario['directions'];
+}>;
+
+function stripContact(contact: Contact): Omit<Contact, 'isFalse'> {
+  const { isFalse: _removed, ...rest } = contact;
+  return rest;
+}
+
+function stripReport(report: Report): Omit<Report, 'isFalse'> {
+  const { isFalse: _removed, ...rest } = report;
+  return rest;
+}
+
+function assertSideParticipates(state: OperationState, sideId: string): void {
+  if (!state.scenario.sides.some(side => side.sideId === sideId)) {
+    throw new Error(`Сторона «${sideId}» не участвует в операции`);
+  }
+}
+
+export function projectSide(state: OperationState, sideId: string): SideProjection {
+  assertSideParticipates(state, sideId);
+  const scenarioPart = ownScenarioView(state.scenario, sideId);
+
+  const projection: SideProjection = {
+    sessionId: state.sessionId,
+    sideId,
+    mode: state.mode,
+    status: state.status,
+    clock: structuredClone(state.clock),
+    ownUnits: Object.values(state.units)
+      .filter(unit => unit.sideId === sideId)
+      .map(unit => structuredClone(unit)),
+    contacts: (state.knowledge[sideId] ?? []).map(contact => stripContact(structuredClone(contact))),
+    terrain: structuredClone(state.terrain),
+    sky: structuredClone(state.sky),
+    reports: (state.reports[sideId] ?? []).map(report => stripReport(structuredClone(report))),
+    events: state.events
+      .filter(event => event.sideIds.includes(sideId))
+      .map(event => structuredClone(event)),
+    sections: [...(state.sections[sideId] ?? [])].map(section => structuredClone(section)),
+    decisions: Object.values(state.decisions)
+      .filter(decision => decision.sideId === sideId)
+      .map(decision => structuredClone(decision)),
+    areaBounds: [...(state.areaBounds[sideId] ?? [])].map(bounds => structuredClone(bounds)),
+    indicators: computeIndicators(state, sideId),
+    plan: structuredClone(scenarioPart.plannedIndicators),
+    objectives: structuredClone(scenarioPart.objectives),
+    directions: structuredClone(scenarioPart.directions),
+  };
+
+  return structuredClone(projection);
+}
+
+export function projectTruth(state: OperationState): OperationState {
+  return structuredClone(state);
+}
