@@ -4009,6 +4009,92 @@
         "dropBelow": 0.1
       },
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-flow-events",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "События потока проведения КШВИ (учебное допущение)",
+      "description": "Интервалы, интенсивность по направлениям, реакция на решения, охлаждение и удержание событий.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "intervalMinutes": 5,
+        "attemptsPerAreaPerOperationalHourAtFull": 2,
+        "referenceAttemptsPerHour": 8,
+        "minAreaWeight": 0.5,
+        "maxAreaWeight": 2,
+        "reactionPerExecutedDecision": 0.05,
+        "reactionMaxFactor": 1.3,
+        "reactionWindowMinutes": 60,
+        "personnelKilledShare": 0.3,
+        "cooldownSeconds": 300,
+        "occurrenceRetentionMinutes": 360,
+        "eventRetentionMinutes": 720
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-flow-reports",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "Донесения потока проведения КШВИ (учебное допущение)",
+      "description": "Базовая частота, лаг связи, противоречия и удержание донесений.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "perAreaPerOperationalHourBase": 15,
+        "intensityOffset": 0.5,
+        "minPerAreaPerOperationalHour": 4,
+        "lagMinutes": { "CONNECTED": 2, "DEGRADED": 15, "LOST": 90 },
+        "lagJitter": 0.5,
+        "contradictionProbability": 0.1,
+        "contradictionDeviation": { "min": 0.3, "max": 0.6 },
+        "twinLagMinutes": { "min": 5, "max": 20 },
+        "retentionMinutes": 720,
+        "maxPerSide": 600
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-flow-checkpoints",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "Контрольные точки потока проведения КШВИ (учебное допущение)",
+      "description": "Минимальный интервал между крупными событиями и пороги срыва задач.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "minMajorGapMinutes": 30,
+        "brokenStrengthShareBelow": 0.6,
+        "brokenCommsLostShareAtLeast": 0.5
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-flow-completion",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "Завершение операции в потоке КШВИ (учебное допущение)",
+      "description": "Радиус и доля сил для признания достижения рубежа.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "achieveRadiusKm": 10,
+        "achieveStrengthShare": 0.5
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-flow-clock",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "Часы потока проведения КШВИ (учебное допущение)",
+      "description": "Длительность тика, догон реального времени и период сохранения.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "tickMs": 1000,
+        "maxCatchUpRealMs": 10000,
+        "persistEveryTicks": 10,
+        "stepMinutes": 5
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     }
   ],
   "findings": [

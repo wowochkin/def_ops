@@ -1,4 +1,5 @@
 import type { CommandMode, CommandScenario, SkyDensity, StaffAreaId } from '../command-scenario';
+import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
 import type { AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 
 export type Echelon = 'ARMY' | 'CORPS' | 'DIVISION' | 'BRIGADE' | 'REGIMENT';
@@ -34,7 +35,7 @@ export type OperationFact = Readonly<{
   seq: number; at: string;
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
-    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'completed';
+    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'completed' | 'break';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
 
@@ -47,7 +48,22 @@ export type TerrainZone = Readonly<{ id: string; polygon: readonly LonLat[]; spe
 export type TerrainOverlay = Readonly<{ zones: readonly TerrainZone[] }>;
 export type SkyArea = Readonly<{ id: string; sideId: string | null; polygon: readonly LonLat[]; density: SkyDensity }>;
 export type SkyState = Readonly<{ areas: readonly SkyArea[] }>;
-export type OperationEvent = Readonly<{ id: string; kind: string; at: string; sideIds: readonly string[]; payload: Readonly<Record<string, unknown>> }>;
+export type OperationEvent = Readonly<{
+  id: string;
+  kind: string;
+  at: string;
+  sideIds: readonly string[];
+  payload: Readonly<Record<string, unknown>>;
+  tick: number;
+  templateId: string | null;
+  areaId: StaffAreaId;
+  directionId: string | null;
+  severity: EventSeverity;
+  affectedUnitIds: readonly string[];
+  changes: readonly EventUnitChange[];
+  mark: EventMapMark | null;
+  causeEventIds: readonly string[];
+}>;
 
 export type OperationWeather = Readonly<{
   at: string;
@@ -77,6 +93,7 @@ export type OperationState = Readonly<{
   environment: Readonly<{ snapshotId: string | null; center: LonLat }>;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;
+  flow?: CommandFlowState;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

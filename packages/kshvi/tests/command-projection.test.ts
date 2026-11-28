@@ -8,7 +8,10 @@ function secretState(): OperationState {
   state = upsertContact(state, { id: 'red:b-brig-1', observerSideId: 'red', unitId: 'b-brig-1', position: [31, 50], observedAt: AT, confidence: 0.5, source: 'REPORT', isFalse: true });
   state = { ...state,
     reports: { ...state.reports, red: [{ id: 'rp1', sideId: 'red', area: 'INTELLIGENCE', at: AT, receivedAt: AT, severity: 'ROUTINE', kind: 'x', facts: [], unitIds: [], contradictsReportId: null, isFalse: true }] },
-    events: [{ id: 'e-blue', kind: 'SABOTAGE', at: AT, sideIds: ['blue'], payload: { text: 'СЕКРЕТ-СИНИХ: событие' } }, { id: 'e-red', kind: 'SABOTAGE', at: AT, sideIds: ['red'], payload: {} }],
+    events: [
+      { id: 'e-blue', kind: 'SABOTAGE', at: AT, sideIds: ['blue'], payload: { text: 'СЕКРЕТ-СИНИХ: событие' }, tick: 0, templateId: null, areaId: 'DIRECTIONS', directionId: null, severity: 'ROUTINE', affectedUnitIds: [], changes: [], mark: null, causeEventIds: [] },
+      { id: 'e-red', kind: 'SABOTAGE', at: AT, sideIds: ['red'], payload: {}, tick: 0, templateId: null, areaId: 'DIRECTIONS', directionId: null, severity: 'ROUTINE', affectedUnitIds: [], changes: [], mark: null, causeEventIds: [] },
+    ],
     journal: [{ seq: 1, at: AT, type: 'agent.intent', sideId: 'blue', payload: { intent: 'СЕКРЕТ-СИНИХ: замысел' } }],
   };
   return state;

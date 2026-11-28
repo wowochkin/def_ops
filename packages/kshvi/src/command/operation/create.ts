@@ -2,6 +2,7 @@ import type { CommandMode } from '../command-scenario';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
 import type { MapGeometry } from '../../scenario/initial-map';
 import type { PreparationDraft } from '../../scenario/preparation-draft';
+import { seedOperationFlow } from '../time/flow-state';
 import { buildFirstFrame } from './first-frame';
 import type { CommandUnit, Contact, LonLat, OperationState, OperationWeather, TerrainZone } from './types';
 
@@ -138,7 +139,7 @@ export function createOperation(input: Readonly<{
     scenario.sides.map(side => [side.sideId, initialContacts(draft, frame.units, side.sideId)]),
   ) as OperationState['knowledge'];
 
-  return {
+  const state: OperationState = {
     schemaVersion: 1,
     sessionId,
     mode,
@@ -172,4 +173,5 @@ export function createOperation(input: Readonly<{
     supplyCaps: frame.supplyCaps,
     commsJam: {},
   };
+  return seedOperationFlow(state, draft);
 }
