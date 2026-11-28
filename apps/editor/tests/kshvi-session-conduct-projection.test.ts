@@ -14,6 +14,7 @@ const session = (overrides: Partial<ExerciseSession> = {}): ExerciseSession => (
   confirmedRevision: 2,
   createdBy: 'leader',
   createdAt: '2026-11-28T00:00:00Z',
+  commandMode: null,
   ...overrides,
 });
 

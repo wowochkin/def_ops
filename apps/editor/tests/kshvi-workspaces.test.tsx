@@ -45,6 +45,7 @@ it('загружает серверную проекцию сеанса и по�
     confirmedRevision: 1,
     createdBy: 'leader',
     createdAt: '2026-11-28T00:00:00Z',
+    commandMode: null,
   };
   const projection = vi.fn().mockResolvedValue({
     perspective: 'TRUTH',
