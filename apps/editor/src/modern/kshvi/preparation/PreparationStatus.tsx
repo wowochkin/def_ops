@@ -1,9 +1,16 @@
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
+import { commandScenarioReadiness } from '@def-ops/kshvi/command';
 import type { ExerciseCard } from '../kshvi-api';
 import { stateLabel, type PreparationStepState } from '../library-actions';
 import { roleNames } from '../LoginPanel';
 import { launchAreasReady } from './LaunchChecklist';
 import type { PreparationStep } from './preparation-steps';
+
+function commandStepState(draft: PreparationDraft): PreparationStepState {
+  if (draft.command == null) return 'NOT_STARTED';
+  const { ready } = commandScenarioReadiness(draft);
+  return ready ? 'DATA_PRESENT' : 'NEEDS_DATA';
+}
 
 function launchStepState(card: ExerciseCard, draft: PreparationDraft | null): PreparationStepState {
   if (card.state === 'SEALED') return 'CONFIRMED';
@@ -20,13 +27,19 @@ export function preparationStepStates(
   draft: PreparationDraft | null,
 ): Record<PreparationStep, PreparationStepState> {
   const launch = launchStepState(card, draft);
-  if (!draft) return { environment: 'UNAVAILABLE', initialMap: 'UNAVAILABLE', forces: 'UNAVAILABLE', events: 'UNAVAILABLE', readiness: 'UNAVAILABLE', launch };
+  if (!draft) {
+    return {
+      environment: 'UNAVAILABLE', initialMap: 'UNAVAILABLE', forces: 'UNAVAILABLE', events: 'UNAVAILABLE',
+      readiness: 'UNAVAILABLE', command: 'UNAVAILABLE', launch,
+    };
+  }
   return {
     environment: draft.environmentSnapshotId ? 'DATA_PRESENT' : 'NOT_STARTED',
     initialMap: draft.initialMap || ['MAPPED', 'APPROVED'].includes(draft.initialMapStatus) ? 'DATA_PRESENT' : 'NOT_STARTED',
     forces: draft.forces.length || draft.equipment.length || draft.formation || draft.logistics ? 'DATA_PRESENT' : 'NOT_STARTED',
     events: draft.autonomy ? 'DATA_PRESENT' : 'NOT_STARTED',
     readiness: draft.readinessStage || draft.readinessStates.length ? 'DATA_PRESENT' : 'NOT_STARTED',
+    command: commandStepState(draft),
     launch,
   };
 }

@@ -7,6 +7,7 @@ export {
   MODERN_ASSET_KIND_LABELS,
   STAFF_AREA_LABELS,
   STAFF_AREAS,
+  SKY_DENSITY_LABELS,
   type AgentBoldness,
   type CommandMode,
   type CommandScenario,

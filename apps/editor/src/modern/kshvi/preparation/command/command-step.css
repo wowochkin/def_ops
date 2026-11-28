@@ -1,0 +1,77 @@
+.command-scenario-step .command-readiness-box {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #345654;
+  border-radius: 6px;
+  background: #152928;
+}
+
+.command-scenario-step .command-readiness-box ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #e8c4a0;
+}
+
+.command-scenario-step .command-readiness-ok {
+  color: #7fd4b8;
+  margin: 0;
+}
+
+.command-scenario-step .command-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #2a4543;
+}
+
+.command-scenario-step .command-section h3 {
+  margin: 0 0 10px;
+}
+
+.command-scenario-step .command-row-grid {
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.command-scenario-step .command-list-card {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #2f4e4c;
+  border-radius: 6px;
+  background: #122523;
+}
+
+.command-scenario-step .command-side-block {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px dashed #3a5c58;
+  border-radius: 6px;
+}
+
+.command-scenario-step .command-mode-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+
+.command-scenario-step .command-staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px 12px;
+}
+
+.command-scenario-step label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.command-scenario-step .command-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

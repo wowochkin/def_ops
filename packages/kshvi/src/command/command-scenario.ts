@@ -90,6 +90,11 @@ export const MODERN_ASSET_KIND_LABELS: Record<ModernAssetKind, string> = {
 };
 
 export type SkyDensity = 'LOW' | 'HIGH' | 'SATURATED';
+export const SKY_DENSITY_LABELS: Record<SkyDensity, string> = {
+  LOW: 'Низкая',
+  HIGH: 'Высокая',
+  SATURATED: 'Насыщенная',
+};
 
 export type CommandScenario = Readonly<{
   schemaVersion: 1;

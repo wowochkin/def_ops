@@ -11,6 +11,7 @@ import { ForcesStep } from './ForcesStep';
 import { EventsWorkspace } from './EventsWorkspace';
 import { ReadinessWorkspace } from './ReadinessWorkspace';
 import { LaunchChecklist } from './LaunchChecklist';
+import { CommandScenarioStep } from './command/CommandScenarioStep';
 import type { LaunchCommand } from './launch-labels';
 import './preparation.css';
 
@@ -270,6 +271,9 @@ export function PreparationWorkspace({
       {step === 'readiness' && draft && card && client && onCard
         ? <ReadinessWorkspace card={card} draft={draft} client={client} actorId={userId} onCard={onCard} />
         : step === 'readiness' && <p className="preparation-empty">Для работы с готовностью требуется серверное подключение.</p>}
+      {step === 'command' && draft && onDraftChange
+        ? <CommandScenarioStep draft={draft} onChange={onDraftChange} disabled={saving} />
+        : step === 'command' && <p className="preparation-empty">Черновик недоступен для редактирования проведения.</p>}
       {step === 'launch' && card
         ? <LaunchChecklist card={card} draft={draft ?? emptyPreparationDraft(card.updatedAt)} onAction={onLaunchAction} onStart={onStartOfficial} onValidate={onValidate} onOpenStep={goToStep} launchLocked={launchLocked} />
         : step === 'launch' && <p className="preparation-empty">Не удалось восстановить условия запуска из текущей редакции.</p>}

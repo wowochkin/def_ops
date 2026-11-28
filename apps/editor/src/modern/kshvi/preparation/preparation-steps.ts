@@ -4,6 +4,7 @@ export const preparationSteps = [
   { id: 'forces', label: 'Силы и МТО', description: 'Оснащённость, построение и снабжение' },
   { id: 'events', label: 'События', description: 'Интенсивность и библиотека наращивания' },
   { id: 'readiness', label: 'Готовность', description: 'Репетиция, доклады и ограничения' },
+  { id: 'command', label: 'Проведение', description: 'Режимы, задачи, темп, наращивание и события большого размера' },
   { id: 'launch', label: 'Запуск', description: 'Итог проверки и запуск официального сеанса' },
 ] as const;
 
