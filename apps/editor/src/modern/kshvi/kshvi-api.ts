@@ -119,6 +119,12 @@ export type RoleOption = Readonly<{ id: string; role: string; sideId: string | n
 export type LoginResult = Readonly<{ csrfToken: string; participant: Participant; roles: readonly RoleOption[] }>;
 
 export type SessionCommand = 'PAUSE' | 'RESUME' | 'PRIVATE_STOP' | 'GENERAL_STOP' | 'JUMP' | 'COMPLETE' | 'ABORT';
+export type SessionProjectionDto = Readonly<{
+  perspective: 'PARTICIPANT' | 'TRUTH';
+  session: ExerciseSession;
+  domains: Record<string, unknown>;
+  reference: unknown;
+}>;
 export type ReplayFrame = Readonly<{
   sequence: number;
   maxSequence: number;
@@ -203,6 +209,7 @@ export interface KshviClient {
   getSession(exerciseId: string, sessionId: string): Promise<ExerciseSession>;
   createSession(exerciseId: string, input: { revision: number }): Promise<ExerciseSession>;
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
+  projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord>;
   approveAssessment(exerciseId: string, sessionId: string, input: { finalAssessment: string; comment: string; idempotencyKey: string }): Promise<AssessmentRecord>;
@@ -396,6 +403,10 @@ export class ExerciseClient implements KshviClient {
   }
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession> {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/commands`, input);
+  }
+  projection(exerciseId: string, sessionId: string, perspective: 'PARTICIPANT' | 'TRUTH' = 'PARTICIPANT'): Promise<SessionProjectionDto> {
+    const query = new URLSearchParams({ perspective });
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/projection?${query}`);
   }
   replay(exerciseId: string, sessionId: string, input: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' } = {}): Promise<ReplayFrame> {
     const query = new URLSearchParams({ cursor: String(input.cursor ?? 0), perspective: input.perspective ?? 'PARTICIPANT' });

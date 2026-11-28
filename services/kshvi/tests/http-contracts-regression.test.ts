@@ -57,10 +57,16 @@ it('не раскрывает внутреннюю ошибку и сохран�
   const router = new Router();
   router.get('/kshvi/failure', async () => { throw new Error('database password=secret'); });
   router.get('/kshvi/unavailable', async () => { throw new HttpError(503, 'temporary', 'подробность'); });
+  router.get('/kshvi/invalid', async () => { throw new HttpError(422, 'validation', 'Редакцию с черновиком подготовки пока нельзя запечатать'); });
   withKshviHttpContracts(router, { audit: async () => undefined });
   const failure = await handler(router, 'GET', '/kshvi/failure')(ctx());
   expect(failure).toMatchObject({ status: 500, body: { error: { message: 'Внутренняя ошибка сервиса', correlationId: 'corr-1' } } });
   expect(JSON.stringify(failure)).not.toContain('secret');
   const unavailable = await handler(router, 'GET', '/kshvi/unavailable')(ctx());
   expect(unavailable).toMatchObject({ status: 503, body: { error: { allowedActions: ['RETRY_SAME_KEY'] } } });
+  const invalid = await handler(router, 'GET', '/kshvi/invalid')(ctx());
+  expect(invalid).toMatchObject({
+    status: 422,
+    body: { error: { message: 'Редакцию с черновиком подготовки пока нельзя запечатать', correlationId: 'corr-1' } },
+  });
 });

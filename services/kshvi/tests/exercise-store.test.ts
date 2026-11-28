@@ -70,13 +70,18 @@ it('сохраняет нанесённую карту только со све�
     const mismatched = { ...initialMap, environment: { ...initialMap.environment, manifestSha256: 'b'.repeat(64) } };
     await expect(store.createRevision(actor, created.id, { expectedRevision: 1, payload: payload(mismatched) }, 'FULL'))
       .rejects.toMatchObject({ code: 'VALIDATION' });
-    await expect(store.createRevision(actor, created.id, { expectedRevision: 1, payload: payload(approveInitialMap(initialMap), 'APPROVED') }, 'FULL'))
-      .rejects.toMatchObject({ code: 'SERVER_ASSESSMENT_REQUIRED' });
-    const saved = await store.createRevision(actor, created.id, { expectedRevision: 1, payload: payload(initialMap) }, 'FULL');
+    const echoed = await store.createRevision(actor, created.id, { expectedRevision: 1, payload: payload(approveInitialMap(initialMap), 'APPROVED') }, 'FULL');
+    expect(echoed.revisions.at(-1)?.payload).toMatchObject({
+      preparation: { initialMapStatus: 'MAPPED', environmentSnapshotId: snapshot.id },
+    });
+    expect((echoed.revisions.at(-1)?.payload as { preparation: { initialMap: { state: string; sha256?: string } } }).preparation.initialMap)
+      .toMatchObject({ state: 'DRAFT' });
+    expect((echoed.revisions.at(-1)?.payload as { preparation: { initialMap: { sha256?: string } } }).preparation.initialMap.sha256).toBeUndefined();
+    const saved = await store.createRevision(actor, echoed.id, { expectedRevision: 2, payload: payload(initialMap) }, 'FULL');
     expect(saved.revisions.at(-1)?.payload).toMatchObject({
       preparation: { initialMapStatus: 'MAPPED', environmentSnapshotId: snapshot.id, updatedAt: now.toISOString() },
     });
-    expect(saved.revision).toBe(2);
+    expect(saved.revision).toBe(3);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -477,6 +482,37 @@ it('использует утверждённую карту текущей ре
     const result = await store.replaceEnvironment(director, first.id, choice, 'FULL');
     expect(result.revisions.at(-1)?.payload).toMatchObject({
       preparation: { initialMap: { markers: [{ id: 'approved-marker', geometry: { coordinates: [0.75, 0.75] } }] } },
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('переносит утверждение карты на новую редакцию и показывает APPROVED при чтении', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'kshvi-carry-approved-map-'));
+  try {
+    const environment = new EnvironmentSnapshotStore(directory);
+    const snapshot = await testSnapshot(environment, 'Учебная область', [0, 0, 1, 1]);
+    const evidence = new InMemoryExerciseEvidenceService({ environment });
+    const store = new InMemoryExerciseStore({ environment, evidence });
+    const map = JSON.parse(JSON.stringify(boundMap(snapshot, 'carry-marker', [0.4, 0.4]))) as ReturnType<typeof boundMap>;
+    const created = await store.create(director, { ...input, payload: { preparation: JSON.parse(JSON.stringify({
+      ...draft, environmentSnapshotId: snapshot.id, initialMapStatus: 'MAPPED', initialMap: map,
+    })) } }, 'FULL');
+    await evidence.approveMap(mapApprover, created.id, created.revisions[0]!, map);
+    const afterApprove = await store.get(director.organizationId, created.id);
+    expect(afterApprove?.revisions.at(-1)?.payload).toMatchObject({
+      preparation: { initialMapStatus: 'APPROVED', initialMap: { state: 'APPROVED', markers: [{ id: 'carry-marker' }] } },
+    });
+    const saved = await store.savePreparation(director, created.id, {
+      expectedRevision: created.revision,
+      draft: JSON.parse(JSON.stringify({
+        ...draft, environmentSnapshotId: snapshot.id, initialMapStatus: 'MAPPED', initialMap: map,
+      })),
+    }, 'FULL');
+    expect(await evidence.approvedMap(saved.revisions.at(-1)!)).toMatchObject({ state: 'APPROVED', markers: [{ id: 'carry-marker' }] });
+    expect(saved.revisions.at(-1)?.payload).toMatchObject({
+      preparation: { initialMapStatus: 'APPROVED', initialMap: { state: 'APPROVED' } },
     });
   } finally {
     await rm(directory, { recursive: true, force: true });

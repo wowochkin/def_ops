@@ -35,3 +35,23 @@ it('показывает факт сохранения данных даже е�
   ]);
   expect(stateLabel('DATA_PRESENT')).toBe('Данные сохранены');
 });
+
+it('на шаге «Запуск» не орёт «Требуются данные», если чек-лист уже зелёный', () => {
+  const ready = {
+    environmentSnapshotId: 'snapshot',
+    initialMapStatus: 'APPROVED',
+    initialMap: { state: 'APPROVED', sha256: 'a'.repeat(64) },
+    forces: [{ id: 'force' }],
+    equipment: [{ id: 'eq' }],
+    formation: { echelons: [] },
+    logistics: { requests: [{ id: 'req' }] },
+    autonomy: { profileId: 'p1' },
+    readinessStage: { title: 'БГ' },
+    readinessStates: [{ status: 'READY', authorizations: [] }],
+  } as unknown as PreparationDraft;
+  const draftStatuses = preparationStepStates({ state: 'DRAFT', validation: 'NOT_RUN' } as ExerciseCard, ready);
+  expect(draftStatuses.launch).toBe('DATA_PRESENT');
+  const approvedStatuses = preparationStepStates({ state: 'APPROVED', validation: 'NOT_RUN' } as ExerciseCard, ready);
+  expect(approvedStatuses.launch).toBe('READY_FOR_REVIEW');
+  expect(stateLabel(approvedStatuses.launch)).toBe('Готов к проверке');
+});

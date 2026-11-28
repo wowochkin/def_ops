@@ -30,47 +30,85 @@ type ReadinessStepProps = Readonly<{
     authorization?: Readonly<{ decisionId: string; basis: string }>;
   }>;
   defaultSignalAuthorId?: string;
+  compact?: boolean;
   onAdvance?: (input: ReadinessAdvancePayload) => void;
   onRehearsal?: (input: ReadinessAdvancePayload) => void;
   onAuthorize?: () => void;
 }>;
 
+function formatUtc(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return iso;
+  return `${new Date(ts).toLocaleString('ru-RU', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })} UTC`;
+}
+
+function uniqueLimitations(codes: readonly string[]): string[] {
+  return [...new Set(codes.map(code => readinessLimitationLabel(code)))];
+}
+
 /** Браузерная проекция: команды передаются наружу, доменное состояние здесь не пересчитывается. */
-export function ReadinessStep({ stage, activities, readiness, defaultSignalAuthorId, onAdvance, onRehearsal, onAuthorize }: ReadinessStepProps) {
+export function ReadinessStep({ stage, activities, readiness, defaultSignalAuthorId, compact = false, onAdvance, onRehearsal, onAuthorize }: ReadinessStepProps) {
   const [at, setAt] = useState(stage.dueAt);
   const [signal, setSignal] = useState({
     id: `signal-report:${stage.signal.id}`,
     authorId: defaultSignalAuthorId ?? '',
-    submittedAt: stage.dueAt,
+    submittedAt: stage.startsAt,
     text: '',
   });
   const [reports, setReports] = useState<Record<string, { text: string; authorId: string; submittedAt: string; criterion: boolean }>>(() => Object.fromEntries(activities.map(activity => [activity.id, {
-    text: activity.report ?? '',
+    text: activity.report ?? (activity.status === 'READY' ? `${activity.title} — выполнено` : ''),
     authorId: activity.rawAuthorId ?? activity.responsibleNodeId,
     submittedAt: activity.dueAt,
-    criterion: Boolean(activity.report),
+    criterion: Boolean(activity.report) || activity.status === 'READY',
   }])));
   const patchReport = (id: string, patch: Partial<(typeof reports)[string]>) => setReports(previous => ({ ...previous, [id]: { ...previous[id]!, ...patch } }));
+  const blockers = uniqueLimitations(readiness.limitations);
 
   function advance(handler = onAdvance) {
     if (!handler) return;
-    const completions = activities.filter(activity => reports[activity.id]?.text.trim()).map(activity => {
+    const completions = activities.filter(activity => reports[activity.id]?.text.trim() || reports[activity.id]?.criterion).map(activity => {
       const report = reports[activity.id]!;
-      return { activityId: activity.id, report: { id: `report:${activity.id}`, authorId: report.authorId, submittedAt: report.submittedAt, text: report.text } };
+      const text = report.text.trim() || `${activity.title} — выполнено`;
+      return { activityId: activity.id, report: { id: `report:${activity.id}`, authorId: report.authorId, submittedAt: report.submittedAt, text } };
     });
     const criteria = Object.fromEntries(activities.filter(activity => activity.criterionId).map(activity => [activity.criterionId!, reports[activity.id]?.criterion ?? false]));
-    const signalReport = signal.id.trim() && signal.authorId.trim() && signal.text.trim() ? { ...signal } : undefined;
+    const signalReport = signal.authorId.trim() && (signal.text.trim() || completions.length)
+      ? { ...signal, text: signal.text.trim() || 'Сигнал принят к исполнению' }
+      : undefined;
     handler({ at, ...(signalReport ? { signalReport } : {}), completions, criteria });
+  }
+
+  if (compact) {
+    return <section className="readiness-step-detail readiness-step-compact" aria-label="Краткая готовность подразделения">
+      <div className="readiness-meta-pills">
+        <p>Состояние: <strong>{readinessStatusLabel(readiness.status)}</strong></p>
+        <p>{stage.signal.receivedAt ? `Сигнал получен ${formatUtc(stage.signal.receivedAt)}` : 'Сигнал ещё не подтверждён'}</p>
+        <p>Мероприятий с докладом: {activities.filter(item => item.report || item.status === 'READY').length} из {activities.length}</p>
+      </div>
+      {!!blockers.length && <div className="readiness-limitations-box">
+        <h3>Что ещё не закрыто</h3>
+        <ul>{blockers.map(item => <li key={item}>{item}</li>)}</ul>
+      </div>}
+      {!blockers.length && <p>Ограничений нет.</p>}
+      {onAuthorize && readiness.status === 'PARTIAL' && <button type="button" onClick={onAuthorize}>Разрешить частичную готовность</button>}
+    </section>;
   }
 
   return <section className="readiness-step-detail" aria-label="Этап боевой готовности">
     <div className="readiness-step-summary">
       <h2>{stage.title}</h2>
       <div className="readiness-meta-pills">
-        <p>Начало: {stage.startsAt}</p>
-        <p>Срок: {stage.dueAt}</p>
+        <p>Начало: {formatUtc(stage.startsAt)}</p>
+        <p>Срок: {formatUtc(stage.dueAt)}</p>
         {stage.signal.id && !/^[0-9a-f-]{20,}$/i.test(stage.signal.id) && !stage.signal.id.startsWith('signal-') && <p>Сигнал: {stage.signal.id}</p>}
-        <p>{stage.signal.receivedAt ? `Сигнал получен ${stage.signal.receivedAt}` : 'Сигнал не получен'}</p>
+        <p>{stage.signal.receivedAt ? `Сигнал получен ${formatUtc(stage.signal.receivedAt)}` : 'Сигнал не получен'}</p>
         <p>Состояние: {readinessStatusLabel(readiness.status)}</p>
       </div>
     </div>
@@ -82,22 +120,42 @@ export function ReadinessStep({ stage, activities, readiness, defaultSignalAutho
       </div>
     </details>}
 
-    <table>
-      <caption>Мероприятия и донесения</caption>
-      <thead><tr><th>Мероприятие</th><th>Ответственный</th><th>Срок</th><th>Состояние</th><th>Доклад</th></tr></thead>
-      <tbody>{activities.map(activity => <tr key={activity.id}>
-        <td>{activity.title}</td><td>{activity.responsibleNodeId}</td><td>{activity.dueAt}</td><td>{readinessStatusLabel(activity.status)}</td>
-        <td>{onAdvance ? <div className="readiness-report-fields">
-          <label>Доклад: {activity.title}<input value={reports[activity.id]?.text ?? ''} placeholder="Краткий текст доклада (например: Выполнено)" onChange={event => patchReport(activity.id, { text: event.target.value })} /></label>
-          {activity.criterionId && <label className="readiness-done-check"><input type="checkbox" checked={reports[activity.id]?.criterion ?? false} onChange={event => patchReport(activity.id, { criterion: event.target.checked })} /><span>Сделано</span></label>}
-          {!activity.report && <small>Доклад не получен</small>}
-        </div> : activity.report ?? 'Доклад не получен'}</td>
-      </tr>)}</tbody>
-    </table>
+    <ul className="structured-item-list readiness-activity-checklist">
+      {activities.map(activity => {
+        const done = reports[activity.id]?.criterion || activity.status === 'READY';
+        return <li key={activity.id}>
+          <div>
+            <strong>{activity.title}</strong>
+            <div><small>{activity.responsibleNodeId} · срок {formatUtc(activity.dueAt)} · {readinessStatusLabel(activity.status)}</small></div>
+            {onAdvance && <label>Текст доклада
+              <input
+                value={reports[activity.id]?.text ?? ''}
+                placeholder={`${activity.title} — выполнено`}
+                onChange={event => patchReport(activity.id, { text: event.target.value })}
+              />
+            </label>}
+            {!onAdvance && <div><small>{activity.report ?? 'Доклад не получен'}</small></div>}
+          </div>
+          {onAdvance && activity.criterionId && <label className="readiness-done-check">
+            <input
+              type="checkbox"
+              checked={done}
+              onChange={event => patchReport(activity.id, {
+                criterion: event.target.checked,
+                text: event.target.checked
+                  ? (reports[activity.id]?.text.trim() || `${activity.title} — выполнено`)
+                  : reports[activity.id]?.text ?? '',
+              })}
+            />
+            <span>Сделано</span>
+          </label>}
+        </li>;
+      })}
+    </ul>
 
     <div className="readiness-limitations-box">
       <h3>Что мешает считать силы готовыми</h3>
-      {readiness.limitations.length ? <ul>{readiness.limitations.map(code => <li key={code}>{readinessLimitationLabel(code)}</li>)}</ul> : <p>Ограничений нет</p>}
+      {blockers.length ? <ul>{blockers.map(item => <li key={item}>{item}</li>)}</ul> : <p>Ограничений нет</p>}
       {readiness.authorization && <p>{readiness.authorization.decisionId}: {readiness.authorization.basis}</p>}
     </div>
 

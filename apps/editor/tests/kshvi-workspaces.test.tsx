@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ConductWorkspace } from '../src/modern/kshvi/conduct/ConductWorkspace';
 import { TraineeWorkspace } from '../src/modern/kshvi/conduct/TraineeWorkspace';
 import { LeaderWorkspace } from '../src/modern/kshvi/conduct/LeaderWorkspace';
 import { PlaygroupWorkspace } from '../src/modern/kshvi/conduct/PlaygroupWorkspace';
@@ -12,6 +13,87 @@ import { NotificationCenter, WorkspaceState } from '../src/modern/kshvi/conduct/
 import { kshviCommands, kshviProjection } from './kshvi-fixtures';
 
 afterEach(cleanup);
+
+it('официальный сеанс на вкладке проведения не показывает DISCONNECTED и «Нет активного сеанса»', () => {
+  render(<ConductWorkspace
+    role="DIRECTOR"
+    session={{
+      sessionId: '8c086a27-4953-4235-ac7c-cd0d9be3858d',
+      exerciseTitle: 'Test',
+      revision: 50,
+      state: 'ACTIVE',
+      confirmedRevision: 0,
+    }}
+  />);
+  expect(screen.getByText(/Соединение:\s*CONNECTED/)).toBeTruthy();
+  expect(screen.getByText(/Официальный сеанс · ACTIVE/)).toBeTruthy();
+  expect(screen.getByText('Что делать сейчас')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Пауза' })).toBeTruthy();
+  expect(screen.queryByText('Нет активного сеанса')).toBeNull();
+  expect(screen.queryByText('DISCONNECTED')).toBeNull();
+});
+
+it('загружает серверную проекцию сеанса и показывает событие ленты после команды', async () => {
+  const session = {
+    id: 'session-live',
+    exerciseId: 'exercise-1',
+    scenarioRevisionId: 'rev-1',
+    revision: 50,
+    state: 'ACTIVE' as const,
+    mode: 'NETWORK' as const,
+    authority: 'SERVER' as const,
+    confirmedRevision: 1,
+    createdBy: 'leader',
+    createdAt: '2026-11-28T00:00:00Z',
+  };
+  const projection = vi.fn().mockResolvedValue({
+    perspective: 'TRUTH',
+    session: { ...session, state: 'PAUSED', confirmedRevision: 2 },
+    domains: {
+      EventFeed: {
+        status: 'KNOWN',
+        items: [{ eventId: 'evt-1', type: 'time.change', payload: { command: 'PAUSE', state: 'PAUSED' } }],
+      },
+      Documents: { status: 'KNOWN', summary: 'Документов в журнале сеанса пока нет', items: [] },
+      Map: {
+        status: 'KNOWN',
+        summary: 'Исходная карта фиксации сценария',
+        snapshotId: 'snap-conduct-1',
+        sha256: 'a'.repeat(64),
+        markerCount: 3,
+      },
+    },
+    reference: { status: 'KNOWN' },
+  });
+  const getEnvironmentSnapshot = vi.fn().mockRejectedValue(new Error('Снимок среды недоступен в тесте'));
+  const exerciseClient = {
+    projection,
+    getEnvironmentSnapshot,
+  } as unknown as import('../src/modern/kshvi/kshvi-api').KshviClient;
+  const card = {
+    id: 'exercise-1',
+    title: 'Test',
+    revision: 50,
+    revisions: [{ revision: 50, sealedArtifact: undefined }],
+  } as unknown as import('../src/modern/kshvi/kshvi-api').ExerciseCard;
+
+  render(<ConductWorkspace
+    role="DIRECTOR"
+    canReadTruth
+    exerciseClient={exerciseClient}
+    exerciseId="exercise-1"
+    card={card}
+    session={session}
+  />);
+
+  await waitFor(() => expect(projection).toHaveBeenCalledWith('exercise-1', 'session-live', 'TRUTH'));
+  await waitFor(() => expect(screen.getByText(/Команда PAUSE/)).toBeTruthy());
+  expect(screen.getByText(/Соединение:\s*CONNECTED/)).toBeTruthy();
+  expect(screen.getByText('Домены мира сеанса')).toBeTruthy();
+  expect(screen.getByText('Сеанс на паузе')).toBeTruthy();
+  await waitFor(() => expect(getEnvironmentSnapshot).toHaveBeenCalledWith('snap-conduct-1'));
+  expect(screen.getByText(/Исходная карта фиксации/)).toBeTruthy();
+});
 
 it('не меняет официальные часы при просмотре прошлого', () => {
   render(<TraineeWorkspace projection={kshviProjection()} commands={kshviCommands()} />);

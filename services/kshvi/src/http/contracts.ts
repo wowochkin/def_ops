@@ -36,7 +36,16 @@ function contractHandler(handler: Handler, route: { method: string; pattern: str
       const status = (error instanceof HttpError ? error.status : 500) as KshviErrorStatus;
       const code = error instanceof HttpError ? error.code : 'internal';
       await options.audit(auditRecord({ ...base, outcome: 'DENIED' }) as RouteAuditRecord).catch(() => undefined);
-      const converted = kshviError(status in ({ 400: 1, 401: 1, 403: 1, 404: 1, 405: 1, 409: 1, 422: 1, 500: 1, 503: 1 }) ? status : 500, code, ctx.requestId);
+      // Для 422/409/404 отдаём текст причины (валидация, конфликт редакции). 403/500 — общие формулировки.
+      const detail = error instanceof HttpError && (status === 422 || status === 409 || status === 404)
+        ? error.message
+        : undefined;
+      const converted = kshviError(
+        status in ({ 400: 1, 401: 1, 403: 1, 404: 1, 405: 1, 409: 1, 422: 1, 500: 1, 503: 1 }) ? status : 500,
+        code,
+        ctx.requestId,
+        detail,
+      );
       return reply(converted.status, converted.body);
     }
   };

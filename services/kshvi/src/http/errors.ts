@@ -11,9 +11,17 @@ export const KSHVI_ERROR_MESSAGES = {
 } as const;
 export type KshviErrorStatus = keyof typeof KSHVI_ERROR_MESSAGES;
 
-export function kshviError(status: KshviErrorStatus, code: string, correlationId: string) {
+export function kshviError(status: KshviErrorStatus, code: string, correlationId: string, message?: string) {
   return {
     status,
-    body: { error: { code, message: KSHVI_ERROR_MESSAGES[status], correlationId, fields: [], allowedActions: status === 503 ? ['RETRY_SAME_KEY'] : [] } },
+    body: {
+      error: {
+        code,
+        message: message?.trim() || KSHVI_ERROR_MESSAGES[status],
+        correlationId,
+        fields: [],
+        allowedActions: status === 503 ? ['RETRY_SAME_KEY'] : [],
+      },
+    },
   };
 }

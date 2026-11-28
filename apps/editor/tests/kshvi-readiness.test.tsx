@@ -8,12 +8,12 @@ afterEach(cleanup);
 const props = {
   stage: {
     title: 'Обеспечение боевой готовности',
-    startsAt: '2030-01-01 06:00',
-    dueAt: '2030-01-01 08:00',
+    startsAt: '2030-01-01T06:00:00Z',
+    dueAt: '2030-01-01T08:00:00Z',
     signal: { id: 'Сигнал 101', receivedAt: null },
   },
   activities: [
-    { id: 'a1', title: 'Пополнить запасы', responsibleNodeId: 'Штаб', dueAt: '2030-01-01 07:00', status: 'PARTIAL' as const, report: null },
+    { id: 'a1', title: 'Пополнить запасы', responsibleNodeId: 'Штаб', dueAt: '2030-01-01T07:00:00Z', status: 'PARTIAL' as const, report: null },
   ],
   readiness: {
     status: 'PARTIAL' as const,
@@ -28,8 +28,8 @@ it('показывает отдельный этап, сигнал, сроки, 
   render(<ReadinessStep {...props} />);
   expect(screen.getByRole('heading', { name: 'Обеспечение боевой готовности' })).toBeTruthy();
   expect(screen.getByText('Сигнал не получен')).toBeTruthy();
-  expect(screen.getByText('Начало: 2030-01-01 06:00')).toBeTruthy();
-  expect(screen.getByText('Срок: 2030-01-01 08:00')).toBeTruthy();
+  expect(screen.getByText('Начало: 01.01.2030, 06:00 UTC')).toBeTruthy();
+  expect(screen.getByText('Срок: 01.01.2030, 08:00 UTC')).toBeTruthy();
   expect(screen.getByText('Доклад не получен')).toBeTruthy();
   expect(screen.getByText('Запасы не пополнены')).toBeTruthy();
   expect(screen.getByText('Район не занят')).toBeTruthy();

@@ -37,6 +37,39 @@ export function emptyPreparationDraft(at: string): PreparationDraft {
   };
 }
 
+/** Снимает серверное утверждение с карты, если статус черновика уже не APPROVED (иначе save падает на SHA-256). */
+export function demotePreparationMap(draft: PreparationDraft): PreparationDraft {
+  if (!draft.initialMap || draft.initialMapStatus === 'APPROVED') return draft;
+  if (draft.initialMap.state === 'DRAFT' && draft.initialMap.sha256 === undefined) return draft;
+  const { sha256: _sha256, ...content } = draft.initialMap;
+  return { ...draft, initialMap: { ...content, state: 'DRAFT' } };
+}
+
+/** Локальная полнота черновика для шага «Запуск» и серверной оценки готовности. */
+export function preparationDraftCompleteness(draft: PreparationDraft): Readonly<{
+  ready: boolean;
+  passed: number;
+  total: number;
+}> {
+  const mapReady = draft.initialMapStatus === 'APPROVED'
+    || draft.initialMap?.state === 'APPROVED'
+    || !!draft.initialMap?.sha256
+    || (draft.initialMapStatus === 'MAPPED' && !!draft.initialMap);
+  const checks = [
+    !!draft.environmentSnapshotId,
+    mapReady && !!draft.initialMap,
+    draft.forces.length > 0 && draft.equipment.length > 0,
+    !!draft.formation,
+    !!(draft.logistics?.requests?.length),
+    !!draft.autonomy,
+    !!draft.readinessStage
+      && draft.readinessStates.length > 0
+      && draft.readinessStates.every(state => state.status === 'READY' || (state.authorizations?.length ?? 0) > 0),
+  ];
+  const passed = checks.filter(Boolean).length;
+  return { ready: passed === checks.length, passed, total: checks.length };
+}
+
 type Check = ((value: unknown, path: string) => void) & { optional?: true };
 
 function invalid(path: string): never {

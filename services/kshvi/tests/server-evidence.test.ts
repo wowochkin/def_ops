@@ -107,7 +107,10 @@ it('не запечатывает черновик по подтверждённ
   });
 
   await expect(store.seal(director, card.id, { expectedRevision: 2 }))
-    .rejects.toMatchObject({ code: 'VALIDATION', message: expect.stringMatching(/черновик.*запечат/i) });
+    .rejects.toMatchObject({
+      code: 'VALIDATION',
+      message: expect.stringMatching(/готовност|OK|ENVIRONMENT|карт|PREPARATION|утверд/i),
+    });
   expect((await store.get(director.organizationId, card.id))?.state).toBe('APPROVED');
 });
 

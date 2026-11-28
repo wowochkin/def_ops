@@ -215,6 +215,9 @@ export function EnvironmentMapPreparation({
     const result = await client.approveInitialMap(card.id, { expectedRevision: revision, map });
     const approved = approveInitialMap(map);
     if (approved.sha256 !== result.sha256) throw new Error('Хеш карты клиента и сервера не совпадает');
+    onMapChange(approved);
+    const latest = await client.getCard(card.id);
+    if (canApply()) onRevision(latest);
     return approved;
   }
 

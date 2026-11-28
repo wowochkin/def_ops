@@ -16,7 +16,7 @@ const props = {
 it('передаёт фактический доклад и критерий в серверное продвижение', () => {
   const onAdvance = vi.fn();
   render(<ReadinessStep {...props} onAdvance={onAdvance} />);
-  fireEvent.change(screen.getByLabelText('Доклад: Занять район'), { target: { value: 'Район занят' } });
+  fireEvent.change(screen.getByLabelText('Текст доклада'), { target: { value: 'Район занят' } });
   fireEvent.click(screen.getByLabelText('Сделано'));
   fireEvent.click(screen.getByRole('button', { name: 'Обновить готовность' }));
   expect(onAdvance).toHaveBeenCalledWith(expect.objectContaining({

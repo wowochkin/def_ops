@@ -14,3 +14,59 @@ export const overviewProjection: ConductProjection = {
   },
   massOperation: { objects: [] }, canReadTruth: false,
 };
+
+/** Проекция рабочего места из официального сеанса учения (пока без отдельного instance-projection API). */
+export function activeSessionProjection(input: {
+  sessionId: string;
+  exerciseTitle: string;
+  revision: number;
+  state: string;
+  confirmedRevision: number;
+  role: string;
+  canReadTruth?: boolean;
+}): ConductProjection {
+  const syncedAt = new Date().toISOString();
+  return {
+    instanceId: input.sessionId,
+    sideId: 'ALL',
+    role: input.role,
+    status: 'READY',
+    officialOperationalAt: `Ревизия мира ${input.confirmedRevision}`,
+    wallClockAt: syncedAt,
+    speed: input.state === 'ACTIVE' ? '1×' : input.state,
+    connection: 'CONNECTED',
+    lastServerSyncAt: syncedAt,
+    live: {
+      geometry: `Официальный сеанс · редакция сценария ${input.revision}`,
+      document: 'Лента документов заполнится по серверным командам проведения',
+      calculation: 'Расчёты появятся после серверных событий',
+      state: input.state,
+    },
+    events: [],
+    decision: {
+      ...overviewProjection.decision,
+      id: `session-decision:${input.sessionId}`,
+      intent: `Проведение: ${input.exerciseTitle}`,
+    },
+    order: null,
+    assignedNodeIds: [],
+    force: {
+      ...overviewProjection.force,
+      logistics: {
+        summary: 'Сеанс подтверждён сервером; сводка МТО появится по докладам',
+        deficit: null,
+        calculationFactor: 'UNKNOWN',
+      },
+    },
+    massOperation: { objects: [] },
+    canReadTruth: input.canReadTruth === true,
+    leader: {
+      stage: `Официальный сеанс · ${input.state}`,
+      trainingQuestions: 'управление, МТО, взаимодействие',
+      deviations: 'Отклонений пока нет',
+      approvalQueue: 'Очередь пуста',
+      stateSummary: `Подтверждённая ревизия мира: ${input.confirmedRevision}`,
+      goalSummary: input.exerciseTitle,
+    },
+  };
+}

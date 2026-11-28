@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useState, type ReactNode } from 'react';
-import { emptyPreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
+import { demotePreparationMap, emptyPreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import { EnvironmentMapPreparation } from './EnvironmentMapPreparation';
 import { syncDraftWithInitialMap } from './map-forces-sync';
 import { isExerciseAccessLost, KshviHttpError, type ExerciseCard, type KshviClient } from '../kshvi-api';
@@ -152,10 +152,12 @@ export function ExercisePreparation({ card, client, role, userId = '', initialSt
         onConflict={reason => { setConflict({ reason, refreshed: false }); void refreshConflict(reason); }}
         onPendingChange={markEnvironment} acceptsCardResponse={acceptsCardResponse} onCartography={onCartography}
         initialMapOnly={activeStep === 'initialMap'} onOpenInitialMap={() => setActiveStep('initialMap')}
-        onMapChange={(map, catalog) => preparation.setDraft(draft => ({
-          ...syncDraftWithInitialMap(draft, map, catalog),
-          initialMapStatus: 'DRAFT',
-        }))} />
+        onMapChange={(map, catalog) => preparation.setDraft(draft => {
+          const synced = syncDraftWithInitialMap(draft, map, catalog);
+          const status = map.state === 'APPROVED' ? 'APPROVED' as const : 'DRAFT' as const;
+          const next = { ...synced, initialMapStatus: status };
+          return status === 'APPROVED' ? next : demotePreparationMap(next);
+        })} />
       {canEdit && legacySnapshotId && !preparation.draft.environmentSnapshotId && !conflict && !applying && !environmentStatus.dirty
         && <button type="button" onClick={() => {
           preparation.setDraft(draft => draft.environmentSnapshotId ? draft : { ...draft, environmentSnapshotId: legacySnapshotId });

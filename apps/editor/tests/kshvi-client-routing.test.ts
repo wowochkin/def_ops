@@ -40,3 +40,18 @@ it('проведение отправляет команды с актуальн
     expect(init.headers).toMatchObject({ 'x-csrf-token': 'current-session-token' });
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('клиент официального сеанса читает проекцию с CSRF текущей сессии', async () => {
+  const { ExerciseClient } = await import('../src/modern/kshvi/kshvi-api');
+  const fetchImpl = vi.fn(async () => Response.json({
+    perspective: 'TRUTH',
+    session: { id: 's1', state: 'ACTIVE', confirmedRevision: 0 },
+    domains: { EventFeed: { status: 'KNOWN', items: [] } },
+    reference: { status: 'KNOWN' },
+  }));
+  const client = new ExerciseClient({ fetch: fetchImpl as typeof fetch, csrfToken: () => 'session-csrf' });
+  await client.projection('ex/1', 'sess/2', 'TRUTH');
+  const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe('/api/kshvi/exercises/ex%2F1/sessions/sess%2F2/projection?perspective=TRUTH');
+  expect(init.headers).toMatchObject({ 'X-CSRF-Token': 'session-csrf' });
+});

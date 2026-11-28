@@ -65,10 +65,37 @@ type SessionRecord = {
 type StoredArchive = { record: ArchiveRecord; bundle: ArchiveBundle; organizationId: string };
 type CompletedCommand = { request: string; session: ExerciseSession };
 
+const emptyDomain = (): Record<string, unknown> => ({ status: 'UNKNOWN', reason: 'В сквозном сеансе данных домена не поступало' });
 const initialDomains = (): Record<string, unknown> => Object.fromEntries(REPLAY_DOMAINS.map(domain => [domain,
-  domain === 'EventFeed' ? { status: 'KNOWN', items: [] } : { status: 'UNKNOWN', reason: 'В сквозном сеансе данных домена не поступало' },
+  domain === 'EventFeed' ? { status: 'KNOWN', items: [] } : emptyDomain(),
 ]));
-const initialState = (): ReplayState => ({ domains: initialDomains(), appliedEventIds: [], eventCauses: {} });
+const domainsFromSealed = (revision: ExerciseCard['revisions'][number] | undefined): Record<string, unknown> => {
+  const domains = initialDomains();
+  const map = revision?.sealedArtifact?.initialMap;
+  if (!map) return domains;
+  domains.Map = {
+    status: 'KNOWN',
+    summary: 'Исходная карта фиксации сценария',
+    snapshotId: map.environment.snapshotId,
+    sha256: map.sha256,
+    markerCount: Array.isArray(map.markers) ? map.markers.length : 0,
+    bounds: map.environment.bounds,
+  };
+  domains.Documents = {
+    status: 'KNOWN',
+    summary: 'Документов в журнале сеанса пока нет',
+    items: [],
+  };
+  domains.Tasks = {
+    status: 'KNOWN',
+    summary: 'Расчётов в журнале сеанса пока нет',
+    items: [],
+  };
+  return domains;
+};
+const initialState = (revision?: ExerciseCard['revisions'][number]): ReplayState => ({
+  domains: domainsFromSealed(revision), appliedEventIds: [], eventCauses: {},
+});
 const publicDomains = (state: ReplayState): Record<string, unknown> => structuredClone(state.domains);
 const instant = (base: string, sequence: number): string => new Date(Date.parse(base) + sequence * 60_000).toISOString();
 const payloadIntent = (card: ExerciseCard, revision: number): { intent: string; reference: unknown } => {
@@ -88,6 +115,11 @@ function participantPayload(event: ReplayEvent): Record<string, unknown> {
     confirmedRevision: event.payload.confirmedRevision,
   };
 }
+function baselineDomains(record: SessionRecord): Record<string, unknown> {
+  const snapshot = record.archive.snapshots[0]?.state.domains;
+  return structuredClone(snapshot ?? initialDomains());
+}
+
 function participantFrame(record: SessionRecord, actor: SessionActor, sequence: number): ReplayParticipantFrame {
   const visible = record.archive.events.filter(event => event.sequence <= sequence);
   const items = visible.map(event => ({ eventId: event.eventId, type: event.type, payload: participantPayload(event) }));
@@ -99,7 +131,7 @@ function participantFrame(record: SessionRecord, actor: SessionActor, sequence: 
       value: { status: 'KNOWN', items: items.filter(item => visible.find(candidate => candidate.eventId === item.eventId)!.sequence <= event.sequence) },
     }],
   }));
-  const state = initialState();
+  const state: ReplayState = { domains: baselineDomains(record), appliedEventIds: [], eventCauses: {} };
   state.domains.EventFeed = { status: 'KNOWN', items: structuredClone(items) };
   state.appliedEventIds = events.map(event => event.eventId);
   return {
@@ -163,12 +195,18 @@ export class OfficialSessionService {
     const scenario = payloadIntent(card, session.revision);
     const archiveId = `official-${sessionId}`;
     const branchId = `official-${sessionId}`;
-    const state = initialState();
+    const state = initialState(revision);
+    const environmentSha = revision.sealedArtifact?.environmentSnapshot.manifestSha256
+      ?? hashCanonical({ status: 'UNKNOWN', reason: 'Снимок среды не связан с сеансом' });
     const archive: ReplayArchive = {
       archiveId, organizationId: actor.organizationId, schemaVersion: 1, branchId,
       versions: {
         model: { id: revision.id, revision: revision.revision, sha256: revision.sha256 },
-        environment: { id: 'environment-unset', revision: 1, sha256: hashCanonical({ status: 'UNKNOWN', reason: 'Снимок среды не связан с сеансом' }) },
+        environment: {
+          id: revision.sealedArtifact?.initialMap.environment.snapshotId ?? 'environment-unset',
+          revision: 1,
+          sha256: environmentSha,
+        },
         reducerVersion: 1,
       },
       snapshots: [{ snapshotId: `snapshot-${sessionId}-0`, branchId, sequence: 0, operationalAt: session.createdAt, wallClockAt: session.createdAt, reducerVersion: 1, state, stateHash: hashCanonical(state) }],

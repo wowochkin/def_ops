@@ -22,6 +22,12 @@
 .kshvi-conduct-panel > p + p, .kshvi-conduct-panel > h2 + p { margin-top: 8px; }
 .kshvi-linked { margin: 12px 0; }
 .kshvi-map-marker { margin-top: 12px; min-height: 90px; display: grid; place-items: center; padding: 15px; border: 1px dashed #658780; border-radius: 4px; background: #12262c; color: #b4dcce; text-align: center; }
+.kshvi-conduct-map { margin-top: 12px; min-height: 45vh; border: 1px solid #385157; border-radius: 4px; overflow: hidden; background: #12262c; }
+.kshvi-conduct-map .maplibregl-map, .kshvi-conduct-map [aria-label="Карта исходной обстановки"] { min-height: 45vh; height: 45vh; }
+.kshvi-conduct-guide { border-color: #6a8f7a; background: #1a332c; }
+.kshvi-command-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.kshvi-confirmation { margin-top: 10px; padding: 10px; border: 1px solid #7a5a3a; border-radius: 4px; background: #2a2118; }
+.kshvi-danger { border-color: #8a4a4a !important; background: #3a2222 !important; }
 .kshvi-decision-elements, .kshvi-command-row { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
 .kshvi-decision-elements button[aria-pressed="true"] { border-color: #b4dcce; background: #29453f; }
 .kshvi-decision-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 8px 14px; }

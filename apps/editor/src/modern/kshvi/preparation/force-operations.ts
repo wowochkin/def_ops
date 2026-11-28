@@ -1,4 +1,4 @@
-import type { PreparationDraft, ScenarioForce } from '@def-ops/kshvi/preparation-draft';
+import { demotePreparationMap, type PreparationDraft, type ScenarioForce } from '@def-ops/kshvi/preparation-draft';
 import type { JsonValue } from '../../../../../../packages/kshvi/src/model/types';
 import { createMoralePsychState } from '../../../../../../packages/kshvi/src/forces/morale-state';
 import { MORALE_COMPONENT_NAMES, type MoraleComponents, type MoralePsychState } from '../../../../../../packages/kshvi/src/forces/morale-model';
@@ -37,7 +37,8 @@ export function createScenarioForce(at: string, id: string = crypto.randomUUID()
 export function upsertForce(draft: PreparationDraft, force: ScenarioForce): PreparationDraft {
   const index = draft.forces.findIndex(item => item.id === force.id);
   const forces = index < 0 ? [...draft.forces, force] : draft.forces.map((item, itemIndex) => itemIndex === index ? force : item);
-  return { ...draft, forces, initialMapStatus: draft.initialMap ? 'DRAFT' : draft.initialMapStatus };
+  const next = { ...draft, forces, initialMapStatus: draft.initialMap ? 'DRAFT' as const : draft.initialMapStatus };
+  return demotePreparationMap(next);
 }
 
 export function forceTask(force: ScenarioForce): { title: string; markerId?: string } {
@@ -71,14 +72,14 @@ export function bindForceToMapMarker(draft: PreparationDraft, force: ScenarioFor
     },
   };
   const next = upsertForce(draft, bound);
-  return {
+  return demotePreparationMap({
     ...next,
     initialMapStatus: 'DRAFT',
     initialMap: {
       ...map,
       markers: map.markers.map(item => item.id === markerId ? { ...item, links: { ...item.links, forceId: force.id } } : item),
     },
-  };
+  });
 }
 
 export function removeForce(draft: PreparationDraft, forceId: string): PreparationDraft {

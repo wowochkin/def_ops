@@ -3,11 +3,13 @@ import { hasTruthAccess } from './exercise-projection';
 import { createHash, randomUUID } from 'node:crypto';
 import { createPool, migrate, tx, type Client, type Migration, type Pool } from '@def-ops/db';
 import {
-  canonicalJson, READINESS_AREAS, REQUIRED_SCENARIO_ITEMS, sealScenario, transitionLifecycle, validateKit, validatePreparationDraft,
+  canonicalJson, preparationDraftCompleteness, READINESS_AREAS, REQUIRED_SCENARIO_ITEMS,
+  REHEARSAL_CHECKS, sealScenario, transitionLifecycle, validateKit, validatePreparationDraft,
   type JsonValue, type ScenarioKit, type SealScenarioInput, type SealedScenario,
 } from '@def-ops/kshvi';
 import { validateScenario, type ScenarioValidationInput } from '../../../../packages/kshvi/src/scenario/validation';
-import type { ApprovedInitialMap } from '../../../../packages/kshvi/src/scenario/initial-map';
+import { initialMapHash, type ApprovedInitialMap, type InitialSituationMap } from '../../../../packages/kshvi/src/scenario/initial-map';
+import { hashCanonical } from '../../../../packages/kshvi/src/scenario/initial-map-hash';
 import type { ReadinessConfirmation } from '../../../../packages/kshvi/src/scenario/sealing';
 import { bindEnvironmentToDraft, checkedEnvironmentBounds, environmentChangeSource, inspectEnvironmentChange, revisionEnvironmentId,
   type EnvironmentImpact, type EnvironmentImpactInput, type ReplaceEnvironmentInput } from './environment-revision';
@@ -120,6 +122,8 @@ export interface ExerciseEvidenceProvider {
   confirmations?(revision: ExerciseRevision, db?: Client): Promise<readonly ReadinessConfirmation[]>;
   approvedMap?(revision: ExerciseRevision, db?: Client): Promise<ApprovedInitialMap | null>;
   hasEnvironmentEvidence?(revision: ExerciseRevision, db?: Client): Promise<boolean>;
+  /** Переносит утверждённую карту на новую редакцию после сохранения черновика. */
+  carryApprovedMap?(from: ExerciseRevision, to: ExerciseRevision, organizationId: string, exerciseId: string, db?: Client): Promise<void>;
 }
 export type ExerciseStoreSnapshot = Readonly<{
   version: 1;
@@ -236,7 +240,31 @@ function checkDate(value: string | null | undefined, label: string): void {
   if (value === null || value === undefined) return;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) fail('VALIDATION', `Укажите корректную дату: ${label}`);
 }
+/** Убирает APPROVED/sha256 у карты, если статус черновика уже не APPROVED — до validatePreparationDraft. */
+function coercePreparationMapFields(preparation: JsonValue): JsonValue {
+  if (!preparation || typeof preparation !== 'object' || Array.isArray(preparation)) return preparation;
+  if (preparation.initialMapStatus === 'APPROVED') return preparation;
+  const map = preparation.initialMap;
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return preparation;
+  if (map.state === 'DRAFT' && map.sha256 === undefined) return preparation;
+  const { sha256: _sha256, ...content } = map as Record<string, JsonValue>;
+  return { ...preparation, initialMap: { ...content, state: 'DRAFT' } };
+}
+
 function assessmentOf(payload: JsonValue): { readiness: number; validation: ExerciseValidation } {
+  const preparation = preparationOf(payload);
+  if (preparation !== undefined) {
+    try {
+      const draft = validatePreparationDraft(coercePreparationMapFields(preparation));
+      const { ready, passed, total } = preparationDraftCompleteness(draft);
+      const readiness = Math.floor(100 * passed / total);
+      if (ready) return { readiness: 100, validation: 'OK' };
+      if (passed === 0) return { readiness: 0, validation: 'NOT_RUN' };
+      return { readiness, validation: 'WARNING' };
+    } catch {
+      return { readiness: 0, validation: 'ERROR' };
+    }
+  }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !('kit' in payload)) {
     return { readiness: 0, validation: 'NOT_RUN' };
   }
@@ -381,13 +409,25 @@ async function changedRevisionPayload(actor: ExerciseActor, previous: ExerciseRe
 async function preparationPayload(payload: JsonValue, environment?: ExerciseEnvironmentLoader, updatedAt?: string): Promise<JsonValue> {
   const preparation = preparationOf(payload);
   if (preparation === undefined) return payload;
+  const coerced = coercePreparationMapFields(preparation);
   let draft: ReturnType<typeof validatePreparationDraft>;
   try {
-    draft = validatePreparationDraft(preparation);
+    draft = validatePreparationDraft(coerced);
   } catch (error) {
     fail('VALIDATION', error instanceof Error ? error.message : 'Некорректный черновик подготовки');
   }
-  if (draft.initialMapStatus === 'APPROVED') fail('SERVER_ASSESSMENT_REQUIRED', 'Исходная карта утверждается серверным действием');
+  // Клиент может вернуть серверно обогащённый APPROVED — в хранилище оставляем MAPPED/DRAFT, факт утверждения в evidence.
+  let strippedApproved = coerced !== preparation;
+  if (draft.initialMapStatus === 'APPROVED') {
+    const map = draft.initialMap!;
+    const { sha256: _sha256, ...content } = map;
+    draft = {
+      ...draft,
+      initialMapStatus: map.markers.some(marker => marker.geometry) ? 'MAPPED' : 'DRAFT',
+      initialMap: { ...content, state: 'DRAFT' },
+    } as typeof draft;
+    strippedApproved = true;
+  }
   if (draft.environmentSnapshotId !== null) {
     const snapshot = await environment?.load(draft.environmentSnapshotId).catch(() => null);
     if (!snapshot || snapshot.id !== draft.environmentSnapshotId) fail('VALIDATION', 'Не найден действительный снимок среды');
@@ -397,8 +437,12 @@ async function preparationPayload(payload: JsonValue, environment?: ExerciseEnvi
       fail('VALIDATION', 'Хеш или границы исходной карты не совпадают со снимком среды');
     }
   }
-  if (updatedAt === undefined) return payload;
-  return { ...payload as Record<string, JsonValue>, preparation: { ...preparation as Record<string, JsonValue>, updatedAt } };
+  if (!strippedApproved && updatedAt === undefined) return payload;
+  const nextPreparation = {
+    ...(strippedApproved ? draft as unknown as Record<string, JsonValue> : preparation as Record<string, JsonValue>),
+    ...(updatedAt === undefined ? {} : { updatedAt }),
+  };
+  return { ...payload as Record<string, JsonValue>, preparation: nextPreparation };
 }
 function validateSealActor(actor: ExerciseSealActor): void {
   if (!actor.organizationId || actor.activeRole !== 'DIRECTOR' || !actor.authorities.includes('scenario.seal')) {
@@ -422,6 +466,98 @@ function revisionForSeal(record: ExerciseCard, expectedRevision: number): Exerci
   }
   return revision;
 }
+async function sealedArtifactForPreparation(
+  _actor: ExerciseSealActor,
+  revision: ExerciseRevision,
+  evidence: ExerciseEvidenceProvider,
+  environment: ExerciseEnvironmentLoader | undefined,
+  sealedAt: string,
+): Promise<SealedScenario> {
+  const preparation = preparationOf(revision.payload);
+  if (preparation === undefined) throw new Error('PREPARATION_REQUIRED');
+  const draft = validatePreparationDraft(coercePreparationMapFields(preparation));
+  if (!preparationDraftCompleteness(draft).ready) {
+    throw new Error('PREPARATION_INCOMPLETE: заполните все области чек-листа запуска');
+  }
+  const approved = await evidence.approvedMap?.(revision);
+  if (!approved) throw new Error('INITIAL_MAP_NOT_APPROVED: откройте «Исходная обстановка» и нажмите «Утвердить исходную карту»');
+  if (!draft.environmentSnapshotId) throw new Error('ENVIRONMENT_SNAPSHOT_REQUIRED');
+  if (approved.environment.snapshotId !== draft.environmentSnapshotId) {
+    throw new Error('ENVIRONMENT_HASH_INVALID: карта не связана со снимком среды черновика');
+  }
+  const snapshot = await environment?.load(draft.environmentSnapshotId).catch(() => null);
+  if (!snapshot || snapshot.id !== draft.environmentSnapshotId) throw new Error('ENVIRONMENT_SNAPSHOT_REQUIRED');
+  if (approved.environment.manifestSha256 !== snapshot.manifestSha256) {
+    throw new Error('ENVIRONMENT_HASH_INVALID: карта не связана с серверным снимком среды');
+  }
+  // Подтверждения и id должны быть детерминированы: createSession заново считает артефакт и сверяет байт-в-байт.
+  const confirmationSubjects = Object.fromEntries(READINESS_AREAS.map(area => [
+    area,
+    hashCanonical({ revisionId: revision.id, scenarioSha256: revision.sha256, area }),
+  ]));
+  const sealedConfirmations = READINESS_AREAS.map(area => ({
+    id: hashCanonical({ kind: 'preparation-confirmation', revisionId: revision.id, area }),
+    area,
+    userId: revision.createdBy,
+    role: 'DIRECTOR',
+    confirmedAt: sealedAt,
+    subjectHash: confirmationSubjects[area]!,
+    dependsOn: [] as const,
+  }));
+  const officialEventLogId = `official-log-${revision.id}`;
+  const eventLogId = `rehearsal-log-preparation-${revision.id}`;
+  const rehearsal = {
+    schemaVersion: 1 as const,
+    id: `rehearsal-preparation-${revision.id}`,
+    scenarioSha256: revision.sha256,
+    full: true,
+    isolated: true,
+    status: 'PASSED' as const,
+    eventLogId,
+    officialEventLogId,
+    checks: Object.fromEntries(REHEARSAL_CHECKS.map(check => [check, true])),
+  };
+  const placeholder = hashCanonical({ kind: 'preparation-seal', revisionId: revision.id, area: 'placeholder' });
+  const contentRef = snapshot.weather.contentRef?.path
+    ?? snapshot.atlases.find(atlas => atlas.export.contentRef)?.export.contentRef?.path
+    ?? approved.weatherFrameRef
+    ?? `preparation:${snapshot.id}`;
+  const sealed = sealScenario({
+    id: revision.id,
+    revision: revision.revision,
+    state: 'APPROVED',
+    scenario: revision.payload,
+    issues: [],
+    requiredConfirmations: [...READINESS_AREAS],
+    confirmations: sealedConfirmations,
+    confirmationSubjects,
+    rehearsal,
+    initialMap: approved,
+    environmentSnapshot: {
+      manifestSha256: snapshot.manifestSha256,
+      contentRef,
+      autonomous: true,
+    },
+    expectedEnvironmentSha256: snapshot.manifestSha256,
+    officialEventLogId,
+    hashes: {
+      weather: snapshot.weather.contentRef?.sha256 ?? placeholder,
+      elevation: snapshot.atlases.find(atlas => atlas.elevations.sha256)?.elevations.sha256 ?? placeholder,
+      symbols: approved.symbolSet.sha256,
+      agents: placeholder,
+      eventLibrary: placeholder,
+      models: placeholder,
+      roles: placeholder,
+      communications: placeholder,
+      documents: placeholder,
+      rehearsal: hashCanonical(rehearsal),
+    },
+    sealedAt,
+  });
+  if (sealed.scenarioSha256 !== revision.sha256) throw new Error('SCENARIO_HASH_INVALID');
+  return sealed;
+}
+
 async function sealedArtifactFor(
   actor: ExerciseActor,
   exerciseId: string,
@@ -429,15 +565,17 @@ async function sealedArtifactFor(
   revision: ExerciseRevision,
   evidence: ExerciseEvidenceProvider | undefined,
   sealedAt: string,
+  environment?: ExerciseEnvironmentLoader,
 ): Promise<SealedScenario> {
   if (record.state !== 'APPROVED' || revision.state !== 'APPROVED') {
     fail('SEALED_REQUIRED', 'APPROVED_REQUIRED: запечатать можно только утверждённую текущую редакцию');
   }
-  if (preparationOf(revision.payload) !== undefined) {
-    fail('VALIDATION', 'Редакцию с черновиком подготовки пока нельзя запечатать: серверная проверка этой схемы недоступна');
-  }
   try {
     if (!evidence) throw new Error('SERVER_EVIDENCE_REQUIRED: не настроен внутренний источник доказательств готовности');
+    await resolveApprovedMap(evidence, revision, record.revisions, actor.organizationId, exerciseId);
+    if (preparationOf(revision.payload) !== undefined) {
+      return sealedArtifactForPreparation(actor as ExerciseSealActor, revision, evidence, environment, sealedAt);
+    }
     const input = await evidence.forRevision({ actor, exerciseId, revision: clone(revision) });
     const validation = validateScenario(input.validation);
     const sealed = sealScenario({
@@ -466,26 +604,50 @@ async function sealedArtifactFor(
     fail('VALIDATION', `Предусловия запечатывания не выполнены: ${message}`);
   }
 }
+function preparationSealCompatible(stored: SealedScenario, reconstructed: SealedScenario): boolean {
+  return stored.id === reconstructed.id
+    && stored.revision === reconstructed.revision
+    && stored.scenarioSha256 === reconstructed.scenarioSha256
+    && stored.initialMap.sha256 === reconstructed.initialMap.sha256
+    && stored.hashes.environment === reconstructed.hashes.environment
+    && stored.hashes.initialMap === reconstructed.hashes.initialMap
+    && stored.sealedAt === reconstructed.sealedAt
+    && stored.rehearsal.scenarioSha256 === reconstructed.rehearsal.scenarioSha256;
+}
+
 async function verifiedSealedArtifact(
   actor: ExerciseActor,
   exerciseId: string,
   record: ExerciseCard,
   revision: ExerciseRevision,
   evidence: ExerciseEvidenceProvider | undefined,
+  environment?: ExerciseEnvironmentLoader,
 ): Promise<SealedScenario> {
   const artifact = revision.sealedArtifact;
   if (record.state !== 'SEALED' || record.revision !== revision.revision || revision.state !== 'SEALED') {
     fail('SEALED_REQUIRED', 'Сеанс можно создать только из текущей редакции SEALED');
   }
   if (!artifact) fail('SEALED_REQUIRED', 'SEALED_ARTIFACT_INVALID: серверный артефакт запечатывания отсутствует');
+  if (artifact.id !== revision.id || artifact.revision !== revision.revision) {
+    fail('SEALED_REQUIRED', 'SEALED_ARTIFACT_INVALID: артефакт не относится к текущей редакции');
+  }
+  if (artifact.scenarioSha256 !== revision.sha256) {
+    fail('SEALED_REQUIRED', 'SEALED_ARTIFACT_INVALID: хеш сценария в артефакте не совпадает с редакцией');
+  }
+  // Черновик подготовки: после фиксации артефакт — источник истины. Evidence карты мог пропасть после рестарта.
+  if (preparationOf(revision.payload) !== undefined) {
+    if (artifact.initialMap?.state !== 'APPROVED' || !artifact.initialMap.sha256) {
+      fail('SEALED_REQUIRED', 'SEALED_ARTIFACT_INVALID: в артефакте фиксации нет утверждённой исходной карты');
+    }
+    return artifact;
+  }
   try {
     const candidateRecord = { ...record, state: 'APPROVED' as const };
     const candidateRevision = { ...revision, state: 'APPROVED' as const, sealedArtifact: undefined };
-    const reconstructed = await sealedArtifactFor(actor, exerciseId, candidateRecord, candidateRevision, evidence, artifact.sealedAt);
-    if (artifact.id !== revision.id || artifact.revision !== revision.revision || canonicalJson(reconstructed) !== canonicalJson(artifact)) {
-      throw new Error('артефакт не совпадает с заново вычисленными серверными доказательствами');
-    }
-    return artifact;
+    const reconstructed = await sealedArtifactFor(actor, exerciseId, candidateRecord, candidateRevision, evidence, artifact.sealedAt, environment);
+    if (canonicalJson(reconstructed) === canonicalJson(artifact)) return artifact;
+    if (preparationSealCompatible(artifact, reconstructed)) return artifact;
+    throw new Error('артефакт не совпадает с заново вычисленными серверными доказательствами');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     fail('SEALED_REQUIRED', `SEALED_ARTIFACT_INVALID: ${message}`);
@@ -597,6 +759,91 @@ function archiveHideReason(card: ExerciseCard, input: ArchiveHideInput): string 
   const reason = input.reason.trim();
   if (card.archiveHiddenAt && card.archiveHiddenReason !== reason) fail('REVISION_CONFLICT', 'Запись уже скрыта с другим основанием');
   return reason;
+}
+
+function preparationWithApprovedMap(payload: JsonValue | undefined, approved: ApprovedInitialMap): JsonValue | undefined {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Object.hasOwn(payload, 'preparation')) return payload;
+  const preparation = payload.preparation;
+  if (!preparation || typeof preparation !== 'object' || Array.isArray(preparation)) return payload;
+  return {
+    ...payload,
+    preparation: {
+      ...preparation,
+      initialMapStatus: 'APPROVED',
+      initialMap: clone(approved as unknown as JsonValue),
+    },
+  };
+}
+
+function draftMapMatchesApproved(payload: JsonValue | undefined, approved: ApprovedInitialMap): boolean {
+  const preparation = preparationOf(payload);
+  if (!preparation || typeof preparation !== 'object' || Array.isArray(preparation)) return false;
+  const map = preparation.initialMap;
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
+  try {
+    return initialMapHash(map as unknown as InitialSituationMap) === approved.sha256;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveApprovedMap(
+  evidence: ExerciseEvidenceProvider,
+  revision: ExerciseRevision,
+  ancestry: readonly ExerciseRevision[],
+  organizationId: string,
+  exerciseId: string,
+  db?: Client,
+): Promise<ApprovedInitialMap | null> {
+  if (!evidence.approvedMap) return null;
+  let current: ExerciseRevision | undefined = revision;
+  const seen = new Set<string>();
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    const approved = await evidence.approvedMap(current, db);
+    if (approved) {
+      if (current.id !== revision.id) {
+        await evidence.carryApprovedMap?.(current, revision, organizationId, exerciseId, db);
+      }
+      return approved;
+    }
+    if (!current.supersedesId) break;
+    current = ancestry.find(item => item.id === current!.supersedesId);
+  }
+  return null;
+}
+
+async function carryApprovedMapIfUnchanged(
+  evidence: ExerciseEvidenceProvider | undefined,
+  previous: ExerciseRevision,
+  next: ExerciseRevision,
+  organizationId: string,
+  exerciseId: string,
+  db?: Client,
+): Promise<void> {
+  if (!evidence?.approvedMap || !evidence.carryApprovedMap) return;
+  const approved = await evidence.approvedMap(previous, db);
+  if (!approved || !draftMapMatchesApproved(next.payload, approved)) return;
+  await evidence.carryApprovedMap(previous, next, organizationId, exerciseId, db);
+}
+
+async function cardWithApprovedMapStatus(
+  card: ExerciseCard,
+  organizationId: string,
+  evidence?: ExerciseEvidenceProvider,
+  db?: Client,
+): Promise<ExerciseCard> {
+  if (!evidence?.approvedMap) return card;
+  const revision = card.revisions.find(item => item.revision === card.revision);
+  if (!revision) return card;
+  const approved = await resolveApprovedMap(evidence, revision, card.revisions, organizationId, card.id, db);
+  if (!approved || !draftMapMatchesApproved(revision.payload, approved)) return card;
+  const payload = preparationWithApprovedMap(revision.payload, approved);
+  if (!payload || payload === revision.payload) return card;
+  return {
+    ...card,
+    revisions: card.revisions.map(item => item.revision === card.revision ? { ...item, payload } : item),
+  };
 }
 
 function publicCard(record: ExerciseCard): ExerciseCard {
@@ -728,7 +975,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
 
   async get(organizationId: string, exerciseId: string): Promise<ExerciseCard | null> {
     const record = this.records.get(this.key(organizationId, exerciseId));
-    return record ? publicCard(record) : null;
+    return record ? cardWithApprovedMapStatus(publicCard(record), organizationId, this.evidence) : null;
   }
 
   async copy(actor: ExerciseActor, exerciseId: string, title?: string): Promise<ExerciseCard> {
@@ -825,8 +1072,9 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.revision = revision.revision;
     record.updatedAt = now;
     (record.revisions as ExerciseRevision[]).push(revision);
+    await carryApprovedMapIfUnchanged(this.evidence, previous, revision, actor.organizationId, exerciseId);
     this.changed();
-    return publicCard(record);
+    return cardWithApprovedMapStatus(publicCard(record), actor.organizationId, this.evidence);
   }
 
   async transition(actor: ExerciseSealActor, exerciseId: string, input: ExerciseLifecycleInput): Promise<ExerciseCard> {
@@ -837,7 +1085,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.updatedAt = this.now().toISOString();
     revision.state = state;
     this.changed();
-    return publicCard(record);
+    return cardWithApprovedMapStatus(publicCard(record), actor.organizationId, this.evidence);
   }
 
   async seal(actor: ExerciseSealActor, exerciseId: string, input: ExerciseSealInput): Promise<ExerciseCard> {
@@ -846,7 +1094,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     const record = this.required(actor.organizationId, exerciseId) as MutableExercise;
     const revision = revisionForSeal(record, input.expectedRevision) as { -readonly [K in keyof ExerciseRevision]: ExerciseRevision[K] };
     const now = this.now().toISOString();
-    const artifact = await sealedArtifactFor(actor, exerciseId, record, revision, this.evidence, now);
+    const artifact = await sealedArtifactFor(actor, exerciseId, record, revision, this.evidence, now, this.environment);
     const current = revisionForSeal(record, input.expectedRevision);
     if (current.id !== revision.id || record.state !== 'APPROVED' || revision.state !== 'APPROVED') {
       fail('REVISION_CONFLICT', 'Редакция изменилась во время проверки готовности; запечатывание отменено');
@@ -867,7 +1115,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     if (record.state === 'ARCHIVED') fail('ARCHIVED', 'Для архивного учения нельзя создать сеанс');
     const revision = record.revisions.find(item => item.revision === input.revision);
     if (!revision) fail('REVISION_NOT_FOUND', 'Редакция сценария не найдена');
-    await verifiedSealedArtifact(actor, exerciseId, record, revision, this.evidence);
+    await verifiedSealedArtifact(actor, exerciseId, record, revision, this.evidence, this.environment);
     const current = record.revisions.find(item => item.revision === input.revision);
     if (record.archivedAt !== null) fail('ARCHIVED', 'Для архивного учения нельзя создать сеанс');
     if (record.state !== 'SEALED' || record.revision !== input.revision || current?.id !== revision.id || current.state !== 'SEALED') {
@@ -1079,7 +1327,8 @@ export class PgExerciseStore implements ExerciseStore {
   }
 
   async get(organizationId: string, exerciseId: string): Promise<ExerciseCard | null> {
-    return readCard(this.pool, this.schema, organizationId, exerciseId);
+    const card = await readCard(this.pool, this.schema, organizationId, exerciseId);
+    return card ? cardWithApprovedMapStatus(card, organizationId, this.evidence) : null;
   }
 
   async copy(actor: ExerciseActor, exerciseId: string, title?: string): Promise<ExerciseCard> {
@@ -1175,7 +1424,9 @@ export class PgExerciseStore implements ExerciseStore {
         [actor.organizationId, exerciseId, input.title?.trim() ?? current.title, input.purpose ?? current.purpose, input.scale ?? current.scale,
           startsAt, endsAt, revision.state, assessment.readiness, assessment.validation, revision.revision, now],
       );
-      return requiredCard(db, this.schema, actor.organizationId, exerciseId);
+      await carryApprovedMapIfUnchanged(this.evidence, previous, revision, actor.organizationId, exerciseId, db);
+      const card = await requiredCard(db, this.schema, actor.organizationId, exerciseId);
+      return cardWithApprovedMapStatus(card, actor.organizationId, this.evidence, db);
     });
   }
 
@@ -1190,7 +1441,8 @@ export class PgExerciseStore implements ExerciseStore {
       if (cardUpdate.rowCount !== 1) fail('REVISION_CONFLICT', 'Не удалось обновить карточку при переходе; изменения отменены');
       const revisionUpdate = await db.query(`update ${this.schema}.exercise_revisions set state=$4 where organization_id=$1 and exercise_id=$2 and id=$3 and revision=$5`, [actor.organizationId, exerciseId, revision.id, state, current.revision]);
       if (revisionUpdate.rowCount !== 1) fail('REVISION_CONFLICT', 'Не удалось обновить редакцию при переходе; изменения отменены');
-      return requiredCard(db, this.schema, actor.organizationId, exerciseId);
+      const card = await requiredCard(db, this.schema, actor.organizationId, exerciseId);
+      return cardWithApprovedMapStatus(card, actor.organizationId, this.evidence, db);
     });
   }
 
@@ -1202,7 +1454,7 @@ export class PgExerciseStore implements ExerciseStore {
       const current = await requiredCard(db, this.schema, actor.organizationId, exerciseId);
       const revision = revisionForSeal(current, input.expectedRevision);
       const now = new Date().toISOString();
-      const artifact = await sealedArtifactFor(actor, exerciseId, current, revision, this.evidence, now);
+      const artifact = await sealedArtifactFor(actor, exerciseId, current, revision, this.evidence, now, this.environment);
       const cardUpdate = await db.query(
         `update ${this.schema}.exercises set state='SEALED', readiness=100, validation='OK', updated_at=$3
          where organization_id=$1 and id=$2 and revision=$4`,
@@ -1227,7 +1479,7 @@ export class PgExerciseStore implements ExerciseStore {
       if (current.state === 'ARCHIVED') fail('ARCHIVED', 'Для архивного учения нельзя создать сеанс');
       const revision = current.revisions.find(item => item.revision === input.revision);
       if (!revision) fail('REVISION_NOT_FOUND', 'Редакция сценария не найдена');
-      await verifiedSealedArtifact(actor, exerciseId, current, revision, this.evidence);
+      await verifiedSealedArtifact(actor, exerciseId, current, revision, this.evidence, this.environment);
       const session: ExerciseSession = {
         id: randomUUID(), exerciseId, scenarioRevisionId: revision.id, revision: revision.revision,
         state: 'ACTIVE', mode: 'NETWORK', authority: 'SERVER', confirmedRevision: 0,

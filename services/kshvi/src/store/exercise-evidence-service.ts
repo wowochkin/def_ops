@@ -66,7 +66,7 @@ abstract class BaseExerciseEvidenceService implements ExerciseEvidenceService {
   protected abstract readConfirmations(revision: ExerciseRevision, db?: Client): Promise<readonly import('@def-ops/kshvi').ReadinessConfirmation[]>;
   protected abstract writeConfirmation(organizationId: string, exerciseId: string, revision: ExerciseRevision, value: import('@def-ops/kshvi').ReadinessConfirmation): Promise<void>;
   protected abstract readMap(revision: ExerciseRevision, db?: Client): Promise<ApprovedInitialMap | null>;
-  protected abstract writeMap(organizationId: string, exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap): Promise<void>;
+  protected abstract writeMap(organizationId: string, exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap, db?: Client): Promise<void>;
   protected abstract readRehearsalEvents(eventLogId: string): Promise<readonly RehearsalDomainEvent[]>;
   protected abstract writeRehearsalEvents(eventLogId: string, events: readonly RehearsalDomainEvent[]): Promise<void>;
   protected readonly environment: ExerciseEnvironmentLoader;
@@ -80,6 +80,11 @@ abstract class BaseExerciseEvidenceService implements ExerciseEvidenceService {
   confirmations(revision: ExerciseRevision, db?: Client) { return this.readConfirmations(revision, db); }
   approvedMap(revision: ExerciseRevision, db?: Client) { return this.readMap(revision, db); }
   rehearsalJournal(eventLogId: string) { return this.readRehearsalEvents(eventLogId); }
+
+  async carryApprovedMap(from: ExerciseRevision, to: ExerciseRevision, organizationId: string, exerciseId: string, db?: Client): Promise<void> {
+    const approved = await this.readMap(from, db);
+    if (approved) await this.writeMap(organizationId, exerciseId, to, approved, db);
+  }
 
   async confirm(actor: ExerciseSealActor, exerciseId: string, revision: ExerciseRevision, input: ExerciseConfirmationInput): Promise<void> {
     requireRevision(revision, input.expectedRevision);
@@ -212,7 +217,7 @@ export class InMemoryExerciseEvidenceService extends BaseExerciseEvidenceService
     this.confirmationRecords.set(revision.id, [...current.filter(item => item.area !== value.area), structuredClone(value)]);
   }
   protected async readMap(revision: ExerciseRevision) { return structuredClone(this.mapRecords.get(revision.id) ?? null); }
-  protected async writeMap(_organizationId: string, _exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap) {
+  protected async writeMap(_organizationId: string, _exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap, _db?: Client) {
     this.mapRecords.set(revision.id, structuredClone(value));
   }
   protected async readRehearsalEvents(eventLogId: string) { return structuredClone(this.rehearsalRecords.get(eventLogId) ?? []); }
@@ -270,8 +275,8 @@ export class PgExerciseEvidenceService extends BaseExerciseEvidenceService {
     );
     return result.rows[0]?.map ? structuredClone(result.rows[0].map) as ApprovedInitialMap : null;
   }
-  protected async writeMap(organizationId: string, exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap) {
-    await this.options.pool.query(
+  protected async writeMap(organizationId: string, exerciseId: string, revision: ExerciseRevision, value: ApprovedInitialMap, db: Pick<Client, 'query'> = this.options.pool) {
+    await db.query(
       `insert into ${this.options.schema}.exercise_approved_maps (organization_id, exercise_id, revision_id, map) values ($1,$2,$3,$4)
        on conflict (organization_id, revision_id) do update set map=excluded.map`,
       [organizationId, exerciseId, revision.id, JSON.stringify(value)],

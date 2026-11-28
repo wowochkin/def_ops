@@ -715,6 +715,10 @@
 .preparation-launch { max-width: 1100px; }
 .preparation-launch dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .launch-area-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.launch-area-list article { align-items: start; }
+.launch-area-list article small { grid-column: 1 / -1; color: var(--prep-muted); font-size: 12.5px; line-height: 1.35; }
+.readiness-activity-checklist { margin-top: 10px; }
+.readiness-step-compact { display: grid; gap: 8px; }
 
 .tactical-events-section { display: grid; gap: 12px; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--prep-border); }
 .tactical-incident-form { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--prep-border); border-radius: 8px; background: var(--prep-surface); }

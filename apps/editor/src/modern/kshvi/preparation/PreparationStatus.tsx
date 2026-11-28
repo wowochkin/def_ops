@@ -2,15 +2,24 @@ import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { ExerciseCard } from '../kshvi-api';
 import { stateLabel, type PreparationStepState } from '../library-actions';
 import { roleNames } from '../LoginPanel';
+import { launchAreasReady } from './LaunchChecklist';
 import type { PreparationStep } from './preparation-steps';
+
+function launchStepState(card: ExerciseCard, draft: PreparationDraft | null): PreparationStepState {
+  if (card.state === 'SEALED') return 'CONFIRMED';
+  if (card.validation === 'ERROR') return 'HAS_ERRORS';
+  if (!draft) return 'NEEDS_DATA';
+  // Статус шага «Запуск» смотрит на тот же чек-лист, что и зелёные карточки ниже — не на validation NOT_RUN.
+  if (!launchAreasReady(draft, card)) return 'NEEDS_DATA';
+  if (card.state === 'APPROVED' || card.validation === 'OK') return 'READY_FOR_REVIEW';
+  return 'DATA_PRESENT';
+}
 
 export function preparationStepStates(
   card: ExerciseCard,
   draft: PreparationDraft | null,
 ): Record<PreparationStep, PreparationStepState> {
-  const launch = card.state === 'SEALED' ? 'CONFIRMED'
-    : card.validation === 'ERROR' ? 'HAS_ERRORS'
-    : card.state === 'APPROVED' && card.validation === 'OK' ? 'READY_FOR_REVIEW' : 'NEEDS_DATA';
+  const launch = launchStepState(card, draft);
   if (!draft) return { environment: 'UNAVAILABLE', initialMap: 'UNAVAILABLE', forces: 'UNAVAILABLE', events: 'UNAVAILABLE', readiness: 'UNAVAILABLE', launch };
   return {
     environment: draft.environmentSnapshotId ? 'DATA_PRESENT' : 'NOT_STARTED',

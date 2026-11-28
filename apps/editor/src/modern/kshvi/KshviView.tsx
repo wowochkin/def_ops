@@ -329,6 +329,16 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
   }, [activeTab, authenticated, client, filters, providedAuthorities, reload]);
 
   useEffect(() => {
+    if (activeTab === 'conduct' && session && selectedExercise && can('TRUTH_READ')) {
+      const hasSealed = selectedExercise.revisions.some(item => item.revision === session.revision && item.sealedArtifact?.initialMap);
+      if (hasSealed) return;
+      let current = true;
+      const accepts = trackCardResponse(selectedExercise.id);
+      void client.getCard(selectedExercise.id).then(card => {
+        if (current && accepts()) receiveCard(card);
+      }).catch(() => undefined);
+      return () => { current = false; };
+    }
     if (activeTab === 'replay' && session && selectedExercise) {
       let current = true;
       setSectionLoading(true);
@@ -664,7 +674,17 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
           <div><dt>Состояние</dt><dd>{session.state}</dd></div>
           <div><dt>Подтверждённая ревизия мира</dt><dd>{session.confirmedRevision}</dd></div>
         </dl><p>Источник: сервер. Изменение браузера не считается совершившимся до подтверждения команды.</p></section>
-        <ConductWorkspace role={role} canReadTruth={can('TRUTH_READ')} onExecute={executeCommand} onHandover={handleHandover} />
+        <ConductWorkspace
+          role={role}
+          canReadTruth={can('TRUTH_READ')}
+          exerciseClient={client}
+          exerciseId={selectedExercise.id}
+          card={selectedExercise}
+          session={session}
+          onExecute={executeCommand}
+          onSessionChange={setSession}
+          onHandover={handleHandover}
+        />
       </> : <section className="kshvi-empty"><h2>Активный сеанс не выбран</h2>
         <p>Откройте карточку учения с действующим сеансом в библиотеке.</p>
         <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>}

@@ -106,7 +106,10 @@ export function ReadinessWorkspace({ card, draft, client, actorId, onCard }: {
     <section aria-label="Боевая готовность сил">
       <div className="forces-substep-header">
         <h2>Приведение сил в боевую готовность</h2>
-        <p>Выберите типовой комплект БГ в один клик или задайте свои мероприятия, затем подтвердите готовность сил к началу операции.</p>
+        <p>
+          Это учебный этап «по сигналу»: силы ещё не ведут бой, а подтверждают, что сигнал доведён и мероприятия БГ выполнены.
+          Обычный путь: шаблон БГ → «Подтвердить получение сигнала и все доклады в 1 клик». Подробные поля докладов нужны только если отрабатываете частичную готовность вручную.
+        </p>
       </div>
 
       <div className="step-guide-cards">
@@ -159,34 +162,70 @@ export function ReadinessWorkspace({ card, draft, client, actorId, onCard }: {
                     </span>
                   </summary>
                   <div className="readiness-unit-body" aria-label={`Готовность: ${unitTitle}`}>
-                    <ReadinessStep
-                      stage={{ ...stage, signal: { id: stage.signal.id, receivedAt: state.signalReceipt?.receivedAt ?? null } }}
-                      activities={stage.activities.map(activity => ({
-                        id: activity.id,
-                        title: activity.title,
-                        responsibleNodeId: resolveForceLabel(activity.responsibleNodeId),
-                        rawAuthorId: activity.responsibleNodeId,
-                        dueAt: activity.dueAt,
-                        status: state.completedActivityIds.includes(activity.id)
-                          ? 'READY'
-                          : state.activityRecords.some(record => record.activityId === activity.id && record.status === 'FAILED')
-                            ? 'FAILED'
-                            : state.status,
-                        report: state.reports.find(item => item.activityId === activity.id)?.text ?? null,
-                        criterionId: activity.criterion.id,
-                      }))}
-                      readiness={{
-                        status: state.status,
-                        initialLevel: state.initialLevel,
-                        requiredLevel: state.requiredLevel,
-                        limitations: state.limitations.map(item => item.code),
-                        ...(state.authorizations[0] ? { authorization: { decisionId: state.authorizations[0].decisionId, basis: state.authorizations[0].basis } } : {}),
-                      }}
-                      defaultSignalAuthorId={stage.signal.senderNodeId}
-                      onAdvance={input => void advance(input)}
-                      onRehearsal={input => void rehearse(input)}
-                      onAuthorize={actorId ? () => void authorize(state.subjectId) : undefined}
-                    />
+                    {state.status === 'READY' ? (
+                      <p className="force-hint-note">Доклады приняты. Подробный учёт нужен только при разборе частичной готовности.</p>
+                    ) : (
+                      <>
+                        <ReadinessStep
+                          compact
+                          stage={{ ...stage, signal: { id: stage.signal.id, receivedAt: state.signalReceipt?.receivedAt ?? null } }}
+                          activities={stage.activities.map(activity => ({
+                            id: activity.id,
+                            title: activity.title,
+                            responsibleNodeId: resolveForceLabel(activity.responsibleNodeId),
+                            rawAuthorId: activity.responsibleNodeId,
+                            dueAt: activity.dueAt,
+                            status: state.completedActivityIds.includes(activity.id)
+                              ? 'READY'
+                              : state.activityRecords.some(record => record.activityId === activity.id && record.status === 'FAILED')
+                                ? 'FAILED'
+                                : state.status,
+                            report: state.reports.find(item => item.activityId === activity.id)?.text ?? null,
+                            criterionId: activity.criterion.id,
+                          }))}
+                          readiness={{
+                            status: state.status,
+                            initialLevel: state.initialLevel,
+                            requiredLevel: state.requiredLevel,
+                            limitations: state.limitations.map(item => item.code),
+                            ...(state.authorizations[0] ? { authorization: { decisionId: state.authorizations[0].decisionId, basis: state.authorizations[0].basis } } : {}),
+                          }}
+                          defaultSignalAuthorId={stage.signal.senderNodeId}
+                          onAuthorize={actorId ? () => void authorize(state.subjectId) : undefined}
+                        />
+                        <details className="equipment-specs-subdetails">
+                          <summary>Подробный учёт докладов (вручную)</summary>
+                          <ReadinessStep
+                            stage={{ ...stage, signal: { id: stage.signal.id, receivedAt: state.signalReceipt?.receivedAt ?? null } }}
+                            activities={stage.activities.map(activity => ({
+                              id: activity.id,
+                              title: activity.title,
+                              responsibleNodeId: resolveForceLabel(activity.responsibleNodeId),
+                              rawAuthorId: activity.responsibleNodeId,
+                              dueAt: activity.dueAt,
+                              status: state.completedActivityIds.includes(activity.id)
+                                ? 'READY'
+                                : state.activityRecords.some(record => record.activityId === activity.id && record.status === 'FAILED')
+                                  ? 'FAILED'
+                                  : state.status,
+                              report: state.reports.find(item => item.activityId === activity.id)?.text ?? null,
+                              criterionId: activity.criterion.id,
+                            }))}
+                            readiness={{
+                              status: state.status,
+                              initialLevel: state.initialLevel,
+                              requiredLevel: state.requiredLevel,
+                              limitations: state.limitations.map(item => item.code),
+                              ...(state.authorizations[0] ? { authorization: { decisionId: state.authorizations[0].decisionId, basis: state.authorizations[0].basis } } : {}),
+                            }}
+                            defaultSignalAuthorId={stage.signal.senderNodeId}
+                            onAdvance={input => void advance(input)}
+                            onRehearsal={input => void rehearse(input)}
+                            onAuthorize={actorId ? () => void authorize(state.subjectId) : undefined}
+                          />
+                        </details>
+                      </>
+                    )}
                   </div>
                 </details>
               );

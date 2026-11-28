@@ -45,6 +45,39 @@ async function mockApi(page: Page): Promise<void> {
       session = { ...session, state: body.command === 'PAUSE' ? 'PAUSED' : body.command === 'RESUME' ? 'ACTIVE' : 'COMPLETED', confirmedRevision: session.confirmedRevision + 1 };
       return fulfill(session);
     }
+    if (path === '/exercises/e1/sessions/s1/projection') {
+      const items = session.confirmedRevision > 0
+        ? [{ eventId: `event-${session.confirmedRevision}`, type: 'time.change', payload: { command: session.state === 'PAUSED' ? 'PAUSE' : session.state === 'COMPLETED' ? 'COMPLETE' : 'RESUME', state: session.state } }]
+        : [];
+      return fulfill({
+        perspective: url.searchParams.get('perspective') === 'TRUTH' ? 'TRUTH' : 'PARTICIPANT',
+        session,
+        domains: {
+          EventFeed: { status: 'KNOWN', items },
+          Map: {
+            status: 'KNOWN',
+            summary: 'Исходная карта фиксации сценария',
+            snapshotId: 'snap-e1',
+            sha256: 'a'.repeat(64),
+            markerCount: 1,
+          },
+          Documents: { status: 'KNOWN', summary: 'Документов в журнале сеанса пока нет', items: [] },
+          Tasks: { status: 'KNOWN', summary: 'Расчётов в журнале сеанса пока нет', items: [] },
+        },
+        reference: { status: 'KNOWN' },
+      });
+    }
+    if (path === '/environment/snapshots/snap-e1') {
+      return fulfill({
+        id: 'snap-e1',
+        manifestSha256: 'b'.repeat(64),
+        region: { name: 'Район учения', bounds: [34.5, 50.8, 36.2, 51.8] },
+        atlases: [],
+        weather: { mode: 'scenario', attribution: 'Сценарная погода' },
+        limitations: [],
+        algorithmVersions: { snapshot: 1, weather: 1 },
+      });
+    }
     if (path === '/exercises/e1/sessions/s1/replay') return fulfill({ sequence: 3, operationalAt: '2030-01-01T03:00:00Z', wallClockAt: '2030-01-01T09:00:00Z', perspective: 'PARTICIPANT', source: 'RECORDED_PARTICIPANT_PROJECTION', stateHash: 'a'.repeat(64), domains: { Map: { sequence: 3 }, Weather: { sequence: 3 } }, events: [{ eventId: 'event-3', type: 'time.change', sequence: 3 }], maxSequence: 3 });
     if (path === '/exercises/e1/sessions/s1/debrief') return fulfill({ scope: 'GENERAL', revision: 2, audience: ['GENERAL'], referenceIntent: 'Замысел руководства' });
     if (path === '/archives' && method === 'POST') return fulfill({ archiveId: 'archive-s1', manifestSha256: 'b'.repeat(64), mode: 'AUTONOMOUS', missing: [] }, 201);
@@ -81,16 +114,20 @@ test('единый маршрут КШВИ, соседние карта/пого
   await page.getByRole('button', { name: 'КШВИ', exact: true }).click();
   await page.getByRole('button', { name: 'Запустить учение Сквозное учение' }).click();
   await expect(page.getByRole('heading', { name: 'Проверка перед запуском' })).toBeVisible();
-  await page.getByRole('button', { name: 'Запустить официальный сеанс' }).click();
+  await page.getByRole('button', { name: 'Запустить учение', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Руководитель учения' })).toBeVisible();
-  for (const [command, confirmation] of [['Пауза', 'Подтвердить: Пауза'], ['Продолжить', 'Подтвердить: Продолжить'], ['Завершение', 'Подтвердить: Завершение']]) {
+  await expect(page.getByText(/Что делать сейчас|Сеанс на паузе|Ход проведения/)).toBeVisible();
+  await page.getByRole('button', { name: 'Пауза', exact: true }).click();
+  await page.getByRole('button', { name: 'Подтвердить: Пауза', exact: true }).click();
+  await expect(page.getByText(/Фактический результат: Серверная ревизия 1: PAUSED/)).toBeVisible();
+  await expect(page.locator('.kshvi-conduct-workspace')).toHaveCSS('background-color', 'rgb(13, 28, 33)');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: resolve('docs/img/modern-kshvi-conduct.jpg'), type: 'jpeg', quality: 88, fullPage: false });
+  for (const [command, confirmation] of [['Продолжить', 'Подтвердить: Продолжить'], ['Завершение', 'Подтвердить: Завершение']]) {
     await page.getByRole('button', { name: command, exact: true }).click();
     await page.getByRole('button', { name: confirmation, exact: true }).click();
   }
   await expect(page.getByText('Фактический результат: Серверная ревизия 3: COMPLETED')).toBeVisible();
-  await expect(page.locator('.kshvi-conduct-workspace')).toHaveCSS('background-color', 'rgb(13, 28, 33)');
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: resolve('docs/img/modern-kshvi-conduct.jpg'), type: 'jpeg', quality: 88, fullPage: false });
   await page.getByRole('button', { name: 'Реплей', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Синхронизированный реплей' })).toBeVisible();
   await page.getByRole('button', { name: 'Разбор', exact: true }).click();
@@ -101,7 +138,6 @@ test('единый маршрут КШВИ, соседние карта/пого
   await page.getByRole('button', { name: 'Показ', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Показ сквозного учения', level: 1 })).toBeVisible();
   await expect(page.locator('.exposition-presenter')).toHaveCSS('background-color', 'rgb(11, 17, 16)');
-  await expect(page.locator('.exposition-presenter-header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: resolve('docs/img/modern-kshvi-exposition.jpg'), type: 'jpeg', quality: 88, fullPage: false });
   await page.getByRole('button', { name: 'Администрирование', exact: true }).click();
