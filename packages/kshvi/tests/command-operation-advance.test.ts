@@ -7,6 +7,17 @@ const minutes = (m: number) => new Date(Date.parse(AT) + m * 60_000).toISOString
 const ticks = (facts: readonly OperationFact[]) => facts.filter(fact => fact.type === 'tick');
 const rain: OperationWeather = { at: AT, temperatureC: 5, windMps: 3, precipitationMmH: 5, visibilityKm: 3, soilMoisture: 0.8 };
 
+/** Имитация jsonb: при разборе ключи объекта приходят в лексикографическом порядке. */
+function reorderKeysLikeJsonb(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(reorderKeysLikeJsonb);
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+    sorted[key] = reorderKeysLikeJsonb((value as Record<string, unknown>)[key]);
+  }
+  return sorted;
+}
+
 describe('ход операции', () => {
   it('порядок систем части 02', () => {
     expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'movement', 'combat', 'supply', 'comms', 'knowledge']);
@@ -47,6 +58,8 @@ describe('ход операции', () => {
     expect(replayOperation(initial, live.journal)).toEqual(live);
     const stored = JSON.parse(JSON.stringify({ initial, journal: live.journal }));
     expect(replayOperation(stored.initial, stored.journal)).toEqual(live);
+    const journalFromJsonb = JSON.parse(JSON.stringify(reorderKeysLikeJsonb(live.journal))) as OperationFact[];
+    expect(replayOperation(initial, journalFromJsonb)).toEqual(live);
   });
   it('искажённый журнал отклоняется', () => {
     const initial = fixtureOperation();

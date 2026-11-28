@@ -14,8 +14,20 @@ function parseMs(iso: string): number {
   return Date.parse(iso);
 }
 
+function canonicalizeForFactKey(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(canonicalizeForFactKey);
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+    sorted[key] = canonicalizeForFactKey((value as Record<string, unknown>)[key]);
+  }
+  return sorted;
+}
+
 function factKey(fact: Pick<OperationFact, 'at' | 'type' | 'sideId' | 'payload'>): string {
-  return JSON.stringify({ at: fact.at, type: fact.type, sideId: fact.sideId, payload: fact.payload });
+  return JSON.stringify(
+    canonicalizeForFactKey({ at: fact.at, type: fact.type, sideId: fact.sideId, payload: fact.payload }),
+  );
 }
 
 type PendingFact = Omit<OperationFact, 'seq'>;
