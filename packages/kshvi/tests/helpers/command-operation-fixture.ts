@@ -2,8 +2,13 @@ import type { EquipmentCondition, EquipmentHolding } from '../../src/forces/equi
 import { createInitialSituationMap, type Bounds, type MapMarker, type MapMarkerState } from '../../src/scenario/initial-map';
 import { defaultScenarioSides } from '../../src/scenario/sides';
 import { emptyPreparationDraft, type PreparationDraft, type ScenarioForce } from '../../src/scenario/preparation-draft';
-import { createOperation, referenceCommandScenario } from '../../src/command';
-import type { OperationState } from '../../src/command';
+import {
+  createOperation,
+  createRng,
+  OPERATION_SYSTEMS,
+  referenceCommandScenario,
+} from '../../src/command';
+import type { CommandUnit, OperationFact, OperationState, OperationWeather, Rng } from '../../src/command';
 
 export const AT = '2030-01-01T06:00:00Z';
 
@@ -296,4 +301,70 @@ export function fixtureOperation(options?: Parameters<typeof fixtureDraft>[0]): 
     draft: fixtureDraft(options),
     seed: options?.seed ?? 'seed-1',
   });
+}
+
+export function withUnit(
+  state: OperationState,
+  id: string,
+  patch: Partial<
+    Pick<CommandUnit, 'route' | 'speedKmh' | 'position'> & {
+      stocks: Partial<CommandUnit['stocks']>;
+      personnel: Partial<CommandUnit['personnel']>;
+    }
+  >,
+): OperationState {
+  const unit = state.units[id];
+  if (!unit) throw new Error(`Единица «${id}» не найдена`);
+  const next: CommandUnit = {
+    ...unit,
+    ...('route' in patch ? { route: patch.route ?? null } : {}),
+    ...('speedKmh' in patch ? { speedKmh: patch.speedKmh ?? null } : {}),
+    ...('position' in patch ? { position: patch.position! } : {}),
+    ...(patch.stocks ? { stocks: { ...unit.stocks, ...patch.stocks } } : {}),
+    ...(patch.personnel ? { personnel: { ...unit.personnel, ...patch.personnel } } : {}),
+  };
+  return { ...state, units: { ...state.units, [id]: next } };
+}
+
+export function runSystem(
+  state: OperationState,
+  systemId: string,
+  dtMinutes = 60,
+  weather: OperationWeather | null = state.weather,
+  rng: Rng = createRng('t', 0),
+): { state: OperationState; facts: OperationFact[] } {
+  const system = OPERATION_SYSTEMS.find(s => s.id === systemId);
+  if (!system) throw new Error(`Система «${systemId}» не найдена`);
+  const facts: Omit<OperationFact, 'seq'>[] = [];
+  const ctx = {
+    dtMinutes,
+    rng,
+    weather,
+    emit(fact: Omit<OperationFact, 'seq'>) {
+      facts.push(fact);
+    },
+  };
+  const next = system.step(state, ctx);
+  return {
+    state: next,
+    facts: facts.map((f, i) => ({ ...f, seq: i + 1 })),
+  };
+}
+
+export function stubRng(
+  values: Readonly<Record<string, number>>,
+  fallback = 0.5,
+): Rng & { calls: Array<{ purpose: string; value: number }> } {
+  const calls: Array<{ purpose: string; value: number }> = [];
+  return {
+    next(purpose: string) {
+      const value = values[purpose] ?? fallback;
+      calls.push({ purpose, value });
+      return value;
+    },
+    state() {
+      return { seed: 'stub', counter: calls.length };
+    },
+    calls,
+  };
 }

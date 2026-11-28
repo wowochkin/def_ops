@@ -37,6 +37,7 @@ export {
   OPERATION_FACT_APPLIERS,
   OPERATION_SYSTEMS,
   advanceOperation,
+  movementSpeedKmh,
   replayOperation,
   replayRng,
   subtreeStrength,
