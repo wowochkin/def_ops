@@ -17,4 +17,5 @@ export {
 } from './command-scenario';
 export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup } from './indicator-catalog';
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
+export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export { validateCommandScenario } from '../scenario/preparation-draft';
