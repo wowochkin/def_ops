@@ -1,3 +1,4 @@
+import { decisionMoraleEffect, truncateRoute } from '../morale/effects';
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
 import { actionTypeById } from './action-types';
@@ -78,10 +79,18 @@ function nearestGeometryPoint(position: LonLat, geometry: DecisionGeometry): Lon
   return best;
 }
 
-function unitRoute(unit: CommandUnit, geometry: DecisionGeometry | null, distorted: boolean, ctx: StepContext, decisionId: string, unitId: string): readonly LonLat[] | null {
+function unitRoute(
+  unit: CommandUnit,
+  geometry: DecisionGeometry | null,
+  distorted: boolean,
+  ctx: StepContext,
+  decisionId: string,
+  unitId: string,
+  executionShare: number,
+): readonly LonLat[] | null {
   if (!geometry) return null;
   if (geometry.kind === 'ROUTE') {
-    const route = [...geometry.coordinates];
+    let route = truncateRoute(geometry.coordinates, executionShare);
     if (!distorted || route.length === 0) return route;
     const last = route[route.length - 1]!;
     return [...route.slice(0, -1), offsetPoint(last, ctx, decisionId, unitId)];
@@ -324,13 +333,22 @@ function stepDecision(
   }
 
   if (decision.status === 'DELIVERED' && nowMs >= Date.parse(executeNotBefore(state, decision))) {
+    const moraleApplied = decisionMoraleEffect(state, decision);
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const distorted = new Set(dispatch.distortedUnitIds);
     let units = { ...state.units } as Record<string, CommandUnit>;
     for (const unitId of deliveredIds) {
       const unit = units[unitId];
       if (!unit) continue;
-      const route = unitRoute(unit, decision.geometry, distorted.has(unitId), ctx, decision.id, unitId);
+      const route = unitRoute(
+        unit,
+        decision.geometry,
+        distorted.has(unitId),
+        ctx,
+        decision.id,
+        unitId,
+        moraleApplied.executionShare,
+      );
       units[unitId] = { ...unit, activeDecisionId: decision.id, route };
     }
     state = { ...state, units };
@@ -347,6 +365,7 @@ function stepDecision(
     const updated = {
       ...decision,
       status: 'EXECUTING' as const,
+      moraleApplied,
       dispatch: { ...dispatch, executingSince, resourceSpent: spent.spent },
     };
     decisions = { ...decisions, [decision.id]: updated };
@@ -354,7 +373,13 @@ function stepDecision(
       at: now,
       type: 'decision.executed',
       sideId: decision.sideId,
-      payload: { decisionId: decision.id, phase: 'STARTED', unitIds: deliveredIds, resourceSpent: spent.spent },
+      payload: {
+        decisionId: decision.id,
+        phase: 'STARTED',
+        unitIds: deliveredIds,
+        resourceSpent: spent.spent,
+        morale: moraleApplied,
+      },
     });
     return { state, decisions };
   }

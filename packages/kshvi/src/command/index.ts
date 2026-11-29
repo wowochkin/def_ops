@@ -134,15 +134,28 @@ export {
   MORALE_CAUSE_LABELS,
   MORALE_NORM_ROWS,
   aggregateParentMorale,
+  decisionMoraleEffect,
   emptyMoraleTrack,
   initialMoraleFromPsych,
   isEncircled,
   isMoraleLeaf,
+  moraleAdjustedLosses,
+  moraleBand,
   moraleSignals,
   seedOperationMorale,
+  truncateRoute,
+  unitMoraleEffect,
   MORALE_SYSTEM,
 } from './morale';
-export type { CommandMoraleState, MoraleBandId, MoraleCauseId, MoraleSignal, UnitMoraleTrack } from './morale';
+export type {
+  CommandMoraleState,
+  DecisionMoraleEffect,
+  MoraleBandId,
+  MoraleCauseId,
+  MoraleSignal,
+  UnitMoraleEffect,
+  UnitMoraleTrack,
+} from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   FirstFrameError,

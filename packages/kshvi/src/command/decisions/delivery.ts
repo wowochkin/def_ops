@@ -1,3 +1,4 @@
+import { decisionMoraleEffect } from '../morale/effects';
 import { commsDeliveryDelayMinutes } from '../operation/systems/comms';
 import type { CommandUnit, OperationState } from '../operation/types';
 import { DECISION_RULES } from './rules';
@@ -34,10 +35,11 @@ export function deliveryDelayMinutes(state: OperationState, decision: Pick<Assem
   return any ? max : connectedMinutes;
 }
 
-export function executeNotBefore(_state: OperationState, decision: AssembledDecision): string {
+export function executeNotBefore(state: OperationState, decision: AssembledDecision): string {
   const startMs = Date.parse(decision.startAt);
   const deliveredAt = decision.dispatch?.deliveredAt;
   const deliveredMs = deliveredAt ? Date.parse(deliveredAt) : startMs;
-  const ms = Math.max(startMs, deliveredMs);
+  const delayMinutes = decisionMoraleEffect(state, decision).delayMinutes;
+  const ms = Math.max(startMs, deliveredMs) + delayMinutes * 60_000;
   return new Date(ms).toISOString();
 }

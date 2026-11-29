@@ -1,4 +1,5 @@
 import type { StaffAreaId } from '../command-scenario';
+import type { DecisionMoraleEffect } from '../morale/effects';
 import type { LonLat } from '../operation/types';
 
 export type ActionType = Readonly<{
@@ -58,6 +59,7 @@ export type AssembledDecision = Readonly<{
   acceptedBy: string | null;
   dispatch?: DecisionDispatch | null;
   conflictKinds?: Readonly<Record<string, readonly ConflictKind[]>>;
+  moraleApplied?: DecisionMoraleEffect | null;
 }>;
 
 export type DecisionSection = Readonly<{

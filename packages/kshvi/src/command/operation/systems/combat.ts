@@ -1,3 +1,4 @@
+import { moraleAdjustedLosses } from '../../morale/effects';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
 import type { CommandUnit, OperationSystem, StepContext } from '../types';
@@ -52,11 +53,12 @@ function drawsLuck(ctx: StepContext, unitId: string): number {
 
 function applyLosses(unit: CommandUnit, f: number): CommandUnit {
   const { strength, killed, wounded } = unit.personnel;
-  const lost = strength * f;
+  const lost = moraleAdjustedLosses(unit, strength * f);
+  const effectiveF = strength > 0 ? lost / strength : 0;
   const nextStrength = strength - lost;
   const equipment = Object.fromEntries(
     Object.entries(unit.equipment).map(([typeId, bucket]) => {
-      const d = bucket.ready * f;
+      const d = bucket.ready * effectiveF;
       return [
         typeId,
         {

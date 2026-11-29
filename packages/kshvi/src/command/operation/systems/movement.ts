@@ -1,3 +1,4 @@
+import { unitMoraleEffect } from '../../morale/effects';
 import { modernSpeedFactor } from '../../modern-war/sky';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { advanceAlongRoute, pointInPolygon } from '../geo';
@@ -44,7 +45,8 @@ export function movementSpeedKmh(state: OperationState, unit: CommandUnit): numb
     const echelon = coeffs.echelonFactor[unit.echelon] ?? 1;
     base = serviceSpeed * echelon;
   }
-  return base * terrainSpeedFactor(state, unit.position) * weatherSpeedFactor(state.weather) * modernSpeedFactor(state, unit);
+  return base * terrainSpeedFactor(state, unit.position) * weatherSpeedFactor(state.weather) * modernSpeedFactor(state, unit)
+    * unitMoraleEffect(unit).tempoFactor;
 }
 
 function stepUnit(state: OperationState, unit: CommandUnit, dtMinutes: number): CommandUnit {

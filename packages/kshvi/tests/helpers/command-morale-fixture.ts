@@ -30,18 +30,40 @@ export function testUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id' | '
 export function testDecision(
   over: Partial<AssembledDecision> & Pick<AssembledDecision, 'id' | 'sideId' | 'unitIds'>,
 ): AssembledDecision {
+  const startAt = over.startAt ?? AT;
+  const status = over.status ?? 'ACCEPTED';
+  const dispatch = over.dispatch ?? ((status === 'DELIVERED' || status === 'EXECUTING') ? {
+    sentAt: startAt,
+    deliverAt: startAt,
+    deliveredAt: startAt,
+    deliveredUnitIds: [...over.unitIds],
+    distortedUnitIds: [],
+    executingSince: status === 'EXECUTING' ? startAt : null,
+    resourceSpent: null,
+  } : undefined);
   return {
-    areaId: 'OPERATIONS',
-    typeId: 'hold-position',
-    status: 'ASSEMBLED',
-    geometry: { kind: 'POINT', points: [[30, 50]] },
-    rationale: '',
-    issuedAt: AT,
-    notBefore: AT,
+    sectionId: 'sec:red:standing:dir-n',
+    actionTypeId: 'defend',
+    geometry: null,
     resourceAmount: null,
-    forecasts: [],
+    assembledBy: { userId: 'o1', role: 'STAFF_OFFICER', area: 'DIRECTIONS' },
+    forecast: (status === 'DELIVERED' || status === 'EXECUTING') ? {
+      successProbability: 1,
+      lossesPersonnel: 0,
+      resourceSpent: 0,
+      durationMinutes: 600,
+      affectedIndicatorIds: [],
+      affectedSectionIds: [],
+    } : null,
+    feasibility: [],
+    conflictsWith: [],
+    escalationReasons: [],
+    acceptedBy: 'cmd',
     ...over,
-  } as AssembledDecision;
+    startAt,
+    status,
+    dispatch,
+  };
 }
 
 export function moraleOperation(units: readonly CommandUnit[]): OperationState {

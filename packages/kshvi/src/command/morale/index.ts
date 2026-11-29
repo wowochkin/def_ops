@@ -16,3 +16,12 @@ export {
 } from './initial-morale';
 export { isEncircled, moraleSignals, type MoraleSignal } from './morale-inputs';
 export { MORALE_SYSTEM } from './morale-system';
+export {
+  decisionMoraleEffect,
+  moraleAdjustedLosses,
+  moraleBand,
+  truncateRoute,
+  unitMoraleEffect,
+  type DecisionMoraleEffect,
+  type UnitMoraleEffect,
+} from './effects';
