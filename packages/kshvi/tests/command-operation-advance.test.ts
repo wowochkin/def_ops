@@ -20,14 +20,15 @@ function reorderKeysLikeJsonb(value: unknown): unknown {
 
 describe('ход операции', () => {
   it('порядок систем части 02', () => {
-    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'movement', 'combat', 'supply', 'comms', 'knowledge']);
+    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'scheduler', 'movement', 'combat', 'supply', 'comms', 'knowledge']);
   });
   it('первая система — часы; час хода — 12 шагов по 5 минут', () => {
     expect(OPERATION_SYSTEMS[0]!.id).toBe('clock');
     const state = advanceOperation(fixtureOperation(), minutes(60));
     expect(state.clock.now).toBe(minutes(60));
     expect(state.clock.tick).toBe(12);
-    expect(ticks(state.journal).map(f => f.seq).slice(0, 2)).toEqual([1, 2]);
+    expect(ticks(state.journal)).toHaveLength(12);
+    expect(ticks(state.journal)[0]!.seq).toBe(1);
     expect(state.journal.every((f, i) => f.seq === i + 1)).toBe(true);
   });
   it('шаг короче 5 минут у границы записан в журнал', () => {

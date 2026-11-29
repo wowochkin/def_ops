@@ -169,6 +169,7 @@ export function replayOperation(
       const stepWeather = (tickFact.payload.weather as OperationWeather | null | undefined) ?? null;
       const draws = group
         .filter(item => item.type === 'random')
+        .filter(item => typeof item.payload.counter === 'number' && typeof item.payload.value === 'number')
         .map(item => ({
           purpose: item.payload.purpose as string,
           counter: item.payload.counter as number,

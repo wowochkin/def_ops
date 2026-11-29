@@ -50,12 +50,19 @@ describe('сквозной прогон операции на трое суто�
   it('тот же seed — то же состояние; другой seed — другой журнал случайностей', () => {
     expect(advanceOperation(initial, end, 5, rain)).toEqual(live);
     const other = advanceOperation({ ...initial, rng: { seed: 'другой', counter: 0 } }, end, 5, rain);
-    const draws = (s: OperationState) => s.journal.filter(f => f.type === 'random').map(f => f.payload.value);
+    const draws = (s: OperationState) =>
+      s.journal
+        .filter(f => f.type === 'random' && typeof f.payload.counter === 'number' && typeof f.payload.value === 'number')
+        .map(f => f.payload.value);
     expect(draws(other)).not.toEqual(draws(live));
   }, 60_000);
   it('журнал ограничен по размеру; каждая случайность записана', () => {
     expect(live.journal.length).toBeLessThan(40_000);
-    expect(live.journal.filter(f => f.type === 'random')).toHaveLength(live.rng.counter);
+    expect(
+      live.journal.filter(
+        f => f.type === 'random' && typeof f.payload.counter === 'number' && typeof f.payload.value === 'number',
+      ),
+    ).toHaveLength(live.rng.counter);
   });
   it('проекция красных после боя не содержит истины синих', () => {
     const text = JSON.stringify(projectSide(live, 'red'));

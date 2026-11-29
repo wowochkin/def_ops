@@ -19,6 +19,8 @@ export {
   MAJOR_EVENT_KINDS,
   seedOperationFlow,
 } from './flow-state';
+export { commandModeProfile, escalationIntensityAt, reactionFactor } from './profile';
+export { SCHEDULER_SYSTEM } from './scheduler-system';
 export type {
   CheckpointSideSummary,
   CommandFlowState,

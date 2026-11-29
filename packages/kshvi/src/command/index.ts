@@ -37,6 +37,10 @@ export {
   pickEventUnit,
   MAJOR_EVENT_KINDS,
   seedOperationFlow,
+  commandModeProfile,
+  escalationIntensityAt,
+  reactionFactor,
+  SCHEDULER_SYSTEM,
 } from './time';
 export type {
   CheckpointSideSummary,
