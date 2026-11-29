@@ -2,6 +2,7 @@ import { HttpError } from '@def-ops/service-kit';
 import {
   FirstFrameError,
   advanceOperation,
+  appendFact,
   createOperation,
   projectSide,
   projectTruth,
@@ -12,6 +13,9 @@ import {
   type OperationWeather,
   type SideProjection,
 } from '@def-ops/kshvi/command';
+import { resolveCommandSide } from './command-side-access';
+import { CommandStreamHub } from './command-stream-hub';
+import { RoomPresence } from './room-presence';
 import { validatePreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { ExerciseStore } from '../store/exercise-store';
 import type { CommandOperationStore } from './operation-store';
@@ -83,13 +87,21 @@ export function exerciseDraftSource(store: Pick<ExerciseStore, 'get' | 'getSessi
 export class CommandSessionService {
   private readonly chains = new Map<string, Promise<unknown>>();
   private readonly subscribers = new Map<string, Set<(state: OperationState) => void>>();
+  readonly streamHub = new CommandStreamHub();
+  readonly roomPresence: RoomPresence;
+  private readonly modes = new Map<string, CommandMode>();
 
   constructor(private readonly options: {
     source: CommandDraftSource;
     operations: CommandOperationStore;
     weather?: CommandWeatherSource;
     seed?: (sessionId: string) => string;
-  }) {}
+  }) {
+    this.roomPresence = new RoomPresence({
+      mode: sessionId => this.modes.get(sessionId) ?? null,
+      emit: (sessionId, sideId, roomState) => this.appendRoomFact(sessionId, sideId, roomState),
+    });
+  }
 
   subscribe(organizationId: string, sessionId: string, listener: (state: OperationState) => void): () => void {
     const key = queueKey(organizationId, sessionId);
@@ -151,6 +163,22 @@ export class CommandSessionService {
     return projectSide(state, sideId);
   }
 
+  private readonly sessionContext = new Map<string, Readonly<{ organizationId: string; exerciseId: string }>>();
+
+  appendRoomFact(sessionId: string, sideId: string, roomState: 'DISCONNECTED' | 'RECONNECTED'): Promise<void> {
+    const ctx = this.sessionContext.get(sessionId);
+    if (!ctx) return Promise.resolve();
+    return this.mutate(ctx.organizationId, ctx.exerciseId, sessionId, state => {
+      if (state.mode !== 'TEAM_VS_TEAM') return state;
+      return appendFact(state, {
+        at: state.clock.now,
+        type: 'room',
+        sideId,
+        payload: { sideId, state: roomState },
+      });
+    }).then(() => undefined);
+  }
+
   async truth(actor: CommandActor, exerciseId: string, sessionId: string): Promise<OperationState> {
     if (!actor.authorities.includes('TRUTH_READ')) {
       throw new HttpError(403, 'forbidden', '403: Действие недоступно');
@@ -160,27 +188,27 @@ export class CommandSessionService {
   }
 
   private resolveSide(actor: CommandActor, requestedSide: string | null, state: OperationState): string {
-    const allowed = new Set(state.scenario.sides.map(side => side.sideId));
-    if (actor.sideId !== null) {
-      const target = requestedSide ?? actor.sideId;
-      if (!allowed.has(target)) {
+    try {
+      return resolveCommandSide(
+        {
+          userId: actor.userId,
+          activeRole: actor.activeRole,
+          sideId: actor.sideId,
+          organizationId: actor.organizationId,
+          authorities: actor.authorities,
+        },
+        state,
+        requestedSide,
+      );
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 403) throw error;
+      const allowed = new Set(state.scenario.sides.map(side => side.sideId));
+      const side = actor.sideId ?? requestedSide;
+      if (side && !allowed.has(side)) {
         throw new HttpError(422, 'invalid_side', 'Укажите сторону операции');
       }
-      if (requestedSide !== null && requestedSide !== actor.sideId) {
-        throw new HttpError(403, 'forbidden', '403: Действие недоступно');
-      }
-      return actor.sideId;
+      throw error;
     }
-    if (!actor.authorities.includes('TRUTH_READ')) {
-      throw new HttpError(403, 'forbidden', '403: Действие недоступно');
-    }
-    if (!requestedSide) {
-      throw new HttpError(403, 'forbidden', '403: Действие недоступно');
-    }
-    if (!allowed.has(requestedSide)) {
-      throw new HttpError(422, 'invalid_side', 'Укажите сторону операции');
-    }
-    return requestedSide;
   }
 
   private enqueue<T>(organizationId: string, sessionId: string, task: () => Promise<T>): Promise<T> {
@@ -201,13 +229,19 @@ export class CommandSessionService {
 
   private async ensureOperationNow(organizationId: string, exerciseId: string, sessionId: string): Promise<OperationState> {
     const existing = await this.options.operations.load(organizationId, sessionId);
-    if (existing) return existing;
+    if (existing) {
+      this.sessionContext.set(sessionId, { organizationId, exerciseId });
+      this.modes.set(sessionId, existing.mode);
+      return existing;
+    }
 
     const { commandMode, draft } = await this.loadBundle(organizationId, exerciseId, sessionId);
     const seed = this.options.seed ?? (id => id);
     try {
       const state = createOperation({ sessionId, mode: commandMode, draft, seed: seed(sessionId) });
       await this.options.operations.create(organizationId, sessionId, state);
+      this.sessionContext.set(sessionId, { organizationId, exerciseId });
+      this.modes.set(sessionId, state.mode);
       return state;
     } catch (error) {
       if (error instanceof FirstFrameError) {
@@ -255,8 +289,8 @@ export class CommandSessionService {
 
   private notify(organizationId: string, sessionId: string, state: OperationState): void {
     const bucket = this.subscribers.get(queueKey(organizationId, sessionId));
-    if (!bucket) return;
-    for (const listener of bucket) listener(state);
+    if (bucket) for (const listener of bucket) listener(state);
+    this.streamHub.publish(sessionId, state);
   }
 }
 

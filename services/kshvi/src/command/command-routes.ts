@@ -6,6 +6,7 @@ import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
 import { KSHVI_ROUTE_PREFIX } from '../http/router';
 import { routeHandler, routeParticipant } from '../http/route-auth';
 import type { CommandSessionLifecycle } from './command-lifecycle';
+import { assertDecisionCommandSide, authorizeCommandAction, resolveCommandSide } from './command-side-access';
 import { COMMANDER_ONLY_TYPES, DecisionCommandService } from './decision-service';
 import { type CommandActor, type CommandSessionService } from './command-session-service';
 
@@ -32,12 +33,6 @@ function writeProjectionFrame(ctx: Ctx, projection: SideProjection): void {
   ctx.res.write(`event: projection\ndata: ${JSON.stringify(projection)}\n\n`);
 }
 
-function writeRevoked(ctx: Ctx): void {
-  if (ctx.res.writableEnded || ctx.res.destroyed) return;
-  ctx.res.write('event: revoked\ndata: {"type":"subscription.revoked"}\n\n');
-  ctx.res.end();
-}
-
 export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle; decisions?: DecisionCommandService }): void {
   const { sessions, command, lifecycle } = options;
   const decisions = options.decisions ?? new DecisionCommandService({ sessions: command });
@@ -52,12 +47,11 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
 
   router.get(`${base}/projection`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
-    const projection = await command.projection(
-      toCommandActor(participant),
-      ctx.params.exerciseId,
-      ctx.params.sessionId,
-      requestedSide(ctx),
-    );
+    const actor = toCommandActor(participant);
+    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
+    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
+    const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
     return reply(200, projection);
   }));
 
@@ -65,9 +59,12 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
     const exerciseId = ctx.params.exerciseId;
     const sessionId = ctx.params.sessionId;
-    const side = requestedSide(ctx);
     const actor = toCommandActor(participant);
-    const initial = await command.projection(actor, exerciseId, sessionId, side);
+    const state = await command.ensureOperation(actor.organizationId, exerciseId, sessionId);
+    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
+    const roomId = `stream:${participant.userId}:${Date.now()}`;
+    command.roomPresence.connect(sessionId, side, roomId);
 
     ctx.res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
@@ -76,32 +73,18 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       'x-accel-buffering': 'no',
     });
     ctx.res.write('retry: 1000\n\n');
-    writeProjectionFrame(ctx, initial);
 
     let closed = false;
-    let chain = Promise.resolve();
-    const schedule = (work: () => Promise<void>) => {
-      chain = chain.then(work, work);
-    };
-
-    const unsubscribe = command.subscribe(participant.organizationId, sessionId, () => {
-      schedule(async () => {
-        if (closed || ctx.res.writableEnded || ctx.res.destroyed) return;
-        try {
-          const current = await routeParticipant(ctx, sessions, 'projection:read');
-          const projection = await command.projection(toCommandActor(current), exerciseId, sessionId, side);
-          writeProjectionFrame(ctx, projection);
-        } catch {
-          writeRevoked(ctx);
-          closed = true;
-        }
-      });
-    });
+    const unsubscribe = command.streamHub.subscribe(sessionId, side, (_event, projection) => {
+      if (closed || ctx.res.writableEnded || ctx.res.destroyed) return;
+      writeProjectionFrame(ctx, projection);
+    }, state);
 
     const stop = () => {
       if (closed) return;
       closed = true;
       unsubscribe();
+      command.roomPresence.disconnect(sessionId, side, roomId);
       if (!ctx.res.writableEnded) ctx.res.end();
     };
 
@@ -132,13 +115,16 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const actor = toCommandActor(participant);
     const exerciseId = ctx.params.exerciseId;
     const sessionId = ctx.params.sessionId;
-    const projection = await command.projection(actor, exerciseId, sessionId, requestedSide(ctx));
+    const state = await command.ensureOperation(actor.organizationId, exerciseId, sessionId);
+    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    authorizeCommandAction(participant, COMMAND_AREA, participant.organizationId, side);
+    assertDecisionCommandSide(participant, decisionCommand, side);
     const result = await decisions.execute({
       organizationId: participant.organizationId,
       exerciseId,
       sessionId,
       participant,
-      side: projection.sideId,
+      side,
       command: decisionCommand,
       requestId,
     });

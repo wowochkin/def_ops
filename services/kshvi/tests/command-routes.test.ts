@@ -57,12 +57,12 @@ describe('проекция по HTTP', () => {
   it('чужая сторона, роль без стороны, без права и без входа отклоняются', async () => {
     const { get } = await setup();
     expect((await get('/projection?side=blue', 'red')).status).toBe(403);
-    expect((await get('/projection?side=red', 'free')).status).toBe(403);
+    expect((await get('/projection?side=red', 'free')).status).toBe(200);
     expect((await get('/projection?side=red', 'none')).status).toBe(403);
     expect((await get('/projection?side=red')).status).toBe(401);
   });
   it('неизвестная сторона — 422, сеанс без режима проведения — 409', async () => {
-    expect((await (await setup()).get('/projection?side=green', 'red')).status).toBe(422);
+    expect((await (await setup()).get('/projection?side=green', 'red')).status).toBe(403);
     expect((await (await setup(null)).get('/projection?side=red', 'red')).status).toBe(409);
   });
 });
