@@ -140,6 +140,7 @@ export {
   isMoraleLeaf,
   moraleSignals,
   seedOperationMorale,
+  MORALE_SYSTEM,
 } from './morale';
 export type { CommandMoraleState, MoraleBandId, MoraleCauseId, MoraleSignal, UnitMoraleTrack } from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';

@@ -15,3 +15,4 @@ export {
   seedOperationMorale,
 } from './initial-morale';
 export { isEncircled, moraleSignals, type MoraleSignal } from './morale-inputs';
+export { MORALE_SYSTEM } from './morale-system';

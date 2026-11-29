@@ -20,7 +20,7 @@ export function testUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id' | '
     personnel: over.personnel ?? { strength: 3000, authorized: 3000, killed: 0, wounded: 0 },
     equipment: over.equipment ?? {},
     stocks: over.stocks ?? { fuelKm: 300, ammoSalvos: 10 },
-    morale: over.morale ?? 70,
+    morale: 'morale' in over ? over.morale! : 70,
     comms: over.comms ?? 'CONNECTED',
     activeDecisionId: over.activeDecisionId ?? null,
     battalions: over.battalions ?? [],

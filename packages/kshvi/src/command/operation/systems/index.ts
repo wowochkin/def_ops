@@ -5,6 +5,7 @@ import { clockSystem } from './clock';
 import { combatSystem } from './combat';
 import { movementSystem } from './movement';
 import { commsSystem } from './comms';
+import { MORALE_SYSTEM } from '../../morale/morale-system';
 import { knowledgeSystem } from './knowledge';
 import { supplySystem } from './supply';
 import { REPORTS_SYSTEM } from '../../time/reports-system';
@@ -22,6 +23,7 @@ export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   combatSystem,
   supplySystem,
   commsSystem,
+  MORALE_SYSTEM,
   knowledgeSystem,
   REPORTS_SYSTEM,
   SECTIONS_SYSTEM,

@@ -1,0 +1,282 @@
+import { skyDensityAt } from '../modern-war/sky';
+import type { CommandUnit, OperationState, OperationSystem } from '../operation/types';
+import { COMMAND_MORALE } from './coefficients';
+import { aggregateParentMorale, emptyMoraleTrack, isMoraleLeaf } from './initial-morale';
+import { isEncircled, moraleSignals, type MoraleSignal } from './morale-inputs';
+import type { CommandMoraleState, MoraleCauseId, UnitMoraleTrack } from './types';
+
+type CauseEntry = Readonly<{ cause: MoraleCauseId; delta: number; ref: string | null }>;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function journalLastSeq(state: OperationState): number {
+  return state.journal.length > 0 ? state.journal[state.journal.length - 1]!.seq : 0;
+}
+
+function ensureMoraleBook(state: OperationState): CommandMoraleState {
+  if (state.morale) return state.morale;
+  const tracks: Record<string, UnitMoraleTrack> = {};
+  for (const unit of Object.values(state.units)) {
+    if (!isMoraleLeaf(state, unit.id)) continue;
+    tracks[unit.id] = emptyMoraleTrack(unit);
+  }
+  return {
+    tracks,
+    lastSeenSeq: journalLastSeq(state),
+    checkpointIndex: state.clock.checkpointIndex,
+    refusals: {},
+  };
+}
+
+function addCause(entries: CauseEntry[], cause: MoraleCauseId, delta: number, ref: string | null): void {
+  if (delta === 0) return;
+  const existing = entries.find(item => item.cause === cause && item.ref === ref);
+  if (existing) {
+    (existing as { delta: number }).delta += delta;
+    return;
+  }
+  entries.push({ cause, delta, ref });
+}
+
+function mergePending(
+  pending: UnitMoraleTrack['pending'],
+  sinceCheckpoint: UnitMoraleTrack['sinceCheckpoint'],
+  entries: readonly CauseEntry[],
+): { pending: UnitMoraleTrack['pending']; sinceCheckpoint: UnitMoraleTrack['sinceCheckpoint'] } {
+  let nextPending = { ...pending };
+  let nextSince = { ...sinceCheckpoint };
+  for (const { cause, delta } of entries) {
+    nextPending = { ...nextPending, [cause]: (nextPending[cause] ?? 0) + delta };
+    nextSince = { ...nextSince, [cause]: (nextSince[cause] ?? 0) + delta };
+  }
+  return { pending: nextPending, sinceCheckpoint: nextSince };
+}
+
+function scaleEntries(entries: CauseEntry[], rawSum: number, cappedSum: number): CauseEntry[] {
+  if (rawSum === 0 || rawSum === cappedSum) return entries;
+  const scale = cappedSum / rawSum;
+  return entries.map(item => ({ ...item, delta: item.delta * scale }));
+}
+
+function medevacTimely(track: UnitMoraleTrack, nowIso: string): boolean {
+  if (!track.lastWoundedRiseAt) return false;
+  const { medevacTimelyHours } = COMMAND_MORALE.up;
+  const riseMs = Date.parse(track.lastWoundedRiseAt);
+  const nowMs = Date.parse(nowIso);
+  return nowMs - riseMs <= medevacTimelyHours * 3_600_000;
+}
+
+function applySignal(
+  track: UnitMoraleTrack,
+  signal: MoraleSignal,
+  entries: CauseEntry[],
+): UnitMoraleTrack {
+  const { down, up } = COMMAND_MORALE;
+  let next = track;
+  switch (signal.kind) {
+    case 'MAJOR_EVENT':
+      addCause(entries, 'MAJOR_EVENT', -down.majorEventPoints, signal.ref);
+      break;
+    case 'DECISION_FAILED':
+      addCause(entries, 'DECISION_FAILED', -down.decisionFailedPoints, signal.ref);
+      break;
+    case 'SUCCESS':
+      addCause(entries, 'SUCCESS', up.successPoints, signal.ref);
+      break;
+    case 'ROTATION':
+      addCause(entries, 'ROTATION', up.rotationPoints, signal.ref);
+      next = { ...next, combatMinutes: 0, quietMinutes: up.restAfterHours * 60 };
+      break;
+    case 'MEDEVAC':
+      if (medevacTimely(track, signal.at)) {
+        addCause(entries, 'MEDEVAC', up.medevacPoints, signal.ref);
+      }
+      break;
+    default:
+      break;
+  }
+  return {
+    ...next,
+    appliedRefs: next.appliedRefs.includes(signal.ref) ? next.appliedRefs : [...next.appliedRefs, signal.ref],
+  };
+}
+
+function stepContributions(
+  state: OperationState,
+  unit: CommandUnit,
+  track: UnitMoraleTrack,
+  signals: readonly MoraleSignal[],
+  h: number,
+  dt: number,
+): { track: UnitMoraleTrack; entries: CauseEntry[]; stepSignals: readonly MoraleSignal[] } {
+  const { down, up } = COMMAND_MORALE;
+  const entries: CauseEntry[] = [];
+  const losses = unit.personnel.killed + unit.personnel.wounded;
+  const prevWounded = track.lastLosses - track.lastKilled;
+  let nextTrack = { ...track };
+
+  if (losses > track.lastLosses) {
+    nextTrack = { ...nextTrack, combatMinutes: nextTrack.combatMinutes + dt, quietMinutes: 0 };
+  } else {
+    const quietMinutes = nextTrack.quietMinutes + dt;
+  nextTrack = { ...nextTrack, quietMinutes };
+    if (quietMinutes >= up.restAfterHours * 60) {
+      nextTrack = { ...nextTrack, combatMinutes: 0 };
+    }
+  }
+
+  if (unit.personnel.wounded > prevWounded) {
+    nextTrack = { ...nextTrack, lastWoundedRiseAt: state.clock.now };
+  }
+
+  const stepSignals = signals.filter(
+    signal => signal.unitIds.includes(unit.id) && !nextTrack.appliedRefs.includes(signal.ref),
+  );
+
+  if (unit.morale === null) {
+    for (const signal of stepSignals) {
+      nextTrack = applySignal(nextTrack, signal, entries);
+    }
+    nextTrack = { ...nextTrack, lastLosses: losses, lastKilled: unit.personnel.killed };
+    return { track: nextTrack, entries: [], stepSignals };
+  }
+
+  const authorized = unit.personnel.authorized;
+  if (authorized > 0 && losses > track.lastLosses) {
+    const lossDelta = losses - track.lastLosses;
+    addCause(entries, 'LOSSES', -down.lossPointsPerPercent * 100 * lossDelta / authorized, null);
+  }
+
+  if (nextTrack.combatMinutes > down.fatigueAfterHours * 60) {
+    addCause(entries, 'FATIGUE', -down.fatiguePointsPerHour * h, null);
+  }
+
+  const density = skyDensityAt(state.sky, unit.position);
+  if (density === 'SATURATED') addCause(entries, 'SKY', -down.skySaturatedPointsPerHour * h, null);
+  else if (density === 'HIGH') addCause(entries, 'SKY', -down.skyHighPointsPerHour * h, null);
+
+  if (unit.comms === 'LOST') addCause(entries, 'COMMS', -down.commsLostPointsPerHour * h, null);
+  else if (unit.comms === 'DEGRADED') addCause(entries, 'COMMS', -down.commsDegradedPointsPerHour * h, null);
+
+  if (isEncircled(state, unit)) addCause(entries, 'ENCIRCLEMENT', -down.encirclementPointsPerHour * h, null);
+
+  for (const signal of stepSignals) {
+    nextTrack = applySignal(nextTrack, signal, entries);
+  }
+
+  const current = unit.morale ?? 0;
+  if (
+    nextTrack.quietMinutes >= up.restAfterHours * 60
+    && unit.comms !== 'LOST'
+    && !isEncircled(state, unit)
+    && density !== 'SATURATED'
+    && current < up.restCeiling
+  ) {
+    const room = up.restCeiling - current;
+    const raw = up.restPointsPerHour * h;
+    addCause(entries, 'REST', Math.min(raw, room), null);
+  }
+
+  nextTrack = { ...nextTrack, lastLosses: losses, lastKilled: unit.personnel.killed };
+  return { track: nextTrack, entries, stepSignals };
+}
+
+export const MORALE_SYSTEM: OperationSystem = {
+  id: 'morale',
+  step(state, ctx) {
+    const dt = ctx.dtMinutes;
+    const h = dt / 60;
+    const morale = ensureMoraleBook(state);
+    const signals = moraleSignals(state, morale.lastSeenSeq);
+    const tracks = { ...morale.tracks };
+    let units = { ...state.units };
+
+    for (const unitId of Object.keys(state.units).sort((a, b) => a.localeCompare(b))) {
+      const unit = state.units[unitId]!;
+      if (!isMoraleLeaf(state, unitId)) continue;
+
+      const track0 = tracks[unitId] ?? emptyMoraleTrack(unit);
+      const lastLossesBefore = track0.lastLosses;
+      const { track: track1, entries: rawEntries, stepSignals } = stepContributions(
+        state,
+        unit,
+        { ...track0, lastLosses: lastLossesBefore },
+        signals,
+        h,
+        dt,
+      );
+
+      if (unit.morale === null) {
+        tracks[unitId] = track1;
+        continue;
+      }
+
+      const rawSum = rawEntries.reduce((sum, item) => sum + item.delta, 0);
+      const maxStep = COMMAND_MORALE.step.maxChangePerStep;
+      const cappedSum = clamp(rawSum, -maxStep, maxStep);
+      const scaledEntries = scaleEntries(rawEntries, rawSum, cappedSum);
+      const merged = mergePending(track1.pending, track1.sinceCheckpoint, scaledEntries);
+
+      let nextMorale = clamp((unit.morale ?? 0) + cappedSum, 0, 100);
+      if (stepSignals.some(signal => signal.kind === 'MAJOR_EVENT') && cappedSum < 0) {
+        nextMorale = Math.floor(nextMorale);
+      }
+      const lastEmitted = track1.lastEmitted ?? unit.morale;
+      const emitSignal = stepSignals.length > 0;
+      const emitFloor = Math.floor(nextMorale) !== Math.floor(lastEmitted ?? 0);
+
+      let pending = merged.pending;
+      let lastEmittedNext = track1.lastEmitted;
+
+      if (emitFloor || emitSignal) {
+        const from = lastEmitted ?? unit.morale ?? 0;
+        const targetDelta = nextMorale - from;
+        let reportEntries = scaledEntries;
+        const reportSum = reportEntries.reduce((sum, item) => sum + item.delta, 0);
+        if (reportSum !== 0 && Math.abs(reportSum - targetDelta) > 1e-9) {
+          reportEntries = scaleEntries(reportEntries, reportSum, targetDelta);
+        }
+        const causes = reportEntries.map(({ cause, delta, ref }) => ({ cause, delta, ref }));
+        ctx.emit({
+          at: state.clock.now,
+          type: 'morale.changed',
+          sideId: unit.sideId,
+          payload: { unitId, from, to: nextMorale, causes },
+        });
+        pending = {};
+        lastEmittedNext = nextMorale;
+      }
+
+      units[unitId] = { ...unit, morale: nextMorale };
+      tracks[unitId] = {
+        ...track1,
+        pending,
+        sinceCheckpoint: merged.sinceCheckpoint,
+        lastEmitted: lastEmittedNext,
+      };
+    }
+
+    let nextMorale: CommandMoraleState = {
+      ...morale,
+      tracks,
+      lastSeenSeq: journalLastSeq(state),
+    };
+
+    if (state.clock.checkpointIndex !== morale.checkpointIndex) {
+      const resetTracks: Record<string, UnitMoraleTrack> = {};
+      for (const [unitId, track] of Object.entries(tracks)) {
+        const unitMorale = units[unitId]?.morale ?? state.units[unitId]?.morale ?? null;
+        resetTracks[unitId] = { ...track, atCheckpoint: unitMorale, sinceCheckpoint: {} };
+      }
+      nextMorale = {
+        ...nextMorale,
+        tracks: resetTracks,
+        checkpointIndex: state.clock.checkpointIndex,
+      };
+    }
+
+    return aggregateParentMorale({ ...state, units, morale: nextMorale });
+  },
+};
