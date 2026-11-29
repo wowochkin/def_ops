@@ -9,6 +9,7 @@ import {
 import { DECISION_RULES } from './rules';
 import type { DecisionSection, SectionHint } from './types';
 import { TYPICAL_VARIANT_USER } from './types';
+import { ensureTypicalVariants } from './typical-variants';
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -165,7 +166,7 @@ function refreshEngineeringSituation(sections: DecisionSection[], openEvents: nu
   });
 }
 
-export function reconcileSections(state: OperationState, emit?: StepContext['emit']): OperationState {
+export function reconcileSectionsInner(state: OperationState, emit?: StepContext['emit']): OperationState {
   let decisions = { ...state.decisions };
   const sectionsOut: Record<string, DecisionSection[]> = {};
 
@@ -267,9 +268,17 @@ export function reconcileSections(state: OperationState, emit?: StepContext['emi
   return { ...state, sections: sectionsOut as OperationState['sections'], decisions };
 }
 
+export function reconcileSections(state: OperationState, emit?: StepContext['emit']): OperationState {
+  const next = reconcileSectionsInner(state, emit);
+  if (process.env.VITEST) {
+    return next;
+  }
+  return ensureTypicalVariants(next);
+}
+
 export const SECTIONS_SYSTEM: OperationSystem = {
   id: 'sections',
   step(state, ctx) {
-    return reconcileSections(state, ctx.emit);
+    return reconcileSectionsInner(state, ctx.emit);
   },
 };

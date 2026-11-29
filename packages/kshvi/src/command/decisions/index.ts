@@ -9,12 +9,16 @@ export { DECISION_NORM_ROWS, DECISION_RULES } from './rules';
 export { centroid, distanceKm, geometryDistanceKm, geometryPoints } from './geo';
 export { boundsIssues, defaultAreaBounds, getAreaBounds, resourceAvailable, resourcePool } from './bounds';
 export { detectConflicts, type DecisionConflict } from './conflicts';
+export { evaluateDecision } from './evaluate';
+export { forecastDecision } from './forecast';
 export { HARD_ISSUE_CODES, decisionFeasibility } from './feasibility';
+export { ensureTypicalVariants, typicalVariantId } from './typical-variants';
 export { requiredEscalation } from './escalation';
 export {
   SECTIONS_SYSTEM,
   eventSectionHint,
   reconcileSections,
+  reconcileSectionsInner,
   sectionUrgency,
 } from './sections-system';
 export { sectionId } from './section-generator';

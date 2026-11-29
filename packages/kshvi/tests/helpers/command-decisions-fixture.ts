@@ -4,7 +4,7 @@ import { emptyPreparationDraft, type PreparationDraft } from '../../src/scenario
 import {
   advanceOperation,
   createOperation,
-  reconcileSections,
+  reconcileSectionsInner,
   defaultCommandScenario,
   type AssembledDecision,
   type CommandScenario,
@@ -153,7 +153,7 @@ export function decisionOperation(units?: readonly CommandUnit[]): OperationStat
     draft: decisionDraft(list),
   });
   state = { ...state, units: Object.fromEntries(list.map(unit => [unit.id, unit])) };
-  return reconcileSections(state);
+  return reconcileSectionsInner(state);
 }
 
 export function officer(userId: string, area: StaffAreaId, sideId = 'red'): DecisionActor {

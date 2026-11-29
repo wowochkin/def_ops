@@ -129,6 +129,10 @@ export {
   centroid,
   decisionFeasibility,
   detectConflicts,
+  ensureTypicalVariants,
+  evaluateDecision,
+  forecastDecision,
+  typicalVariantId,
   defaultAreaBounds,
   geometryDistanceKm,
   geometryPoints,
@@ -139,6 +143,7 @@ export {
   SECTIONS_SYSTEM,
   eventSectionHint,
   reconcileSections,
+  reconcileSectionsInner,
   sectionId,
   sectionUrgency,
 } from './decisions';
