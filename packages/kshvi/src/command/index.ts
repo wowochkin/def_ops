@@ -114,12 +114,32 @@ export type {
   TerrainZone,
   WeatherSampler,
 } from './operation';
+export {
+  ACTION_TYPES,
+  AREA_SERVICES,
+  AREA_TYPICAL_ACTION_IDS,
+  DECISION_NORM_ROWS,
+  DECISION_RULES,
+  STANDING_DECISION_USER,
+  TYPICAL_VARIANT_USER,
+  actionTypeById,
+  actionTypesOfArea,
+} from './decisions';
 export type {
+  ActionType,
+  AreaAssignment,
   AreaBounds,
   AssembledDecision,
+  ConflictKind,
+  DecisionActor,
+  DecisionCommand,
+  DecisionDispatch,
   DecisionForecast,
   DecisionGeometry,
   DecisionSection,
   EscalationReason,
   FeasibilityIssue,
-} from './decisions/types';
+  SectionHint,
+  SectionKind,
+  SectionScope,
+} from './decisions';

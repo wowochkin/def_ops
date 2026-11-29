@@ -163,6 +163,7 @@ export function createOperation(input: Readonly<{
     sections: bySideKeys(scenario) as OperationState['sections'],
     decisions: {},
     areaBounds: bySideKeys(scenario) as OperationState['areaBounds'],
+    areaAssignments: bySideKeys(scenario) as OperationState['areaAssignments'],
     rng: { seed, counter: 0 },
     journal: [],
     weather: environment?.weather ?? null,

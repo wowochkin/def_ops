@@ -1,6 +1,6 @@
 import type { CheckpointSideSummary } from '../time/types';
 import type { CommandMode, CommandScenario } from '../command-scenario';
-import type { AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
+import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 import { type IndicatorValue, computeIndicators } from '../indicators/compute';
 import { ownScenarioView } from './hidden';
 import type {
@@ -29,6 +29,7 @@ export type SideProjection = Readonly<{
   sections: readonly DecisionSection[];
   decisions: readonly AssembledDecision[];
   areaBounds: readonly AreaBounds[];
+  areaAssignments: readonly AreaAssignment[];
   indicators: readonly IndicatorValue[];
   plan: CommandScenario['plannedIndicators'];
   objectives: CommandScenario['objectives'];
@@ -85,6 +86,7 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
       .filter(decision => decision.sideId === sideId)
       .map(decision => structuredClone(decision)),
     areaBounds: [...(state.areaBounds[sideId] ?? [])].map(bounds => structuredClone(bounds)),
+    areaAssignments: [...(state.areaAssignments[sideId] ?? [])].map(assignment => structuredClone(assignment)),
     indicators: computeIndicators(state, sideId),
     plan: structuredClone(scenarioPart.plannedIndicators),
     objectives: structuredClone(scenarioPart.objectives),

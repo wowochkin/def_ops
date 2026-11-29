@@ -1,6 +1,6 @@
 import type { CommandMode, CommandScenario, SkyDensity, StaffAreaId } from '../command-scenario';
 import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
-import type { AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
+import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 
 export type Echelon = 'ARMY' | 'CORPS' | 'DIVISION' | 'BRIGADE' | 'REGIMENT';
 export type LonLat = readonly [number, number];
@@ -35,7 +35,7 @@ export type OperationFact = Readonly<{
   seq: number; at: string;
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
-    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'completed' | 'break';
+    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
 
@@ -87,6 +87,7 @@ export type OperationState = Readonly<{
   sections: Readonly<Record<string, readonly DecisionSection[]>>;
   decisions: Readonly<Record<string, AssembledDecision>>;
   areaBounds: Readonly<Record<string, readonly AreaBounds[]>>;
+  areaAssignments: Readonly<Record<string, readonly AreaAssignment[]>>;
   rng: Readonly<{ seed: string; counter: number }>;
   journal: readonly OperationFact[];
   weather: OperationWeather | null;

@@ -4095,6 +4095,149 @@
         "stepMinutes": 5
       },
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-bounds",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Границы областей решений КШВИ (учебное допущение)",
+      "description": "Доли сил и ресурсов по умолчанию и горизонт планирования для каждой области штаба.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "maxUnitShare": 0.25,
+        "maxResourceShare": 0.3,
+        "maxHorizonMinutes": 480
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-pools",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Пулы ресурсов решений КШВИ (учебное допущение)",
+      "description": "Соотношение готовой техники к доступным вылетам и тоннам подвоза.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "sortiesPerReadyAircraft": 1,
+        "tonsPerReadyTruck": 10
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-deadlines",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Сроки и шаблоны секций решений КШВИ (учебное допущение)",
+      "description": "Горизонт срочности, порог пометки дедлайна и шаблоны событийных секций.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "urgencyHorizonMinutes": 360,
+        "markDeadlineWithinMinutes": 30,
+        "eventTemplates": {
+          "DAM_BREACH": {
+            "area": "ENGINEERING_AND_PROTECTION",
+            "title": "Прорыв плотины и затопление района",
+            "deadlineAfterMinutes": 120,
+            "irreversibleAfterMinutes": 60
+          },
+          "NPP_ACCIDENT": {
+            "area": "ENGINEERING_AND_PROTECTION",
+            "title": "Авария на атомной станции",
+            "deadlineAfterMinutes": 90,
+            "irreversibleAfterMinutes": null
+          },
+          "SABOTAGE": {
+            "area": "LOGISTICS",
+            "title": "Диверсия в тылу",
+            "deadlineAfterMinutes": 60,
+            "irreversibleAfterMinutes": null
+          },
+          "CHEMICAL_PLANT": {
+            "area": "ENGINEERING_AND_PROTECTION",
+            "title": "Разрушение химического предприятия",
+            "deadlineAfterMinutes": 90,
+            "irreversibleAfterMinutes": null
+          },
+          "GRID_COLLAPSE": {
+            "area": "COMMUNICATIONS",
+            "title": "Обрушение энергосистемы",
+            "deadlineAfterMinutes": 120,
+            "irreversibleAfterMinutes": null
+          }
+        }
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-delivery",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Доставка решений КШВИ (учебное допущение)",
+      "description": "Задержки по состоянию связи и вероятность искажения координат при доставке.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "connectedMinutes": 5,
+        "degradedMinutes": 30,
+        "distortionProbability": 0.2,
+        "distortionOffsetDeg": 0.1
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-forecast",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Прогноз исполнения решений КШВИ (учебное допущение)",
+      "description": "Горизонт прогноза, радиус прибытия, скорость по умолчанию и ограничение индикаторов.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "maxHorizonMinutes": 480,
+        "arrivalRadiusKm": 2,
+        "defaultSpeedKmh": 20,
+        "degradedCommsFactor": 0.7,
+        "highLossesShare": 0.05,
+        "maxIndicators": 8
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-conflicts",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Конфликты решений КШВИ (учебное допущение)",
+      "description": "Пороги близости по дорогам и воздушному пространству для выявления конфликтов.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "roadProximityKm": 1,
+        "skyProximityKm": 20
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-chain",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Цепочка секций решений КШВИ (учебное допущение)",
+      "description": "Срок узловых секций и усиление срочности соседних областей.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "junctionDeadlineMinutes": 120,
+        "neighborUrgencyBoost": 0.3
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-decisions-variants",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Варианты решений КШВИ (учебное допущение)",
+      "description": "Число вариантов на секцию и доля ресурса в типовом варианте.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "perSection": 3,
+        "resourceShare": 0.1
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     }
   ],
   "findings": [
