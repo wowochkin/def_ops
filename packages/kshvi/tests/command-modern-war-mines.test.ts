@@ -40,7 +40,7 @@ it('дистанционное минирование: зона, расход, �
 it('подрыв неизвестной мины: потери техники, зона становится известной, маршрут закрывается и для пострадавшего; один факт', () => {
   const s = mwOperation([mwUnit({ id: 'b1', sideId: 'blue', position: [30, 50] })], {
     routes: [route],
-    zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red'] })],
+    zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red'], public: false })],
   });
   const { state, facts } = runSystem({ ...s, terrain: { ...s.terrain, closedRouteIds: ['rt'] } }, 'mines', { dtMinutes: 60 });
   expect(state.units.b1!.equipment.tank!.destroyed).toBe(12);
@@ -52,7 +52,7 @@ it('подрыв неизвестной мины: потери техники, �
 it('известное поле: потери в пять раз меньше и без явления; темп 0,3', () => {
   const s = mwOperation(
     [mwUnit({ id: 'b1', sideId: 'blue', position: [30, 50], route: [[30, 50], [30.5, 50]], speedKmh: 10 })],
-    { zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red', 'blue'] })] },
+    { zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red', 'blue'], public: false })] },
   );
   const { state, facts } = runSystem(s, 'mines', { dtMinutes: 60 });
   expect(state.units.b1!.equipment.tank!.destroyed).toBe(2);
@@ -62,7 +62,7 @@ it('известное поле: потери в пять раз меньше и
 it('разминирование: инженеры снимают зону, маршрут снова открыт', () => {
   const s = mwOperation([mwUnit({ id: 'e1', sideId: 'blue', service: 'ENGINEERS', position: [30, 50] })], {
     routes: [route],
-    zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red', 'blue'], intensity: 0.2 })],
+    zones: [mwZone('m', 'MINEFIELD', [30, 50], 3, { sideId: 'red', knownBySideIds: ['red', 'blue'], public: false, intensity: 0.2 })],
   });
   const order = {
     ...s,
