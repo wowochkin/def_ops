@@ -77,6 +77,7 @@ export {
   detectionProbability,
   exposuresOf,
   type DetectionExposure,
+  closedRoutesFor,
   circlePolygon,
   closeDeadSections,
   commsEffect,

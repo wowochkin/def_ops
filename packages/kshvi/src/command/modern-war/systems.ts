@@ -8,6 +8,7 @@ import { ensureModernWar } from './seed';
 import { engageThreat, executeAirSortieOrder, expireLaunchSignatures, regenerateStrikePools } from './air';
 import { executeArtilleryFireOrder, processCounterBatteryFires } from './fires';
 import { executeMissileStrikeOrder, processAmbientMissileStrikes } from './strikes';
+import { MINES_SYSTEM } from './mines';
 import { SATELLITE_SYSTEM } from './satellite';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
 import type { AssetKey, Pool, ReconSortie } from './types';
@@ -354,7 +355,7 @@ export const MODERN_WAR_SYSTEMS: readonly OperationSystem[] = [
   passthrough('major-events'),
   SKY_SYSTEM,
   STRIKES_SYSTEM,
-  passthrough('mines'),
+  MINES_SYSTEM,
   passthrough('ew'),
   SATELLITE_SYSTEM,
   passthrough('sabotage'),

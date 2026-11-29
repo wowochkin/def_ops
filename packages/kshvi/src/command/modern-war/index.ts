@@ -15,6 +15,7 @@ export {
   type PhenomenonKind,
 } from './phenomenon';
 export { commsEffect, infrastructureEffect, routeClosedEffect, terrainEffect } from './effects';
+export { closedRouteIdsFromZones, closedRoutesFor, MINES_SYSTEM, zoneClosesRoutes } from './mines';
 export { circlePolygon, moveToward, polygonAreaKm2, polygonCentroid, polylineCrossesPolygon } from './geo';
 export { ensureModernWar, seedModernWar } from './seed';
 export {

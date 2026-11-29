@@ -1,7 +1,7 @@
 import { distanceToLineKm } from '../time/geo';
 import type { Contact, OperationState } from '../operation/types';
 import { MODERN_WAR } from './coefficients';
-import { polylineCrossesPolygon } from './geo';
+import { closedRoutesFor } from './mines';
 import { knownNodeIds } from './strikes';
 import type { InfrastructureNode, SkyState, TerrainOverlay, TerrainZone } from './types';
 
@@ -21,11 +21,6 @@ function projectZone(zone: TerrainZone, certainty: 'KNOWN' | 'SUSPECTED'): Terra
     knownBySideIds: [],
     suspectedBySideIds: [],
   };
-}
-
-function zoneClosesRoutes(zone: TerrainZone): boolean {
-  if (zone.impassable) return true;
-  return zone.kind === 'MINEFIELD' || zone.kind === 'EXCLUSION';
 }
 
 function visibleNode(node: InfrastructureNode, sideId: string, known: ReadonlySet<string>): boolean {
@@ -49,7 +44,7 @@ function projectedClosedRouteIds(
 
     let explainable = false;
     for (const zone of knownZones) {
-      if (zoneClosesRoutes(zone) && polylineCrossesPolygon(route.points, zone.polygon)) {
+      if (closedRoutesFor(state, zone).includes(routeId)) {
         explainable = true;
         break;
       }
