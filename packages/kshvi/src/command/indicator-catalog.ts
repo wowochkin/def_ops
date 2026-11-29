@@ -10,7 +10,6 @@ export type CommandIndicatorGroup =
   | 'Разведка и осведомлённость'
   | 'Инженерия'
   | 'Медицина'
-  | 'Морально-психологический профиль'
   | 'Морально-психологическое состояние'
   | 'Противник по своим сведениям'
   | 'Погода и местность'
@@ -90,8 +89,8 @@ export const COMMAND_INDICATORS: readonly CommandIndicator[] = [
   { id: 'medical.casualties', group: 'Медицина', title: 'Потребность в эвакуации', unit: 'чел.' },
   { id: 'medical.evac_hours', group: 'Медицина', title: 'Время до эвакуации', unit: 'ч' },
   { id: 'medical.beds_available', group: 'Медицина', title: 'Места медицинской помощи', unit: 'чел.' },
-  { id: 'morale.unit_cohesion', group: 'Морально-психологический профиль', title: 'Сплочённость подразделений', unit: '%' },
-  { id: 'morale.stress', group: 'Морально-психологический профиль', title: 'Уровень стресса', unit: '%' },
+  { id: 'morale.unit_cohesion', group: 'Морально-психологическое состояние', title: 'Сплочённость подразделений', unit: '%' },
+  { id: 'morale.stress', group: 'Морально-психологическое состояние', title: 'Уровень стресса', unit: '%' },
   { id: 'morale-side', group: 'Морально-психологическое состояние', title: 'МПС группировки', unit: '%' },
   { id: 'morale-direction-min', group: 'Морально-психологическое состояние', title: 'МПС худшего направления', unit: '%' },
   { id: 'morale-trend', group: 'Морально-психологическое состояние', title: 'Изменение МПС с прошлой точки', unit: 'п.п.' },

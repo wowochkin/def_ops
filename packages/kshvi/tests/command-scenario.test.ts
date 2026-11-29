@@ -32,9 +32,9 @@ describe('раздел проведения в подготовке', () => {
     const command = { ...defaultCommandScenario(draft), escalation: [{ at, intensity: 1.5 }] };
     expect(() => validatePreparationDraft({ ...draft, command })).toThrow('command.escalation[0].intensity');
   });
-  it('каталог показателей: не меньше 40, 16 групп, у каждого единица измерения', () => {
+  it('каталог показателей: не меньше 40, 15 групп, у каждого единица измерения', () => {
     expect(COMMAND_INDICATORS.length).toBeGreaterThanOrEqual(40);
-    expect(new Set(COMMAND_INDICATORS.map(item => item.group)).size).toBe(16);
+    expect(new Set(COMMAND_INDICATORS.map(item => item.group)).size).toBe(15);
     expect(COMMAND_INDICATORS.every(item => item.unit.trim().length > 0)).toBe(true);
     expect(new Set(COMMAND_INDICATORS.map(item => item.id)).size).toBe(COMMAND_INDICATORS.length);
   });
