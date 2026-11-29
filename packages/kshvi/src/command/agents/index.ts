@@ -3,6 +3,16 @@ export { COMMAND_AGENTS, AGENT_NORM_ROWS, unitHash, agentCycleSeed } from './coe
 export { clusterContacts } from './clusters';
 export { classifyTargets } from './targets';
 export { chooseTargets } from './target-choice';
+export {
+  AGENT_TOOLS,
+  DEMONSTRATION_ACTION_TYPE_ID,
+  TOOLS_BY_TARGET,
+  assembleAgentCommand,
+  pickTool,
+  resolveActionType,
+  type AgentToolCost,
+  type AgentToolSlot,
+} from './agent-tools';
 export type {
   AgentSideMemory,
   AgentTarget,

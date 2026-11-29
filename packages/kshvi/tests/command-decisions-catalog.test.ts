@@ -4,8 +4,8 @@ import { ACTION_TYPES, AREA_TYPICAL_ACTION_IDS, DECISION_NORM_ROWS, DECISION_RUL
 
 describe('каталог типовых действий', () => {
   it('49 типов, идентификаторы уникальны, у каждой области не меньше четырёх', () => {
-    expect(ACTION_TYPES).toHaveLength(51);
-    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(51);
+    expect(ACTION_TYPES).toHaveLength(53);
+    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(53);
     for (const area of STAFF_AREAS) expect(actionTypesOfArea(area).length).toBeGreaterThanOrEqual(4);
   });
   it('титулы русские, без латиницы', () => {
@@ -15,6 +15,7 @@ describe('каталог типовых действий', () => {
     expect(ACTION_TYPES.filter(item => item.irreversible).map(item => item.id).sort()).toEqual([
       'air-strike', 'artillery-fire-area', 'commit-second-echelon', 'commit-strategic-reserve', 'counter-battery', 'cross-river',
       'demolish-bridge', 'drone-strike', 'lay-obstacles', 'loitering-strike', 'missile-strike-node', 'mlrs-salvo',
+      'remote-mining', 'sabotage-rear',
     ]);
   });
   it('ракетный запас — только у ракетного удара; вылеты — только в авиации; подвоз — только в тыле', () => {

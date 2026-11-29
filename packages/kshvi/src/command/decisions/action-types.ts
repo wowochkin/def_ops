@@ -64,8 +64,10 @@ export const ACTION_TYPES: readonly ActionType[] = [
   act('radiation-chemical-protection', 'ENGINEERING_AND_PROTECTION', 'Защита от заражения', true, 'AREA'),
   act('evacuate-zone', 'ENGINEERING_AND_PROTECTION', 'Вывод сил из опасной зоны', true, 'AREA'),
   act('demolish-bridge', 'ENGINEERING_AND_PROTECTION', 'Подрыв моста', true, 'POINT', null, true),
-  act('remote-mining', 'ENGINEERING_AND_PROTECTION', 'Дистанционное минирование', true, 'POINT'),
+  act('remote-mining', 'ENGINEERING_AND_PROTECTION', 'Дистанционное минирование', true, 'POINT', null, true),
   act('special-raid', 'INTELLIGENCE', 'Рейд спецназа', true, 'POINT'),
+  act('sabotage-rear', 'DIRECTIONS', 'Диверсия в тылу противника', true, 'POINT', null, true),
+  act('demonstrate-false-position', 'DIRECTIONS', 'Демонстрация ложного развёртывания', true, 'AREA'),
 ] as const;
 
 const ACTION_TYPE_BY_ID = new Map(ACTION_TYPES.map(item => [item.id, item]));

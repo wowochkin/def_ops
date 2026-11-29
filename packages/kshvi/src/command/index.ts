@@ -185,6 +185,14 @@ export {
   type ContactClass,
   type ScoredTarget,
   type SideController,
+  AGENT_TOOLS,
+  DEMONSTRATION_ACTION_TYPE_ID,
+  TOOLS_BY_TARGET,
+  assembleAgentCommand,
+  pickTool,
+  resolveActionType,
+  type AgentToolCost,
+  type AgentToolSlot,
 } from './agents';
 export {
   FirstFrameError,
