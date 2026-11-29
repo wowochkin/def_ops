@@ -70,6 +70,7 @@ export {
   MODERN_WAR_NORM_ROWS,
   adCoverageAt,
   committedDrones,
+  counterFireDue,
   engageThreat,
   interceptProbability,
   detectionProbability,
