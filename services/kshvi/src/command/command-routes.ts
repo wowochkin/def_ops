@@ -1,10 +1,12 @@
-import { reply, type Ctx, type Router } from '@def-ops/service-kit';
+import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
 import type { SideProjection } from '@def-ops/kshvi/command';
-import type { ParticipantContext } from '../auth/authorize';
+import { authorize, type ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
+import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
 import { KSHVI_ROUTE_PREFIX } from '../http/router';
 import { routeHandler, routeParticipant } from '../http/route-auth';
 import type { CommandSessionLifecycle } from './command-lifecycle';
+import { COMMANDER_ONLY_TYPES, DecisionCommandService } from './decision-service';
 import { type CommandActor, type CommandSessionService } from './command-session-service';
 
 const base = `${KSHVI_ROUTE_PREFIX}/exercises/:exerciseId/sessions/:sessionId/command`;
@@ -36,8 +38,9 @@ function writeRevoked(ctx: Ctx): void {
   ctx.res.end();
 }
 
-export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle }): void {
+export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle; decisions?: DecisionCommandService }): void {
   const { sessions, command, lifecycle } = options;
+  const decisions = options.decisions ?? new DecisionCommandService({ sessions: command });
 
   if (lifecycle) {
     router.post(`${base}/start`, routeHandler(async ctx => {
@@ -112,5 +115,33 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       ctx.req.on('close', onClose);
       ctx.res.on('close', onClose);
     });
+  }));
+
+  router.post(`${base}/decisions`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, COMMAND_AREA, true);
+    const requestId = String(ctx.req.headers['idempotency-key'] ?? '').trim();
+    if (!requestId) {
+      throw new HttpError(422, 'invalid_request', 'Требуется заголовок Idempotency-Key');
+    }
+
+    const decisionCommand = decisions.parse(await ctx.json());
+    if (COMMANDER_ONLY_TYPES.has(decisionCommand.type)) {
+      authorize(participant, { action: COMMAND_DECIDE, organizationId: participant.organizationId, scope: 'organization' });
+    }
+
+    const actor = toCommandActor(participant);
+    const exerciseId = ctx.params.exerciseId;
+    const sessionId = ctx.params.sessionId;
+    const projection = await command.projection(actor, exerciseId, sessionId, requestedSide(ctx));
+    const result = await decisions.execute({
+      organizationId: participant.organizationId,
+      exerciseId,
+      sessionId,
+      participant,
+      side: projection.sideId,
+      command: decisionCommand,
+      requestId,
+    });
+    return reply(200, result);
   }));
 }

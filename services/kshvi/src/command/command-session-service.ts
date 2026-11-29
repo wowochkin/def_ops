@@ -127,6 +127,24 @@ export class CommandSessionService {
   return this.enqueue(organizationId, sessionId, () => this.commitOperationNow(organizationId, sessionId, state, newFacts));
   }
 
+  mutate(
+    organizationId: string,
+    exerciseId: string,
+    sessionId: string,
+    fn: (state: OperationState) => OperationState,
+  ): Promise<OperationState> {
+    return this.enqueue(organizationId, sessionId, async () => {
+      const before = await this.ensureOperationNow(organizationId, exerciseId, sessionId);
+      const expectedSeq = before.journal.length;
+      const after = fn(before);
+      const newFacts = after.journal.slice(expectedSeq);
+      if (newFacts.length > 0) {
+        await this.commitOperationNow(organizationId, sessionId, after, newFacts);
+      }
+      return after;
+    });
+  }
+
   async projection(actor: CommandActor, exerciseId: string, sessionId: string, requestedSide: string | null): Promise<SideProjection> {
     const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
     const sideId = this.resolveSide(actor, requestedSide, state);

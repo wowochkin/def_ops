@@ -152,7 +152,8 @@ function applyDecisionCommandFact(state: OperationState, fact: OperationFact): O
   const command = fact.payload.command as DecisionCommand;
   const actor = fact.payload.actor as DecisionActor;
   const requestId = typeof fact.payload.requestId === 'string' ? fact.payload.requestId : undefined;
-  return applyDecisionCommand(state, command, actor, { requestId });
+  const commandHash = typeof fact.payload.commandHash === 'string' ? fact.payload.commandHash : undefined;
+  return applyDecisionCommand(state, command, actor, { requestId, commandHash });
 }
 
 export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {

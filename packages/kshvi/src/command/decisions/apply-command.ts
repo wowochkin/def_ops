@@ -73,18 +73,24 @@ function finish(
   actor: DecisionActor,
   factType: OperationState['journal'][number]['type'],
   payload: Record<string, unknown>,
-  meta?: Readonly<{ requestId?: string }>,
+  meta?: Readonly<{ requestId?: string; commandHash?: string }>,
 ): OperationState {
   const withFact = appendOperationFact(state, {
     at: state.clock.now,
     type: factType,
     sideId: actor.sideId,
-    payload: { command, actor, requestId: meta?.requestId, ...payload },
+    payload: {
+      command,
+      actor,
+      ...(meta?.requestId === undefined ? {} : { requestId: meta.requestId }),
+      ...(meta?.commandHash === undefined ? {} : { commandHash: meta.commandHash }),
+      ...payload,
+    },
   });
   return refreshOpenDecisions(withFact, actor.sideId);
 }
 
-function assembleCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'assemble' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function assembleCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'assemble' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const { draft } = command;
   const section = findSection(state, draft.sectionId, actor.sideId);
   if (!section || section.status !== 'OPEN') {
@@ -148,7 +154,7 @@ function assembleCommand(state: OperationState, command: Extract<DecisionCommand
   return finish({ ...state, decisions, sections }, command, actor, 'decision.assembled', { decisionId }, meta);
 }
 
-function proposeCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'propose' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function proposeCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'propose' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   if (actor.role === 'COMMANDER') throw new Error('403: Командующий не передаёт решение');
   const decision = loadDecision(state, command.decisionId, actor);
   if (decision.status !== 'DRAFT' || isTypicalVariant(decision)) {
@@ -169,7 +175,7 @@ function proposeCommand(state: OperationState, command: Extract<DecisionCommand,
   return finish({ ...state, decisions, sections }, command, actor, 'decision.proposed', { decisionId: decision.id }, meta);
 }
 
-function acceptCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'accept' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function acceptCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'accept' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const decision = loadDecision(state, command.decisionId, actor);
   if (decision.status !== 'DRAFT' && decision.status !== 'PROPOSED') {
     throw new Error(`Решение в состоянии ${decision.status} не редактируется`);
@@ -215,7 +221,7 @@ function acceptCommand(state: OperationState, command: Extract<DecisionCommand, 
   return finish({ ...state, decisions }, command, actor, 'decision.accepted', { decisionId: decision.id }, meta);
 }
 
-function rejectCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'reject' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function rejectCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'reject' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const decision = loadDecision(state, command.decisionId, actor);
   if (rejectIrreversible(state, decision)) {
     throw new Error('Решение необратимо: состояние не позволяет отменить');
@@ -240,7 +246,7 @@ function rejectCommand(state: OperationState, command: Extract<DecisionCommand, 
   return finish({ ...state, decisions }, command, actor, 'decision.rejected', { decisionId: decision.id }, meta);
 }
 
-function returnCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'return' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function returnCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'return' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const decision = loadDecision(state, command.decisionId, actor);
   if (decision.status !== 'PROPOSED') {
     throw new Error('403');
@@ -261,14 +267,14 @@ function returnCommand(state: OperationState, command: Extract<DecisionCommand, 
   return finish({ ...next, decisions }, command, actor, 'decision.rejected', { decisionId: decision.id, returned: true }, meta);
 }
 
-function setBoundsCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'setBounds' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function setBoundsCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'setBounds' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const { bounds } = command;
   if (bounds.sideId !== actor.sideId) throw new Error('403');
   const next = replaceAreaBounds(state, bounds);
   return finish(next, command, actor, 'area.bounds', { bounds }, meta);
 }
 
-function assignAreasCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'assignAreas' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
+function assignAreasCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'assignAreas' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   for (const area of command.areas) {
     if (!state.scenario.staffAreas.includes(area)) throw new Error('403');
   }
@@ -284,7 +290,7 @@ export function applyDecisionCommand(
   state: OperationState,
   command: DecisionCommand,
   actor: DecisionActor,
-  meta?: Readonly<{ requestId?: string }>,
+  meta?: Readonly<{ requestId?: string; commandHash?: string }>,
 ): OperationState {
   assertRunning(state);
   switch (command.type) {
