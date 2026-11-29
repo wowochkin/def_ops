@@ -1,6 +1,6 @@
 import type { OperationState } from '../operation/types';
 import { actionTypeById } from './action-types';
-import { resourceAvailable, resourcePool } from './bounds';
+import { resourceAvailable } from './bounds';
 import { geometryDistanceKm } from './geo';
 import { DECISION_RULES } from './rules';
 import { STANDING_DECISION_USER, TYPICAL_VARIANT_USER, type AssembledDecision, type ConflictKind } from './types';
@@ -48,7 +48,6 @@ function resourceConflict(state: OperationState, decision: AssembledDecision, ot
   const actionB = actionTypeById(other.actionTypeId);
   const resource = actionA?.resource;
   if (!resource || resource !== actionB?.resource) return false;
-  if (resourcePool(state, decision.sideId, resource) <= 0) return false;
   let available = resourceAvailable(state, decision.sideId, resource, decision.id);
   if (RESERVED_STATUSES.has(other.status)) {
     available += other.resourceAmount;
