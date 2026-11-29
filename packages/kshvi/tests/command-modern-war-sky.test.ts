@@ -19,6 +19,15 @@ it('наращивание: кривая сценария, интерполяц�
   expect(escalationIntensityAt(scenario.escalation, '2029-12-31T00:00:00Z')).toBe(0.2);
   expect(escalationIntensityAt(scenario.escalation, '2030-02-01T00:00:00Z')).toBe(0.8);
 });
+it('район роя снимается через девяносто минут после changedAt', () => {
+  const changedAt = new Date(Date.parse(AT) - 91 * 60_000).toISOString();
+  const state = mwOperation([], {
+    areas: [{ ...mwArea('swarm:sc', 'red', 'SATURATED', [30, 50]), baseDensity: 'LOW', changedAt }],
+  });
+  const { state: next } = runSystem(state, 'sky', { rng: constantRng(0) });
+  expect(next.sky.areas.some(area => area.id === 'swarm:sc')).toBe(false);
+});
+
 describe('динамика плотности', () => {
   it('при удачном броске и достаточном числе беспилотников район растёт на уровень, изменение — один факт', () => {
     const { state, facts } = runSystem(sky('HIGH'), 'sky', { rng: constantRng(0) });

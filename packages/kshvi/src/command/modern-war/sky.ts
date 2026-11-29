@@ -11,7 +11,16 @@ import { unitInEnemyEwGnss } from './ew';
 import { unitInKnownMinefield } from './mines';
 import { droneWeatherGrounded, isNightAt } from './environment';
 import { ensureModernWar } from './seed';
+import { SCRIPTED_SWARM_AREA_DURATION_MINUTES } from './scripted';
 import type { AdZone, SkyArea, SkyState } from './types';
+
+function swarmAreaExpired(area: SkyArea, nowIso: string): boolean {
+  if (!area.id.startsWith('swarm:')) return false;
+  const changedAt = area.changedAt;
+  if (changedAt === undefined) return false;
+  const expiryMs = Date.parse(changedAt) + SCRIPTED_SWARM_AREA_DURATION_MINUTES * 60_000;
+  return Date.parse(nowIso) >= expiryMs;
+}
 
 const DENSITY_RANK: Record<SkyDensity, number> = { LOW: 0, HIGH: 1, SATURATED: 2 };
 const DENSITIES: readonly SkyDensity[] = ['LOW', 'HIGH', 'SATURATED'];
@@ -219,6 +228,7 @@ export const SKY_SYSTEM: OperationSystem = {
     const intensity = escalationIntensityAt(working.scenario.escalation, working.clock.now);
     const areas: SkyArea[] = [];
     for (const area of working.sky.areas) {
+      if (swarmAreaExpired(area, working.clock.now)) continue;
       const withWeather = { ...area, weather: areaWeather(working, area) };
       const stepped = stepAreaDensity(working, withWeather, ctx, intensity);
       if (stepped.changed) working = ensureModernWar(emitSkyChange(working, ctx, area.id, stepped.area.density));

@@ -7,6 +7,8 @@ import { damageUnit, destroyNode, emitPhenomenon } from './phenomenon';
 import { ensureModernWar } from './seed';
 import type { InfrastructureNode, SkyArea, ScriptedIncident, ScriptedIncidentKind, TerrainZone } from './types';
 
+export const SCRIPTED_SWARM_AREA_DURATION_MINUTES = 90;
+
 export const SCRIPTED_INCIDENT_KINDS: readonly ScriptedIncidentKind[] = [
   'ARTILLERY_STRIKE',
   'MINING',
