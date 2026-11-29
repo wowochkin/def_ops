@@ -108,5 +108,6 @@ export function projectContacts(contacts: readonly Contact[]): readonly Omit<Con
     observedAt: contact.observedAt,
     confidence: contact.confidence,
     source: contact.source,
+    observedClass: contact.observedClass ?? 'UNKNOWN',
   }));
 }

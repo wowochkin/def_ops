@@ -36,6 +36,13 @@ export function resolveDecisionActor(
     return { userId: identity.userId, role: 'COMMANDER', sideId: identity.sideId, area: null };
   }
 
+  if (identity.role === 'AGENT') {
+    if (command.type !== 'setBounds') {
+      throw new Error('403: Роль не участвует в командовании');
+    }
+    return { userId: identity.userId, role: 'AGENT', sideId: identity.sideId, area: null };
+  }
+
   const role = identity.role;
 
   if (role !== 'STAFF_OFFICER') {

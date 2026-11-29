@@ -1,5 +1,6 @@
 import type { EnvironmentWeather } from '../../environment/provider';
 import type { CommandMode } from '../command-scenario';
+import { seedAgentControl } from '../agents/control';
 import { seedOperationMorale } from '../morale/initial-morale';
 import { seedModernWar } from '../modern-war/seed';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
@@ -120,9 +121,10 @@ export function createOperation(input: Readonly<{
   mode: CommandMode;
   draft: PreparationDraft;
   seed: string;
+  playerSideId?: string;
   environment?: Readonly<{ weather?: OperationWeather | null; terrainZones?: readonly TerrainZone[]; snapshotWeather?: EnvironmentWeather | null }>;
 }>): OperationState {
-  const { draft, mode, sessionId, seed, environment } = input;
+  const { draft, mode, sessionId, seed, environment, playerSideId } = input;
   if (!draft.command) {
     throw new FirstFrameError(['В подготовке нет раздела «Проведение»']);
   }
@@ -185,5 +187,6 @@ export function createOperation(input: Readonly<{
     bounds: draft.initialMap?.bounds ?? null,
     weather: snapshotWeather,
   }) as OperationState;
-  return seedOperationMorale(withModern, draft.forces);
+  const withMorale = seedOperationMorale(withModern, draft.forces);
+  return seedAgentControl(withMorale, playerSideId);
 }

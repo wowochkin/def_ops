@@ -168,6 +168,15 @@ export type {
 } from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
+  agentSides,
+  permissiveBounds,
+  resolvePlayerSide,
+  seedAgentControl,
+  type AgentSideMemory,
+  type ContactClass,
+  type SideController,
+} from './agents';
+export {
   FirstFrameError,
   HIDDEN_FROM_OTHER_SIDE,
   OPERATION_COEFFICIENTS,

@@ -1,6 +1,14 @@
+import type { ContactClass } from '../../agents/types';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm, offsetKm } from '../geo';
 import type { CommandUnit, Contact, OperationState, OperationSystem, StepContext } from '../types';
+
+export function contactObservedClass(unit: CommandUnit, contact: Pick<Contact, 'source' | 'confidence'>): ContactClass {
+  if (unit.service === 'LOGISTICS') return 'SUPPLY';
+  if (unit.service === 'SIGNALS' || unit.echelon === 'ARMY' || unit.echelon === 'CORPS') return 'COMMAND_POST';
+  if (contact.source === 'RECON' && contact.confidence < 0.5) return 'UNKNOWN';
+  return 'COMBAT';
+}
 
 const coeffs = OPERATION_COEFFICIENTS.knowledge;
 const combat = OPERATION_COEFFICIENTS.combat;
@@ -56,7 +64,7 @@ function makeContact(
 
   if (u < pFalse) {
     const bearing = (2 * Math.PI * u) / pFalse;
-    return {
+    const partial: Contact = {
       id,
       observerSideId,
       unitId: target.id,
@@ -66,12 +74,13 @@ function makeContact(
       source: 'REPORT',
       isFalse: true,
     };
+    return { ...partial, observedClass: contactObservedClass(target, partial) };
   }
 
   const bearing = (2 * Math.PI * (u - pFalse)) / (1 - pFalse);
   const err = coeffs.positionErrorCloseKm + (coeffs.positionErrorEdgeKm - coeffs.positionErrorCloseKm) * (d / radius);
   const source = observer.service === 'DRONES' ? 'DRONE' : 'RECON';
-  return {
+  const partial: Contact = {
     id,
     observerSideId,
     unitId: target.id,
@@ -81,6 +90,7 @@ function makeContact(
     source,
     isFalse: false,
   };
+  return { ...partial, observedClass: contactObservedClass(target, partial) };
 }
 
 function ageContact(contact: Contact, hours: number): Contact | null {

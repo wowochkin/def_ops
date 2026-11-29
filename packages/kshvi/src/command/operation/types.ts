@@ -1,3 +1,4 @@
+import type { AgentSideMemory, ContactClass, SideController } from '../agents/types';
 import type { CommandMode, CommandScenario, StaffAreaId } from '../command-scenario';
 import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
 import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
@@ -19,9 +20,12 @@ export type CommandUnit = Readonly<{
   battalions: readonly Readonly<{ id: string; strengthShare: number }>[];
 }>;
 
+export type { ContactClass, SideController, AgentSideMemory } from '../agents/types';
+
 export type Contact = Readonly<{
   id: string; observerSideId: string; unitId: string; position: LonLat; observedAt: string;
   confidence: number; source: 'RECON' | 'SATELLITE' | 'DRONE' | 'RADIO' | 'REPORT'; isFalse: boolean;
+  observedClass?: ContactClass;
 }>;
 
 export type Report = Readonly<{
@@ -35,7 +39,7 @@ export type OperationFact = Readonly<{
   seq: number; at: string;
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
-    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break'
+    | 'agent.intent' | 'room' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break'
     | 'morale.changed';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
@@ -102,6 +106,8 @@ export type OperationState = Readonly<{
   flow?: CommandFlowState;
   modernWar?: ModernWarState;
   morale?: CommandMoraleState;
+  sideControl?: Readonly<Record<string, SideController>>;
+  agents?: Readonly<Record<string, AgentSideMemory>>;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

@@ -53,4 +53,11 @@ describe('система осведомлённости', () => {
     expect(seen(dead)).toBeUndefined();
     expect(upsertContact(upsertContact(fixtureOperation(), old()), old({ confidence: 0.3 })).knowledge.red).toHaveLength(1);
   });
+  it('класс контакта: тыл — SUPPLY, связь — COMMAND_POST, пехота — COMBAT', () => {
+    const logistics = seen(withUnit(near(8), 'b-brig-1', { service: 'LOGISTICS' }))!;
+    expect(logistics.observedClass).toBe('SUPPLY');
+    const signals = seen(withUnit(near(8), 'b-brig-1', { service: 'SIGNALS' }))!;
+    expect(signals.observedClass).toBe('COMMAND_POST');
+    expect(seen(near(8))!.observedClass).toBe('COMBAT');
+  });
 });
