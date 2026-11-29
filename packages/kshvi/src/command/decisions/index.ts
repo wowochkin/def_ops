@@ -6,6 +6,10 @@ export {
   actionTypesOfArea,
 } from './action-types';
 export { DECISION_NORM_ROWS, DECISION_RULES } from './rules';
+export { centroid, distanceKm, geometryDistanceKm, geometryPoints } from './geo';
+export { boundsIssues, defaultAreaBounds, getAreaBounds, resourceAvailable, resourcePool } from './bounds';
+export { HARD_ISSUE_CODES, decisionFeasibility } from './feasibility';
+export { requiredEscalation } from './escalation';
 export type {
   ActionType,
   AreaAssignment,
