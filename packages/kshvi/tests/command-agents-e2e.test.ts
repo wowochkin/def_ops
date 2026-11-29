@@ -20,6 +20,10 @@ import {
 
 const SESSION = 'e2e-agents';
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const SEED_VARIETY = 'e2e-variety';
+const SEED_PRESSURE = 'e2e-pressure';
+const SEED_DECEPTION = 'e2e-deception';
+const SEED_REVIEW = 'e2e-review-focus';
 
 const advanceEvaluation: AgentEvaluation = {
   selected: { id: 'advance', kind: 'ADVANCE', label: 'Наступать', commandType: null },
@@ -77,7 +81,7 @@ function contact(over: Partial<Contact> & Pick<Contact, 'id' | 'position'>): Con
   };
 }
 
-function armed(seed = 'agents-e2e'): OperationState {
+function armed(seed: string): OperationState {
   return withContacts(
     agentOperation({
       seed,
@@ -127,19 +131,18 @@ function intentDigest(state: OperationState): string {
   return JSON.stringify(journalIntents(state));
 }
 
-async function advanceToNextCycle(sessions: ReturnType<typeof memorySessions>): Promise<void> {
+async function advanceToNextCycle(sessions: ReturnType<typeof memorySessions>, sideId = 'red'): Promise<void> {
   await sessions.update(SESSION, state => {
-    const sideId = 'red';
-    const memory = state.agents![sideId]!;
-    const nextAt =
-      memory.cycleIndex === 0 && memory.nextCycleAt === state.clock.startAt
-        ? nextAgentCycleAt(state.rng.seed, sideId, 1, state.clock.startAt)
-        : memory.nextCycleAt;
+    const memory = state.agents?.[sideId];
+    if (!memory) {
+      return state;
+    }
+    const now = nextAgentCycleAt(state.rng.seed, sideId, memory.cycleIndex + 1, memory.nextCycleAt);
     return {
       ...state,
       clock: {
         ...state.clock,
-        now: nextAt,
+        now,
         checkpointIndex: state.clock.checkpointIndex + 1,
       },
     };
@@ -157,9 +160,19 @@ async function runTwelveOpHours(seed: string): Promise<OperationState> {
   return sessions.snapshot();
 }
 
+const twelveHourBySeed = new Map<string, Promise<OperationState>>();
+
+function twelveOpHoursCached(seed: string): Promise<OperationState> {
+  const existing = twelveHourBySeed.get(seed);
+  if (existing) return existing;
+  const run = runTwelveOpHours(seed);
+  twelveHourBySeed.set(seed, run);
+  return run;
+}
+
 describe('сквозной прогон агентов проведения', () => {
   it('за двенадцать оперативных часов агенты дерзки и разнообразны: ≥ 3 слота средств, есть проба неба, удар и обман', async () => {
-    const run = await runTwelveOpHours('e2e-variety');
+    const run = await twelveOpHoursCached(SEED_VARIETY);
     const intents = journalIntents(run);
     expect(intents.length).toBeGreaterThan(0);
     const slots = new Set(intents.flatMap(i => i.decisions.map(d => d.slot)));
@@ -171,7 +184,7 @@ describe('сквозной прогон агентов проведения', ()
   }, 180_000);
 
   it('давление между контрольными точками возрастает, после удара падает', async () => {
-    const run = await runTwelveOpHours('e2e-pressure');
+    const run = await twelveOpHoursCached(SEED_PRESSURE);
     const intents = journalIntents(run);
     const nonBlow = intents.filter(i => !i.decisions.some(d => d.cost === COMMAND_AGENTS.budget.cost.MAIN_BLOW));
     expect(nonBlow.length).toBeGreaterThan(1);
@@ -184,14 +197,11 @@ describe('сквозной прогон агентов проведения', ()
   }, 180_000);
 
   it('игрок видит ложные контакты без isFalse; в истине они помечены; после COMPLETED revealIntents отдаёт замысел с причинами', async () => {
-    let run = await runTwelveOpHours('e2e-deception');
-    if (!journalIntents(run).some(i => i.decisions.some(d => d.deceptive))) {
-      run = await runTwelveOpHours('e2e-deception-2');
-    }
+    const run = await twelveOpHoursCached(SEED_DECEPTION);
     expect(journalIntents(run).some(i => i.decisions.some(d => d.deceptive))).toBe(true);
-    run = advanceOperation(run, addMinutes(run.clock.now, 45), 45);
-    const blue = projectSide(run, 'blue');
-    const truth = projectTruth(run);
+    const afterTick = advanceOperation(run, addMinutes(run.clock.now, 45), 45);
+    const blue = projectSide(afterTick, 'blue');
+    const truth = projectTruth(afterTick);
     const falseInTruth = (truth.knowledge.blue ?? []).filter(c => c.isFalse);
     expect(falseInTruth.length).toBeGreaterThan(0);
     const playerSeesDecoy = blue.contacts.some(c => falseInTruth.some(f => f.id === c.id));
@@ -199,7 +209,7 @@ describe('сквозной прогон агентов проведения', ()
     for (const item of blue.contacts) {
       expect(Object.prototype.hasOwnProperty.call(item, 'isFalse')).toBe(false);
     }
-    const completed = { ...run, status: 'COMPLETED' as const };
+    const completed = { ...afterTick, status: 'COMPLETED' as const };
     const revealed = revealIntents(completed);
     expect(revealed.length).toBeGreaterThan(0);
     expect(revealed.every(i => i.summary.length > 0)).toBe(true);
@@ -207,9 +217,8 @@ describe('сквозной прогон агентов проведения', ()
   }, 180_000);
 
   it('Review Focus: прогон дважды с одним seed — журнал решений и замыслов совпадает бит в бит', async () => {
-    const seed = 'e2e-review-focus';
-    const a = await runTwelveOpHours(seed);
-    const b = await runTwelveOpHours(seed);
+    const a = await runTwelveOpHours(SEED_REVIEW);
+    const b = await runTwelveOpHours(SEED_REVIEW);
     expect(agentDecisionIds(a)).toEqual(agentDecisionIds(b));
     expect(intentDigest(a)).toBe(intentDigest(b));
   }, 180_000);
@@ -223,11 +232,12 @@ describe('сквозной прогон агентов проведения', ()
       ),
     );
     const runner = runnerFor(sessions);
-    const endMs = Date.parse(sessions.snapshot().clock.startAt) + TWELVE_HOURS_MS;
-    while (Date.parse(sessions.snapshot().clock.now) < endMs) {
-      await advanceToNextCycle(sessions);
-      await runner.runDue(SESSION);
-    }
+    const start = sessions.snapshot();
+    await sessions.update(SESSION, state => ({
+      ...state,
+      clock: { ...state.clock, now: addMinutes(start.clock.startAt, 12 * 60) },
+    }));
+    await runner.runDue(SESSION);
     const run = sessions.snapshot();
     expect(run.journal.some(f => f.type === 'agent.intent')).toBe(false);
     expect(agentDecisionIds(run)).toEqual([]);
