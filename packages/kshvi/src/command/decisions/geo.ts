@@ -30,9 +30,6 @@ export function geometryDistanceKm(a: DecisionGeometry, b: DecisionGeometry): nu
     for (const pb of pointsB) {
       best = Math.min(best, pointPairDistanceKm(pa, pb));
     }
-    if (a.kind === 'ROUTE' || a.kind === 'LINE') {
-      best = Math.min(best, distanceToLineKm(pa, pointsA));
-    }
     if (b.kind === 'ROUTE' || b.kind === 'LINE') {
       best = Math.min(best, distanceToLineKm(pa, pointsB));
     }
