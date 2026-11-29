@@ -27,11 +27,11 @@ export type FeasibilityIssue = Readonly<{
 }>;
 export type EscalationReason = 'DEADLINE' | 'CONFLICT' | 'OUT_OF_BOUNDS' | 'HIGH_LOSSES' | 'JUNCTION_THREAT';
 
-export type DecisionFailure = Readonly<
-  | { code: 'MORALE_REFUSAL'; unitIds: readonly string[]; text: string }
-  | { code: 'UNITS_LOST' }
-  | { code: 'NODE_DESTROYED' }
->;
+export type DecisionFailure = Readonly<{
+  code: 'MORALE_REFUSAL' | 'UNITS_LOST' | 'NODE_DESTROYED';
+  unitIds?: readonly string[];
+  text?: string;
+}>;
 
 export type DecisionDispatch = Readonly<{
   sentAt: string;
