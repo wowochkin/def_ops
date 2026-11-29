@@ -16,6 +16,7 @@ export type CommandSessionLifecycleOptions = Readonly<{
   createPort(sessionId: string): CommandClockPort;
   completeSession(sessionId: string): Promise<void>;
   clockFactory?(initial: OperationState, options: CommandClockOptions): CommandClock;
+  clockExtras?(sessionId: string): Partial<Omit<CommandClockOptions, 'port' | 'onCompleted'>>;
 }>;
 
 type ClockEntry = { clock: CommandClock; paused: boolean };
@@ -62,6 +63,7 @@ export class CommandSessionLifecycle {
     const clock = factory(loaded, {
       port,
       onCompleted: async () => { await this.options.completeSession(sessionId); },
+      ...(this.options.clockExtras?.(sessionId) ?? {}),
     });
     clock.start();
     this.clocks.set(sessionId, { clock, paused: false });
@@ -92,22 +94,44 @@ export class CommandSessionLifecycle {
   async restoreActive(sessions: readonly CommandSessionRef[]): Promise<number> {
     let restored = 0;
     for (const session of sessions) {
-      if (session.state !== 'ACTIVE' || session.commandMode === null) continue;
+      if (session.commandMode === null) continue;
+      this.registerSession(session);
       const loaded = await this.options.loadOperation(session.id);
       if (!loaded || loaded.clock.tick <= 0) continue;
+      if (session.state === 'COMPLETED' || session.state === 'ABORTED') continue;
+
+      const port = this.options.createPort(session.id);
+      const factory = this.options.clockFactory ?? ((initial, clockOptions) => new CommandClock(initial, clockOptions));
+      const extras = this.options.clockExtras?.(session.id) ?? {};
+      const baseOptions = {
+        port,
+        onCompleted: async () => { await this.options.completeSession(session.id); },
+        ...extras,
+      };
+
+      if (session.state === 'PAUSED') {
+        const clock = factory(loaded, baseOptions);
+        clock.attachPaused();
+        this.clocks.set(session.id, { clock, paused: true });
+        continue;
+      }
+
+      if (session.state !== 'ACTIVE') continue;
+
+      const journalLen = loaded.journal.length;
       const withRestart = appendFact(loaded, {
         at: loaded.clock.now,
         type: 'break',
         sideId: null,
         payload: { reason: 'RESTART', phase: 'END' },
       });
-      this.registerSession(session);
-      const port = this.options.createPort(session.id);
-      const factory = this.options.clockFactory ?? ((initial, clockOptions) => new CommandClock(initial, clockOptions));
-      const clock = factory(withRestart, {
-        port,
-        onCompleted: async () => { await this.options.completeSession(session.id); },
-      });
+      const newFacts = withRestart.journal.slice(journalLen);
+      try {
+        await port.commit({ state: withRestart, newFacts, snapshot: false });
+      } catch {
+        continue;
+      }
+      const clock = factory(withRestart, baseOptions);
       clock.start();
       this.clocks.set(session.id, { clock, paused: false });
       restored += 1;

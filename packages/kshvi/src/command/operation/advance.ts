@@ -142,7 +142,13 @@ export function advanceOperation(
   return current;
 }
 
-export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {};
+function applyBreakFact(state: OperationState, fact: OperationFact): OperationState {
+  return { ...state, journal: [...state.journal, fact] };
+}
+
+export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
+  break: applyBreakFact,
+};
 
 export function replayOperation(
   initial: OperationState,

@@ -106,6 +106,13 @@ export function createCommandSessionLifecycle(
         },
       );
     },
+    clockExtras: sessionId => ({
+      prepare: (state, untilAt) => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) return Promise.resolve(undefined);
+        return command.weatherSamplerForAdvance(state, untilAt);
+      },
+    }),
   });
   return lifecycleRef;
 }

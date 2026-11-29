@@ -71,7 +71,15 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     reports: (state.reports[sideId] ?? []).map(report => stripReport(structuredClone(report))),
     events: state.events
       .filter(event => event.sideIds.includes(sideId))
-      .map(event => structuredClone(event)),
+      .map(event => {
+        const copy = structuredClone(event);
+        if (copy.payload && typeof copy.payload === 'object' && !Array.isArray(copy.payload)) {
+          const raw = copy.payload as Record<string, unknown>;
+          const { forceContradiction: _fc, traceHash: _th, ...payload } = raw;
+          return { ...copy, payload };
+        }
+        return copy;
+      }),
     sections: [...(state.sections[sideId] ?? [])].map(section => structuredClone(section)),
     decisions: Object.values(state.decisions)
       .filter(decision => decision.sideId === sideId)

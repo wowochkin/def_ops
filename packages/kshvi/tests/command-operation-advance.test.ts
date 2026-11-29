@@ -68,6 +68,19 @@ describe('ход операции', () => {
     const broken = live.journal.map(f => f.seq === 2 ? { ...f, payload: { ...f.payload, dtMinutes: 4 } } : f);
     expect(() => replayOperation(initial, broken)).toThrow('Журнал расходится с расчётом');
   });
+  it('перерыв вне группы тика повторяется без сдвига часов', () => {
+    const initial = fixtureOperation();
+    const stepped = advanceOperation(initial, minutes(10));
+    const breakFact: OperationFact = {
+      seq: stepped.journal.length + 1,
+      at: stepped.clock.now,
+      type: 'break',
+      sideId: null,
+      payload: { reason: 'STALL', phase: 'END', realGapMs: 12_000 },
+    };
+    const journal = [...stepped.journal, breakFact];
+    expect(replayOperation(initial, journal).journal).toEqual(journal);
+  });
   it('команды между шагами повторяются зарегистрированным FactApplier', () => {
     const initial = fixtureOperation();
     const first = advanceOperation(initial, minutes(10));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { advanceOperation } from '@def-ops/kshvi/command';
+import { advanceOperation, type WeatherSampler } from '@def-ops/kshvi/command';
 import { CommandClock, operationalNowAt, type ClockTimers, type CommandClockPort } from '../src/command/command-clock';
 import { flowOperation } from '../../../packages/kshvi/tests/helpers/command-flow-fixture';
 
@@ -20,6 +20,21 @@ describe('оперативное время', () => {
   it('формула: startAt + (realNow − realStartedAt) × tempo, не позже endAt', () => {
     expect(operationalNowAt({ startAt, realStartedAt: 1_000, realNow: 61_000, tempo: 24, endAt: '2030-01-04T06:00:00Z' })).toBe('2030-01-01T06:24:00.000Z');
     expect(operationalNowAt({ startAt, realStartedAt: 0, realNow: 1e12, tempo: 24, endAt: '2030-01-04T06:00:00Z' })).toBe('2030-01-04T06:00:00.000Z');
+  });
+  it('prepare передаёт сэмплер в advance', async () => {
+    const sampler = () => ({ at: startAt, temperatureC: 1, windMps: 0, precipitationMmH: 0, visibilityKm: 10, soilMoisture: 0.5 });
+    let passed: WeatherSampler | undefined;
+    const h = harness({
+      prepare: async () => sampler,
+      advance: (state, untilAt, weather) => {
+        passed = weather;
+        return { ...state, clock: { ...state.clock, now: untilAt, tick: state.clock.tick + 1 } };
+      },
+    });
+    h.clock.start();
+    h.advanceReal(1000);
+    await h.clock.tickOnce();
+    expect(passed).toBe(sampler);
   });
   it('тик продвигает на 24 секунды оперативного времени за секунду реального', async () => {
     const h = harness(); h.clock.start();

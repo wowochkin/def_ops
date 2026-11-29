@@ -114,6 +114,10 @@ export class CommandSessionService {
     return this.options.operations.load(organizationId, sessionId);
   }
 
+  weatherSamplerForAdvance(state: OperationState, untilAt: string) {
+    return this.buildSampler(state, untilAt);
+  }
+
   commitOperation(
     organizationId: string,
     sessionId: string,

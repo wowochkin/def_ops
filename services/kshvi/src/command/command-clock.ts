@@ -4,6 +4,7 @@ import {
   COMMAND_FLOW,
   type OperationFact,
   type OperationState,
+  type WeatherSampler,
 } from '@def-ops/kshvi/command';
 
 export function operationalNowAt(input: Readonly<{
@@ -29,7 +30,8 @@ export type CommandClockOptions = Readonly<{
   onError?(error: unknown): void;
   realNow?: () => number;
   timers?: ClockTimers;
-  advance?: (state: OperationState, untilAt: string) => OperationState;
+  advance?: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
+  prepare?: (state: OperationState, untilAt: string) => Promise<WeatherSampler | undefined>;
   tickMs?: number;
   maxCatchUpRealMs?: number;
   persistEveryTicks?: number;
@@ -45,7 +47,8 @@ export class CommandClock {
   private readonly onError?: (error: unknown) => void;
   private readonly realNow: () => number;
   private readonly timers: ClockTimers;
-  private readonly advance: (state: OperationState, untilAt: string) => OperationState;
+  private readonly advance: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
+  private readonly prepare?: (state: OperationState, untilAt: string) => Promise<WeatherSampler | undefined>;
   private readonly tickMs: number;
   private readonly maxCatchUpRealMs: number;
   private readonly persistEveryTicks: number;
@@ -67,7 +70,8 @@ export class CommandClock {
     this.onError = options.onError;
     this.realNow = options.realNow ?? defaultRealNow;
     this.timers = options.timers ?? defaultTimers;
-    this.advance = options.advance ?? ((state, untilAt) => advanceOperation(state, untilAt, 5));
+    this.prepare = options.prepare;
+    this.advance = options.advance ?? ((state, untilAt, weather) => advanceOperation(state, untilAt, 5, weather));
     this.tickMs = options.tickMs ?? COMMAND_FLOW.clock.tickMs;
     this.maxCatchUpRealMs = options.maxCatchUpRealMs ?? COMMAND_FLOW.clock.maxCatchUpRealMs;
     this.persistEveryTicks = options.persistEveryTicks ?? COMMAND_FLOW.clock.persistEveryTicks;
@@ -95,6 +99,14 @@ export class CommandClock {
     this.started = true;
     const run = () => { void this.tickOnce(); };
     this.timerHandle = this.timers.setInterval(run, this.tickMs);
+  }
+
+  attachPaused(): void {
+    this.bindRealAnchor();
+    this.lastTickRealMs = this.realNow();
+    this.stopped = false;
+    this.started = true;
+    this.paused = true;
   }
 
   async stop(): Promise<void> {
@@ -132,6 +144,10 @@ export class CommandClock {
     this.bindRealAnchor();
     this.lastTickRealMs = this.realNow();
     this.paused = false;
+    if (this.timerHandle === null && !this.stopped) {
+      const run = () => { void this.tickOnce(); };
+      this.timerHandle = this.timers.setInterval(run, this.tickMs);
+    }
   }
 
   async tickOnce(): Promise<void> {
@@ -157,7 +173,8 @@ export class CommandClock {
         tempo: this.operation.clock.tempo,
         endAt: this.operation.clock.endAt,
       });
-      this.operation = this.advance(this.operation, untilAt);
+      const sampler = this.prepare ? await this.prepare(this.operation, untilAt) : undefined;
+      this.operation = this.advance(this.operation, untilAt, sampler);
       this.lastTickRealMs = realNow;
       this.tickCount += 1;
       const newFacts = this.operation.journal.slice(journalLen);

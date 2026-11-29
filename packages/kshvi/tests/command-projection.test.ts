@@ -27,6 +27,19 @@ describe('проекция стороны', () => {
     for (const forbidden of ['r-brig-1', 'r-log', 'Рубеж красных', '"isFalse"', 'red:b-brig-1']) expect(text, forbidden).not.toContain(forbidden);
     expect(projectSide(secretState(), 'blue').events.map(e => e.id)).toEqual(['e-blue']);
   });
+  it('события в проекции без служебных полей payload', () => {
+    const state: OperationState = {
+      ...fixtureOperation(),
+      events: [{
+        id: 'e1', kind: 'command-red-int-false-position', at: AT, sideIds: ['red'], payload: { forceContradiction: true, traceHash: 'abc' },
+        tick: 0, templateId: null, areaId: 'DIRECTIONS', directionId: null, severity: 'ROUTINE', affectedUnitIds: [], changes: [], mark: null, causeEventIds: [],
+      }],
+    };
+    const event = projectSide(state, 'red').events[0]!;
+    expect(event.payload).not.toHaveProperty('forceContradiction');
+    expect(event.payload).not.toHaveProperty('traceHash');
+    expect(state.events[0]!.payload.forceContradiction).toBe(true);
+  });
   it('состав: свои единицы, сведения без isFalse, события и план стороны', () => {
     const p = projectSide(secretState(), 'red');
     expect(p.ownUnits.map(u => u.id).sort()).toEqual(['r-army', 'r-brig-1', 'r-div-1', 'r-log']);
