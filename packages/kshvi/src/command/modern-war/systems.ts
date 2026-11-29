@@ -1,5 +1,6 @@
 import type { OperationSystem } from '../operation/types';
 import { ensureModernWar } from './seed';
+import { SKY_SYSTEM } from './sky';
 
 function passthrough(id: string): OperationSystem {
   return {
@@ -12,7 +13,7 @@ function passthrough(id: string): OperationSystem {
 
 export const MODERN_WAR_SYSTEMS: readonly OperationSystem[] = [
   passthrough('major-events'),
-  passthrough('sky'),
+  SKY_SYSTEM,
   passthrough('strikes'),
   passthrough('mines'),
   passthrough('ew'),

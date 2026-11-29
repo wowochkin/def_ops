@@ -1,3 +1,4 @@
+import { modernSpeedFactor } from '../../modern-war/sky';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { advanceAlongRoute, pointInPolygon } from '../geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, OperationWeather } from '../types';
@@ -40,7 +41,7 @@ export function movementSpeedKmh(state: OperationState, unit: CommandUnit): numb
     const echelon = coeffs.echelonFactor[unit.echelon] ?? 1;
     base = serviceSpeed * echelon;
   }
-  return base * terrainSpeedFactor(state, unit.position) * weatherSpeedFactor(state.weather);
+  return base * terrainSpeedFactor(state, unit.position) * weatherSpeedFactor(state.weather) * modernSpeedFactor(state, unit);
 }
 
 function stepUnit(state: OperationState, unit: CommandUnit, dtMinutes: number): CommandUnit {

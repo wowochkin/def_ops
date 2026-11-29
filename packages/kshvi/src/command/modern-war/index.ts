@@ -15,6 +15,13 @@ export {
 export { commsEffect, infrastructureEffect, routeClosedEffect, terrainEffect } from './effects';
 export { circlePolygon, moveToward, polygonAreaKm2, polygonCentroid, polylineCrossesPolygon } from './geo';
 export { ensureModernWar, seedModernWar } from './seed';
+export {
+  densityPer100Km2,
+  modernSpeedFactor,
+  skyDensityAt,
+  SKY_SYSTEM,
+  skyTempoFactor,
+} from './sky';
 export { MODERN_WAR_SYSTEMS } from './systems';
 export type {
   ModernWarState,
