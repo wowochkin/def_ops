@@ -187,6 +187,8 @@ export {
   type SideController,
   AGENT_TOOLS,
   DEMONSTRATION_ACTION_TYPE_ID,
+  DECEPTION_SYSTEM,
+  decoyContacts,
   TOOLS_BY_TARGET,
   assembleAgentCommand,
   pickTool,

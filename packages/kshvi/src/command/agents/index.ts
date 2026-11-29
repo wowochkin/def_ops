@@ -1,5 +1,6 @@
 export { agentSides, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
 export { COMMAND_AGENTS, AGENT_NORM_ROWS, unitHash, agentCycleSeed } from './coefficients';
+export { DECEPTION_SYSTEM, decoyContacts } from './deception';
 export { clusterContacts } from './clusters';
 export { classifyTargets } from './targets';
 export { chooseTargets } from './target-choice';

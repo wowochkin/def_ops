@@ -22,7 +22,7 @@ describe('ход операции', () => {
   it('порядок систем части 02', () => {
     expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual([
       'clock', 'scheduler', 'major-events', 'sky', 'strikes', 'mines', 'ew', 'satellite', 'sabotage',
-      'decision-execution', 'movement', 'combat', 'supply', 'comms', 'morale', 'knowledge', 'reports', 'sections', 'checkpoints', 'completion',
+      'decision-execution', 'movement', 'combat', 'supply', 'comms', 'morale', 'knowledge', 'deception', 'reports', 'sections', 'checkpoints', 'completion',
     ]);
   });
   it('первая система — часы; час хода — 12 шагов по 5 минут', () => {
