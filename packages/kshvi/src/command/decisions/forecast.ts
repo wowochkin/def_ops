@@ -1,4 +1,5 @@
 import { computeIndicators } from '../indicators';
+import { unitMoraleEffect } from '../morale/effects';
 import { movementSpeedKmh } from '../operation/systems/movement';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { simulateAhead } from '../time/simulate-ahead';
@@ -59,7 +60,7 @@ function durationMinutes(state: OperationState, decision: AssembledDecision): nu
     const unit = state.units[unitId];
     if (!unit) continue;
     const dist = nearestGeometryKm(unit.position, decision.geometry);
-    const speed = movementSpeedKmh(state, unit);
+    const speed = movementSpeedKmh(state, unit) / unitMoraleEffect(unit).tempoFactor;
     if (speed <= 0) continue;
     maxTravel = Math.max(maxTravel, (dist / speed) * 60);
   }

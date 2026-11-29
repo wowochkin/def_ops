@@ -20,9 +20,10 @@ export type DecisionForecast = Readonly<{
   durationMinutes: number;
   affectedIndicatorIds: readonly string[];
   affectedSectionIds: readonly string[];
+  morale?: DecisionMoraleEffect | null;
 }>;
 export type FeasibilityIssue = Readonly<{
-  code: 'NO_UNITS' | 'UNIT_BUSY' | 'NO_RESOURCE' | 'NO_COMMS' | 'OUT_OF_BOUNDS' | 'TOO_LATE' | 'NO_TARGET' | 'NODE_DESTROYED';
+  code: 'NO_UNITS' | 'UNIT_BUSY' | 'NO_RESOURCE' | 'NO_COMMS' | 'OUT_OF_BOUNDS' | 'TOO_LATE' | 'NO_TARGET' | 'NODE_DESTROYED' | 'MORALE_REFUSAL';
   text: string;
 }>;
 export type EscalationReason = 'DEADLINE' | 'CONFLICT' | 'OUT_OF_BOUNDS' | 'HIGH_LOSSES' | 'JUNCTION_THREAT';

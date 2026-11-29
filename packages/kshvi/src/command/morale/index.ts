@@ -26,3 +26,4 @@ export {
   type DecisionMoraleEffect,
   type UnitMoraleEffect,
 } from './effects';
+export { applyMoraleToForecast, moraleFeasibilityIssues } from './forecast';
