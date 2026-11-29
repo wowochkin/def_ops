@@ -1,5 +1,6 @@
 import type { OperationSystem } from '../types';
 import { SCHEDULER_SYSTEM } from '../../time/scheduler-system';
+import { DECISION_EXECUTION_SYSTEM } from '../../decisions/execution-system';
 import { clockSystem } from './clock';
 import { combatSystem } from './combat';
 import { movementSystem } from './movement';
@@ -14,6 +15,7 @@ import { COMPLETION_SYSTEM } from '../../time/completion-system';
 export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   clockSystem,
   SCHEDULER_SYSTEM,
+  DECISION_EXECUTION_SYSTEM,
   movementSystem,
   combatSystem,
   supplySystem,

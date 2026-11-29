@@ -150,6 +150,11 @@ export {
   reconcileSectionsInner,
   sectionId,
   sectionUrgency,
+  deliveryDelayMinutes,
+  executeNotBefore,
+  unitDeliveryDelayMinutes,
+  DECISION_EXECUTION_SYSTEM,
+  isIrreversible,
 } from './decisions';
 export type {
   ActionType,

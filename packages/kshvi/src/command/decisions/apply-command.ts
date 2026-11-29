@@ -2,6 +2,7 @@ import type { StaffAreaId } from '../command-scenario';
 import { appendOperationFact } from '../operation/facts';
 import type { OperationState } from '../operation/types';
 import { actionTypeById } from './action-types';
+import { isIrreversible } from './execution-system';
 import { evaluateDecision, refreshOpenDecisions } from './evaluate';
 import { requiredEscalation } from './escalation';
 import { HARD_ISSUE_CODES } from './feasibility';
@@ -63,15 +64,7 @@ function replaceAreaBounds(state: OperationState, bounds: AreaBounds): Operation
 }
 
 function rejectIrreversible(state: OperationState, decision: AssembledDecision): boolean {
-  const action = actionTypeById(decision.actionTypeId);
-  if (decision.status === 'EXECUTING' && action?.irreversible) return true;
-  const section = findSection(state, decision.sectionId, decision.sideId);
-  if (!section) return false;
-  if (section.irreversibleAt && Date.parse(state.clock.now) >= Date.parse(section.irreversibleAt)) {
-    const activeId = section.activeDecisionId;
-    if (activeId === decision.id) return true;
-  }
-  return false;
+  return isIrreversible(state, decision);
 }
 
 function finish(

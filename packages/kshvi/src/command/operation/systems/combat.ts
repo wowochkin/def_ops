@@ -118,8 +118,7 @@ export const combatSystem: OperationSystem = {
         units[id] = unit;
         continue;
       }
-      const inContact = opponents(unit, snapshot).length > 0 || canStrikeEnemy(unit, snapshot);
-      if (inContact) unit = spendAmmo(unit, hours);
+      if (canStrikeEnemy(unit, snapshot)) unit = spendAmmo(unit, hours);
       const f = lossFactor.get(id);
       if (f !== undefined) unit = applyLosses(unit, f);
       units[id] = unit;

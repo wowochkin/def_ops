@@ -101,6 +101,11 @@ export function buildDirectionSection(
   const id = sectionId(sideId, 'dir', direction.id);
   const scope: SectionScope = { unitIds: unitsOnDirection(state, sideId, direction.id).map(unit => unit.id), nodeId: null };
   const decisionId = standingDecisionId(sideId, direction.id);
+  const existingActive = existing?.activeDecisionId;
+  const activeDecisionId = existingActive && existingActive !== decisionId
+    && state.decisions[existingActive]?.status === 'EXECUTING'
+    ? existingActive
+    : decisionId;
   const decision: AssembledDecision = {
     id: decisionId,
     sideId,
@@ -127,7 +132,7 @@ export function buildDirectionSection(
     area: 'DIRECTIONS',
     directionId: direction.id,
     title: `Направление «${direction.name}»`,
-    activeDecisionId: decisionId,
+    activeDecisionId,
     situation: directionSituation(state, sideId, direction.id),
     deadlineAt: effectiveStandingDeadline(state),
     irreversibleAt: null,

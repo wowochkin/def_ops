@@ -1,0 +1,429 @@
+import { distanceKm } from '../operation/geo';
+import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
+import { actionTypeById } from './action-types';
+import { deliveryDelayMinutes, executeNotBefore } from './delivery';
+import { centroid, geometryPoints } from './geo';
+import { DECISION_RULES } from './rules';
+import type { AssembledDecision, DecisionDispatch, DecisionGeometry, DecisionSection } from './types';
+
+function addMinutes(iso: string, minutes: number): string {
+  return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
+}
+
+function findSection(state: OperationState, sectionId: string): DecisionSection | null {
+  for (const rows of Object.values(state.sections)) {
+    const match = rows.find(section => section.id === sectionId);
+    if (match) return match;
+  }
+  return null;
+}
+
+function patchSection(
+  state: OperationState,
+  sectionId: string,
+  patch: Partial<DecisionSection>,
+): OperationState {
+  const sections = { ...state.sections } as Record<string, DecisionSection[]>;
+  for (const sideId of Object.keys(sections)) {
+    const list = sections[sideId];
+    if (!list) continue;
+    const index = list.findIndex(item => item.id === sectionId);
+    if (index < 0) continue;
+    const next = [...list];
+    next[index] = { ...next[index]!, ...patch };
+    sections[sideId] = next;
+    return { ...state, sections };
+  }
+  return state;
+}
+
+function lerpLonLat(a: LonLat, b: LonLat, t: number): LonLat {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+function nearestGeometryPoint(position: LonLat, geometry: DecisionGeometry): LonLat {
+  const points = geometryPoints(geometry);
+  if (points.length === 0) return position;
+  if (geometry.kind === 'POINT') return points[0]!;
+
+  let best = points[0]!;
+  let bestDist = distanceKm(position, best);
+  for (const point of points) {
+    const dist = distanceKm(position, point);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = point;
+    }
+  }
+  const center = centroid(points);
+  if (center) {
+    const dist = distanceKm(position, center);
+    if (dist < bestDist) {
+      best = center;
+    }
+  }
+  if (geometry.kind === 'ROUTE' || geometry.kind === 'LINE') {
+    const alongSteps = 32;
+    for (let i = 0; i < points.length - 1; i++) {
+      for (let j = 0; j <= alongSteps; j += 1) {
+        const point = lerpLonLat(points[i]!, points[i + 1]!, j / alongSteps);
+        const dist = distanceKm(position, point);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = point;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function unitRoute(unit: CommandUnit, geometry: DecisionGeometry | null, distorted: boolean, ctx: StepContext, decisionId: string, unitId: string): readonly LonLat[] | null {
+  if (!geometry) return null;
+  if (geometry.kind === 'ROUTE') {
+    const route = [...geometry.coordinates];
+    if (!distorted || route.length === 0) return route;
+    const last = route[route.length - 1]!;
+    return [...route.slice(0, -1), offsetPoint(last, ctx, decisionId, unitId)];
+  }
+  const target = nearestGeometryPoint(unit.position, geometry);
+  const end = distorted ? offsetPoint(target, ctx, decisionId, unitId) : target;
+  return [unit.position, end];
+}
+
+function offsetPoint(point: LonLat, ctx: StepContext, decisionId: string, unitId: string): LonLat {
+  const sign = ctx.rng.next(`decision.distortion.dir:${decisionId}:${unitId}`) < 0.5 ? -1 : 1;
+  const offset = DECISION_RULES.delivery.distortionOffsetDeg * sign;
+  return [point[0] + offset, point[1] + offset];
+}
+
+function durationMinutes(decision: AssembledDecision): number {
+  return decision.forecast?.durationMinutes ?? DECISION_RULES.delivery.connectedMinutes;
+}
+
+function spendResource(
+  state: OperationState,
+  decision: AssembledDecision,
+): { state: OperationState; spent: number | null } {
+  const action = actionTypeById(decision.actionTypeId);
+  const amount = decision.resourceAmount;
+  if (!action?.resource || amount === null || amount <= 0) {
+    return { state, spent: null };
+  }
+  if (action.resource !== 'MISSILES' && action.resource !== 'AMMO_SALVOS') {
+    return { state, spent: null };
+  }
+  const service = action.resource === 'MISSILES' ? 'MISSILE' : 'ARTILLERY';
+  const spenders = decision.unitIds.filter(unitId => {
+    const unit = state.units[unitId];
+    return unit && unit.service === service;
+  });
+  if (spenders.length === 0) return { state, spent: null };
+
+  let units = { ...state.units } as Record<string, CommandUnit>;
+  let left = Math.floor(amount);
+  const shareBase = Math.floor(amount / spenders.length);
+  for (let i = 0; i < spenders.length; i += 1) {
+    const unitId = spenders[i]!;
+    const unit = units[unitId];
+    if (!unit) continue;
+    const stock = unit.stocks.ammoSalvos;
+    if (stock === null) continue;
+    const share = i === spenders.length - 1 ? left : shareBase;
+    const spend = Math.min(share, stock);
+    left -= spend;
+    units[unitId] = {
+      ...unit,
+      stocks: { ...unit.stocks, ammoSalvos: stock - spend },
+    };
+  }
+  return { state: { ...state, units }, spent: amount - left };
+}
+
+function previousStandingDecision(state: OperationState, section: DecisionSection): string | null {
+  let bestId: string | null = null;
+  let bestAt = -Infinity;
+  for (const decision of Object.values(state.decisions)) {
+    if (decision.sectionId !== section.id) continue;
+    if (decision.status === 'REJECTED') continue;
+    const since = decision.dispatch?.executingSince;
+    if (since === null || since === undefined) continue;
+    const at = Date.parse(since);
+    if (at >= bestAt) {
+      bestAt = at;
+      bestId = decision.id;
+    }
+  }
+  return bestId;
+}
+
+function finishPreviousActive(
+  state: OperationState,
+  section: DecisionSection,
+  nextActiveId: string,
+  decisions: Record<string, AssembledDecision>,
+  newUnitIds: readonly string[],
+): { state: OperationState; decisions: Record<string, AssembledDecision> } {
+  const prevId = section.activeDecisionId;
+  if (!prevId || prevId === nextActiveId) return { state, decisions };
+  const prev = decisions[prevId];
+  if (!prev || prev.status === 'DONE' || prev.status === 'FAILED' || prev.status === 'REJECTED') {
+    return { state, decisions };
+  }
+
+  let units = { ...state.units } as Record<string, CommandUnit>;
+  for (const unitId of prev.unitIds) {
+    if (newUnitIds.includes(unitId)) continue;
+    const unit = units[unitId];
+    if (unit?.activeDecisionId === prevId) {
+      units[unitId] = { ...unit, activeDecisionId: null, route: null };
+    }
+  }
+
+  const baseDispatch: DecisionDispatch = prev.dispatch ?? {
+    sentAt: state.clock.startAt,
+    deliverAt: state.clock.startAt,
+    deliveredAt: state.clock.startAt,
+    deliveredUnitIds: [...prev.unitIds],
+    distortedUnitIds: [],
+    executingSince: null,
+    resourceSpent: null,
+  };
+  const updated = {
+    ...prev,
+    status: 'DONE' as const,
+    dispatch: { ...baseDispatch, executingSince: baseDispatch.executingSince ?? state.clock.startAt },
+  };
+  return {
+    state: { ...state, units },
+    decisions: { ...decisions, [prevId]: updated },
+  };
+}
+
+export function isIrreversible(state: OperationState, decision: AssembledDecision): boolean {
+  const action = actionTypeById(decision.actionTypeId);
+  if (action?.irreversible && (decision.status === 'EXECUTING' || decision.status === 'DONE')) {
+    return true;
+  }
+  const section = findSection(state, decision.sectionId);
+  if (!section) return false;
+  if (section.activeDecisionId === decision.id && section.irreversibleAt
+    && Date.parse(state.clock.now) >= Date.parse(section.irreversibleAt)) {
+    return true;
+  }
+  return false;
+}
+
+function shouldStepDecision(decision: AssembledDecision): boolean {
+  switch (decision.status) {
+    case 'ACCEPTED':
+    case 'SENT':
+    case 'DELIVERED':
+      return true;
+    case 'EXECUTING':
+      return decision.dispatch != null;
+    case 'REJECTED':
+      return decision.dispatch?.executingSince != null;
+    default:
+      return false;
+  }
+}
+
+function stepDecision(
+  state: OperationState,
+  ctx: StepContext,
+  decision: AssembledDecision,
+  decisions: Record<string, AssembledDecision>,
+): { state: OperationState; decisions: Record<string, AssembledDecision> } {
+  const now = state.clock.now;
+  const nowMs = Date.parse(now);
+
+  if (decision.status === 'ACCEPTED') {
+    const sentAt = addMinutes(now, -ctx.dtMinutes);
+    const delay = deliveryDelayMinutes(state, decision);
+    const dispatch: DecisionDispatch = {
+      sentAt,
+      deliverAt: addMinutes(sentAt, delay),
+      deliveredAt: null,
+      deliveredUnitIds: [],
+      distortedUnitIds: [],
+      executingSince: null,
+      resourceSpent: null,
+    };
+    decisions = { ...decisions, [decision.id]: { ...decision, status: 'SENT', dispatch } };
+    return { state, decisions };
+  }
+
+  if (decision.status === 'REJECTED' && decision.dispatch && decision.dispatch.executingSince !== null) {
+    let units = { ...state.units } as Record<string, CommandUnit>;
+    for (const unitId of decision.unitIds) {
+      const unit = units[unitId];
+      if (unit?.activeDecisionId === decision.id) {
+        units[unitId] = { ...unit, activeDecisionId: null, route: null };
+      }
+    }
+    state = { ...state, units };
+    const section = findSection(state, decision.sectionId);
+    if (section) {
+      const restoreId = previousStandingDecision(state, section);
+      state = patchSection(state, section.id, { activeDecisionId: restoreId });
+    }
+    return { state, decisions };
+  }
+
+  const dispatch = decision.dispatch;
+  if (!dispatch) return { state, decisions };
+
+  if (decision.status === 'SENT' && nowMs > Date.parse(dispatch.deliverAt)) {
+    const deliveredUnitIds: string[] = [];
+    const missedUnitIds: string[] = [];
+    for (const unitId of decision.unitIds) {
+      const unit = state.units[unitId];
+      if (unit && unit.comms !== 'LOST' && unit.personnel.strength > 0) {
+        deliveredUnitIds.push(unitId);
+      } else {
+        missedUnitIds.push(unitId);
+      }
+    }
+  if (deliveredUnitIds.length === 0) {
+      const updated = { ...decision, status: 'NOT_DELIVERED' as const, dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds: [] } };
+      decisions = { ...decisions, [decision.id]: updated };
+      ctx.emit({
+        at: now,
+        type: 'decision.failed',
+        sideId: decision.sideId,
+        payload: { decisionId: decision.id, cause: 'NOT_DELIVERED', unitIds: [...decision.unitIds] },
+      });
+      return { state, decisions };
+    }
+    const distortedUnitIds: string[] = [];
+    const { distortionProbability } = DECISION_RULES.delivery;
+    for (const unitId of deliveredUnitIds) {
+      const unit = state.units[unitId];
+      if (unit?.comms !== 'DEGRADED') continue;
+      if (ctx.rng.next(`decision.distortion:${decision.id}:${unitId}`) < distortionProbability) {
+        distortedUnitIds.push(unitId);
+      }
+    }
+    const updated = {
+      ...decision,
+      status: 'DELIVERED' as const,
+      dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds },
+    };
+    decisions = { ...decisions, [decision.id]: updated };
+    ctx.emit({
+      at: now,
+      type: 'decision.delivered',
+      sideId: decision.sideId,
+      payload: { decisionId: decision.id, unitIds: deliveredUnitIds, missedUnitIds, distortedUnitIds },
+    });
+    return { state, decisions };
+  }
+
+  if (decision.status === 'DELIVERED' && nowMs >= Date.parse(executeNotBefore(state, decision))) {
+    const deliveredIds = [...dispatch.deliveredUnitIds];
+    const distorted = new Set(dispatch.distortedUnitIds);
+    let units = { ...state.units } as Record<string, CommandUnit>;
+    for (const unitId of deliveredIds) {
+      const unit = units[unitId];
+      if (!unit) continue;
+      const route = unitRoute(unit, decision.geometry, distorted.has(unitId), ctx, decision.id, unitId);
+      units[unitId] = { ...unit, activeDecisionId: decision.id, route };
+    }
+    state = { ...state, units };
+    const spent = spendResource(state, decision);
+    state = spent.state;
+    const executingSince = now;
+    let section = findSection(state, decision.sectionId);
+    if (section) {
+      const prev = finishPreviousActive(state, section, decision.id, decisions, deliveredIds);
+      state = prev.state;
+      decisions = prev.decisions;
+      state = patchSection(state, section.id, { activeDecisionId: decision.id });
+    }
+    const updated = {
+      ...decision,
+      status: 'EXECUTING' as const,
+      dispatch: { ...dispatch, executingSince, resourceSpent: spent.spent },
+    };
+    decisions = { ...decisions, [decision.id]: updated };
+    ctx.emit({
+      at: now,
+      type: 'decision.executed',
+      sideId: decision.sideId,
+      payload: { decisionId: decision.id, phase: 'STARTED', unitIds: deliveredIds, resourceSpent: spent.spent },
+    });
+    return { state, decisions };
+  }
+
+  if (decision.status === 'EXECUTING' && dispatch.executingSince !== null) {
+    const endMs = Date.parse(dispatch.executingSince) + durationMinutes(decision) * 60_000;
+    const deliveredIds = [...dispatch.deliveredUnitIds];
+    const allLost = deliveredIds.length > 0
+      && deliveredIds.every(unitId => (state.units[unitId]?.personnel.strength ?? 0) <= 0);
+    if (allLost) {
+      let units = { ...state.units } as Record<string, CommandUnit>;
+      for (const unitId of deliveredIds) {
+        const unit = units[unitId];
+        if (unit?.activeDecisionId === decision.id) {
+          units[unitId] = { ...unit, activeDecisionId: null, route: null };
+        }
+      }
+      state = { ...state, units };
+      const updated = { ...decision, status: 'FAILED' as const };
+      decisions = { ...decisions, [decision.id]: updated };
+      ctx.emit({
+        at: now,
+        type: 'decision.failed',
+        sideId: decision.sideId,
+        payload: { decisionId: decision.id, cause: 'UNITS_LOST', unitIds: deliveredIds },
+      });
+      return { state, decisions };
+    }
+    if (nowMs >= endMs) {
+      let units = { ...state.units } as Record<string, CommandUnit>;
+      for (const unitId of deliveredIds) {
+        const unit = units[unitId];
+        if (unit?.activeDecisionId === decision.id) {
+          units[unitId] = { ...unit, activeDecisionId: null, route: null };
+        }
+      }
+      state = { ...state, units };
+      const updated = { ...decision, status: 'DONE' as const };
+      decisions = { ...decisions, [decision.id]: updated };
+      ctx.emit({
+        at: now,
+        type: 'decision.executed',
+        sideId: decision.sideId,
+        payload: { decisionId: decision.id, phase: 'DONE', unitIds: deliveredIds, resourceSpent: dispatch.resourceSpent },
+      });
+      return { state, decisions };
+    }
+  }
+
+  return { state, decisions };
+}
+
+export const DECISION_EXECUTION_SYSTEM: OperationSystem = {
+  id: 'decision-execution',
+  step(state, ctx) {
+    const ids = Object.keys(state.decisions).sort((a, b) => a.localeCompare(b));
+    let next = state;
+    let decisions = { ...state.decisions } as Record<string, AssembledDecision>;
+    const activeIds = ids.filter(id => shouldStepDecision(decisions[id]!));
+    for (let pass = 0; pass < 4; pass += 1) {
+      let changed = false;
+      for (const id of activeIds) {
+        const decision = decisions[id];
+        if (!decision || !shouldStepDecision(decision)) continue;
+        const before = decision.status;
+        const stepped = stepDecision(next, ctx, decision, decisions);
+        next = stepped.state;
+        decisions = stepped.decisions;
+        if (decisions[id]!.status !== before) changed = true;
+      }
+      if (!changed) break;
+    }
+    return { ...next, decisions };
+  },
+};

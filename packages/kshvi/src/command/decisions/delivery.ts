@@ -1,0 +1,43 @@
+import { commsDeliveryDelayMinutes } from '../operation/systems/comms';
+import type { CommandUnit, OperationState } from '../operation/types';
+import { DECISION_RULES } from './rules';
+import type { AssembledDecision } from './types';
+
+const { connectedMinutes, degradedMinutes } = DECISION_RULES.delivery;
+
+function fallbackUnitDelayMinutes(unit: CommandUnit): number | null {
+  if (unit.comms === 'LOST') return null;
+  if (unit.comms === 'DEGRADED') return degradedMinutes;
+  return connectedMinutes;
+}
+
+export function unitDeliveryDelayMinutes(state: OperationState, unit: CommandUnit): number | null {
+  const fallback = fallbackUnitDelayMinutes(unit);
+  if (fallback === null) return null;
+  const hop = commsDeliveryDelayMinutes(state, unit.id);
+  if (hop === null) return fallback;
+  return Math.max(hop, fallback);
+}
+
+export function deliveryDelayMinutes(state: OperationState, decision: Pick<AssembledDecision, 'unitIds'>): number {
+  if (decision.unitIds.length === 0) return connectedMinutes;
+  let max = 0;
+  let any = false;
+  for (const unitId of decision.unitIds) {
+    const unit = state.units[unitId];
+    if (!unit) continue;
+    const delay = unitDeliveryDelayMinutes(state, unit);
+    if (delay === null) continue;
+    any = true;
+    max = Math.max(max, delay);
+  }
+  return any ? max : connectedMinutes;
+}
+
+export function executeNotBefore(_state: OperationState, decision: AssembledDecision): string {
+  const startMs = Date.parse(decision.startAt);
+  const deliveredAt = decision.dispatch?.deliveredAt;
+  const deliveredMs = deliveredAt ? Date.parse(deliveredAt) : startMs;
+  const ms = Math.max(startMs, deliveredMs);
+  return new Date(ms).toISOString();
+}

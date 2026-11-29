@@ -1,7 +1,7 @@
 import type { OperationState } from '../operation/types';
 import { actionTypeById } from './action-types';
 import { boundsIssues, resourceAvailable } from './bounds';
-import { DECISION_RULES } from './rules';
+import { deliveryDelayMinutes } from './delivery';
 import { STANDING_DECISION_USER, type AssembledDecision, type DecisionSection, type FeasibilityIssue } from './types';
 
 export const HARD_ISSUE_CODES: readonly FeasibilityIssue['code'][] = [
@@ -89,7 +89,7 @@ export function decisionFeasibility(state: OperationState, decision: AssembledDe
   }
 
   if (section && (section.kind === 'EVENT' || section.kind === 'JUNCTION')) {
-    const deliveryMinutes = DECISION_RULES.delivery.connectedMinutes;
+    const deliveryMinutes = deliveryDelayMinutes(state, decision);
     const nowMs = Date.parse(state.clock.now);
     const limitAt = section.irreversibleAt ?? section.deadlineAt;
     if (limitAt !== null) {
