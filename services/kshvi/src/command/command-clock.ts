@@ -28,6 +28,7 @@ export type CommandClockOptions = Readonly<{
   port: CommandClockPort;
   onCompleted(state: OperationState): Promise<void>;
   onError?(error: unknown): void;
+  onStep?: () => void;
   realNow?: () => number;
   timers?: ClockTimers;
   advance?: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
@@ -45,6 +46,7 @@ export class CommandClock {
   private readonly port: CommandClockPort;
   private readonly onCompleted: (state: OperationState) => Promise<void>;
   private readonly onError?: (error: unknown) => void;
+  private readonly onStep?: () => void;
   private readonly realNow: () => number;
   private readonly timers: ClockTimers;
   private readonly advance: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
@@ -68,6 +70,7 @@ export class CommandClock {
     this.port = options.port;
     this.onCompleted = options.onCompleted;
     this.onError = options.onError;
+    this.onStep = options.onStep;
     this.realNow = options.realNow ?? defaultRealNow;
     this.timers = options.timers ?? defaultTimers;
     this.prepare = options.prepare;
@@ -180,6 +183,7 @@ export class CommandClock {
       const newFacts = this.operation.journal.slice(journalLen);
       const snapshot = this.tickCount % this.persistEveryTicks === 0 || this.operation.status === 'COMPLETED';
       await this.port.commit({ state: this.operation, newFacts, snapshot });
+      this.onStep?.();
       if (this.operation.status === 'COMPLETED') {
         if (this.timerHandle !== null) {
           this.timers.clearInterval(this.timerHandle);

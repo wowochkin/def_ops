@@ -37,6 +37,8 @@ import { SecurityAudit } from './auth/security-audit';
 import { CommandSessionLifecycle } from './command/command-lifecycle';
 import { type CommandSessionService, afterSessionCreated } from './command/command-session-service';
 import { registerCommandRoutes } from './command/command-routes';
+import { CommandAgentRunner } from './command/agents/command-agents';
+import { RustWorker } from './agents/rust-worker';
 
 function tokenOf(ctx: Ctx): string {
   const bearer = ctx.req.headers.authorization;
@@ -71,8 +73,24 @@ export type BuildRouterOptions = {
 export function createCommandSessionLifecycle(
   command: CommandSessionService,
   exerciseStore: ExerciseStore,
-): CommandSessionLifecycle {
+): Readonly<{ lifecycle: CommandSessionLifecycle; agentRunner: CommandAgentRunner }> {
   let lifecycleRef!: CommandSessionLifecycle;
+  const rustWorker = new RustWorker();
+  const agentRunner = new CommandAgentRunner({
+    engine: rustWorker,
+    sessions: {
+      read: async sessionId => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) return null;
+        return command.loadOperation(meta.organizationId, sessionId);
+      },
+      update: async (sessionId, fn) => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) throw new Error(`Сеанс «${sessionId}» не зарегистрирован`);
+        return command.mutate(meta.organizationId, meta.exerciseId, sessionId, fn);
+      },
+    },
+  });
   lifecycleRef = new CommandSessionLifecycle({
     loadOperation: sessionId => {
       const meta = lifecycleRef.sessionContext(sessionId);
@@ -112,9 +130,10 @@ export function createCommandSessionLifecycle(
         if (!meta) return Promise.resolve(undefined);
         return command.weatherSamplerForAdvance(state, untilAt);
       },
+      onStep: () => { void agentRunner.runDue(sessionId); },
     }),
   });
-  return lifecycleRef;
+  return { lifecycle: lifecycleRef, agentRunner };
 }
 
 export async function restoreCommandSessions(
@@ -132,7 +151,7 @@ export async function restoreCommandSessions(
 
 export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle }: BuildRouterOptions): Router {
   const router = new Router();
-  const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
+  const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore).lifecycle : undefined);
   const commands = suppliedCommands ?? new CommandService({
     eventSink: event => publishChainEvent(subscriptions, event),
     ...(lifecycle ? { commandModeOf: async (sessionId: string) => lifecycle!.isCommandSession(sessionId) } : {}),

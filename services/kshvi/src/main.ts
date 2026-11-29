@@ -58,7 +58,7 @@ const command = new CommandSessionService({
   },
 });
 const organizationId = env('KSHVI_ORGANIZATION_ID', 'default');
-const commandLifecycle = createCommandSessionLifecycle(command, persistence.exerciseStore);
+const { lifecycle: commandLifecycle, agentRunner } = createCommandSessionLifecycle(command, persistence.exerciseStore);
 await restoreCommandSessions(persistence.exerciseStore, organizationId, commandLifecycle);
 const port = Number(env('PORT', '8105'));
 const production = await loadConfiguredProductionRuntime({
@@ -101,6 +101,7 @@ const service = createService({
 await service.listen();
 await production.start();
 onShutdown(async () => {
+  await agentRunner.close();
   await production.stop();
   await service.close();
   if (pool) await pool.end();
