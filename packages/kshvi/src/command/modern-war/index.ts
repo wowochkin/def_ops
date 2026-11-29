@@ -19,6 +19,7 @@ export { commsEffect, infrastructureEffect, routeClosedEffect, terrainEffect } f
 export { closedRouteIdsFromZones, closedRoutesFor, MINES_SYSTEM, zoneClosesRoutes } from './mines';
 export { SABOTAGE_SYSTEM } from './sabotage';
 export { circlePolygon, moveToward, polygonAreaKm2, polygonCentroid, polylineCrossesPolygon } from './geo';
+export { applyMajorEvent, MAJOR_EVENTS_SYSTEM } from './major-events';
 export { ensureModernWar, seedModernWar } from './seed';
 export {
   densityPer100Km2,

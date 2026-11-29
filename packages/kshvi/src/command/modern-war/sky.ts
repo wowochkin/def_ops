@@ -66,6 +66,25 @@ export function modernSpeedFactor(state: OperationState, unit: CommandUnit): num
   if (unitInKnownMinefield(state, unit)) factor *= MODERN_WAR.tempo.knownMinefieldFactor;
   if (unitInEnemyEwGnss(state, unit)) factor *= MODERN_WAR.tempo.gnssDegradedFactor;
   if (isNightAt(unit.position, state.clock.now)) factor *= MODERN_WAR.tempo.nightGroundFactor;
+  for (const zone of state.terrain.zones ?? []) {
+    if (!pointInPolygon(unit.position, zone.polygon)) continue;
+    switch (zone.kind) {
+      case 'FLOOD':
+        factor *= 0;
+        break;
+      case 'EXCLUSION':
+        factor *= MODERN_WAR.majorEvents.NPP_ACCIDENT.speedFactorInside;
+        break;
+      case 'CONTAMINATION':
+        factor *= MODERN_WAR.majorEvents.CHEMICAL_PLANT.speedFactorInside;
+        break;
+      case 'RESTRICTED':
+        factor *= MODERN_WAR.majorEvents.OTHER.speedFactorInside;
+        break;
+      default:
+        break;
+    }
+  }
   return factor;
 }
 

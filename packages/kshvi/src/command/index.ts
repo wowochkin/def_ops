@@ -69,6 +69,7 @@ export {
   MODERN_ACTION_MAP,
   MODERN_WAR_NORM_ROWS,
   adCoverageAt,
+  applyMajorEvent,
   committedDrones,
   concentrationsOf,
   counterFireDue,

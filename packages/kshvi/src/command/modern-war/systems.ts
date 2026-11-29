@@ -12,17 +12,9 @@ import { MINES_SYSTEM } from './mines';
 import { SABOTAGE_SYSTEM } from './sabotage';
 import { SATELLITE_SYSTEM } from './satellite';
 import { EW_SYSTEM } from './ew';
+import { MAJOR_EVENTS_SYSTEM } from './major-events';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
 import type { AssetKey, Pool, ReconSortie } from './types';
-
-function passthrough(id: string): OperationSystem {
-  return {
-    id,
-    step(state) {
-      return ensureModernWar(state);
-    },
-  };
-}
 
 function spendPool(state: OperationState, sideId: string, key: AssetKey, count: number): OperationState {
   if (count <= 0) return state;
@@ -354,7 +346,7 @@ const STRIKES_SYSTEM: OperationSystem = {
 };
 
 export const MODERN_WAR_SYSTEMS: readonly OperationSystem[] = [
-  passthrough('major-events'),
+  MAJOR_EVENTS_SYSTEM,
   SKY_SYSTEM,
   STRIKES_SYSTEM,
   MINES_SYSTEM,
