@@ -5,7 +5,7 @@ import { MODERN_WAR } from './coefficients';
 import { routeClosedEffect, terrainEffect } from './effects';
 import { circlePolygon } from './geo';
 import { closedRouteIdsFromZones, closedRoutesFor } from './mines';
-import { damageUnit, destroyNode, emitPhenomenon } from './phenomenon';
+import { damageUnit, destroyNode, destroyUnit, emitPhenomenon } from './phenomenon';
 import { ensureModernWar } from './seed';
 import type { TerrainZone } from './types';
 
@@ -22,6 +22,40 @@ function siteForEvent(state: OperationState, event: ScenarioMajorEvent): { cente
 
 function unitsInPolygon(state: OperationState, polygon: readonly LonLat[]): CommandUnit[] {
   return Object.values(state.units).filter(unit => unit.personnel.strength > 0 && pointInPolygon(unit.position, polygon));
+}
+
+function eventZoneCenter(state: OperationState, site: ReturnType<typeof siteForEvent>): LonLat {
+  if (site) return site.center;
+  return state.environment.center;
+}
+
+function sabotageTarget(
+  state: OperationState,
+  ctx: StepContext,
+  event: ScenarioMajorEvent,
+  site: ReturnType<typeof siteForEvent>,
+): string | null {
+  const cfg = MODERN_WAR.majorEvents.SABOTAGE;
+  if (event.markerId && site) {
+    const eligible = Object.values(state.units)
+      .filter(unit => unit.personnel.strength > 0)
+      .filter(unit => unit.echelon === 'BRIGADE' || unit.echelon === 'REGIMENT')
+      .filter(unit => distanceKm(unit.position, site.center) <= cfg.searchRadiusKm)
+      .sort((a, b) => {
+        const d = distanceKm(a.position, site.center) - distanceKm(b.position, site.center);
+        if (d !== 0) return d;
+        return a.id.localeCompare(b, 'ru');
+      });
+    return eligible[0]?.id ?? null;
+  }
+  const sideIds = [...allSideIds(state)].sort((a, b) => a.localeCompare(b, 'ru'));
+  const sideIndex = Math.floor(ctx.rng.next(`major:target:${event.id}`) * sideIds.length);
+  const sideId = sideIds[sideIndex];
+  if (!sideId) return null;
+  const onSide = Object.values(state.units)
+    .filter(unit => unit.personnel.strength > 0 && unit.sideId === sideId)
+    .sort((a, b) => a.id.localeCompare(b, 'ru'));
+  return onSide[0]?.id ?? null;
 }
 
 function protectionNear(state: OperationState, point: LonLat, radiusKm: number): boolean {
@@ -121,10 +155,10 @@ export function applyMajorEvent(state: OperationState, ctx: StepContext, event: 
   const now = state.clock.now;
   const sideIds = allSideIds(state);
   const site = siteForEvent(state, event);
-  if (!site) return state;
 
   switch (event.kind) {
     case 'DAM_BREACH': {
+      if (!site) return state;
       const cfg = MODERN_WAR.majorEvents.DAM_BREACH;
       const polygon = site.polygon ?? circlePolygon(site.center, cfg.floodRadiusKm);
       const zoneId = `flood:${event.id}`;
@@ -198,6 +232,7 @@ export function applyMajorEvent(state: OperationState, ctx: StepContext, event: 
       );
     }
     case 'NPP_ACCIDENT': {
+      if (!site) return state;
       const cfg = MODERN_WAR.majorEvents.NPP_ACCIDENT;
       const polygon = site.polygon ?? circlePolygon(site.center, cfg.exclusionRadiusKm);
       const zoneId = `exclusion:${event.id}`;
@@ -248,6 +283,172 @@ export function applyMajorEvent(state: OperationState, ctx: StepContext, event: 
           affectedUnitIds: affectedUnitIds.sort((a, b) => a.localeCompare(b)),
           zoneIds: [zoneId],
           indicatorIds: ['exclusion-area-km2', 'routes-closed'],
+          major: true,
+          effects,
+          details: { eventId: event.id },
+        }),
+      );
+    }
+    case 'SABOTAGE': {
+      const targetId = sabotageTarget(state, ctx, event, site);
+      let working = state;
+      const affectedUnitIds: string[] = [];
+      if (targetId) {
+        working = destroyUnit(working, targetId).state;
+        affectedUnitIds.push(targetId);
+      }
+      return ensureModernWar(
+        emitPhenomenon(working, ctx, {
+          id: event.id,
+          kind: 'SABOTAGE',
+          at: now,
+          sideIds,
+          title: event.title,
+          affectedUnitIds,
+          indicatorIds: ['nodes-lost'],
+          major: true,
+          effects: [],
+          details: { eventId: event.id },
+        }),
+      );
+    }
+    case 'CHEMICAL_PLANT': {
+      const cfg = MODERN_WAR.majorEvents.CHEMICAL_PLANT;
+      const center = eventZoneCenter(state, site);
+      const polygon = site?.polygon ?? circlePolygon(center, cfg.radiusKm);
+      const zoneId = `contamination:${event.id}`;
+      const until = new Date(Date.parse(now) + cfg.durationHours * 3_600_000).toISOString();
+      const zone: TerrainZone = {
+        id: zoneId,
+        polygon,
+        speedFactor: cfg.speedFactorInside,
+        kind: 'CONTAMINATION',
+        sideId: null,
+        since: now,
+        until,
+        public: true,
+        sourceEventId: event.id,
+        title: event.title,
+      };
+
+      const closedRouteIds = [...new Set([...(state.terrain.closedRouteIds ?? []), ...closedRoutesFor(state, zone)])].sort((a, b) =>
+        a.localeCompare(b, 'ru'),
+      );
+      let working: OperationState = {
+        ...state,
+        terrain: {
+          ...state.terrain,
+          zones: [...(state.terrain.zones ?? []), zone],
+          closedRouteIds,
+        },
+      };
+
+      const effects = [terrainEffect(zoneId, 'CLOSED'), ...closedRouteIds.map(id => routeClosedEffect(id))];
+
+      return ensureModernWar(
+        emitPhenomenon(working, ctx, {
+          id: event.id,
+          kind: 'CHEMICAL_PLANT',
+          at: now,
+          sideIds,
+          title: event.title,
+          affectedUnitIds: [],
+          zoneIds: [zoneId],
+          indicatorIds: ['contaminated-area-km2', 'routes-closed'],
+          major: true,
+          effects,
+          details: { eventId: event.id },
+        }),
+      );
+    }
+    case 'GRID_COLLAPSE': {
+      const cfg = MODERN_WAR.majorEvents.GRID_COLLAPSE;
+      const center = eventZoneCenter(state, site);
+      const polygon = site?.polygon ?? circlePolygon(center, cfg.radiusKm);
+      const zoneId = `blackout:${event.id}`;
+      const until = new Date(Date.parse(now) + cfg.durationHours * 3_600_000).toISOString();
+      const zone: TerrainZone = {
+        id: zoneId,
+        polygon,
+        speedFactor: 1,
+        kind: 'BLACKOUT',
+        sideId: null,
+        since: now,
+        until,
+        public: true,
+        sourceEventId: event.id,
+        title: event.title,
+      };
+
+      let working: OperationState = {
+        ...state,
+        terrain: {
+          ...state.terrain,
+          zones: [...(state.terrain.zones ?? []), zone],
+        },
+      };
+
+      const effects = [terrainEffect(zoneId, 'CLOSED')];
+
+      return ensureModernWar(
+        emitPhenomenon(working, ctx, {
+          id: event.id,
+          kind: 'GRID_COLLAPSE',
+          at: now,
+          sideIds,
+          title: event.title,
+          affectedUnitIds: [],
+          zoneIds: [zoneId],
+          indicatorIds: ['ew-units-affected', 'ad-readiness'],
+          major: true,
+          effects,
+          details: { eventId: event.id },
+        }),
+      );
+    }
+    case 'OTHER': {
+      const cfg = MODERN_WAR.majorEvents.OTHER;
+      const center = eventZoneCenter(state, site);
+      const polygon = site?.polygon ?? circlePolygon(center, cfg.radiusKm);
+      const zoneId = `restricted:${event.id}`;
+      const until = new Date(Date.parse(now) + cfg.durationHours * 3_600_000).toISOString();
+      const zone: TerrainZone = {
+        id: zoneId,
+        polygon,
+        speedFactor: cfg.speedFactorInside,
+        kind: 'RESTRICTED',
+        sideId: null,
+        since: now,
+        until,
+        public: false,
+        sourceEventId: event.id,
+        title: event.title,
+      };
+
+      const closedRouteIds = [...new Set([...(state.terrain.closedRouteIds ?? []), ...closedRoutesFor(state, zone)])].sort((a, b) =>
+        a.localeCompare(b, 'ru'),
+      );
+      let working: OperationState = {
+        ...state,
+        terrain: {
+          ...state.terrain,
+          zones: [...(state.terrain.zones ?? []), zone],
+          closedRouteIds,
+        },
+      };
+
+      const effects = [terrainEffect(zoneId, 'CLOSED'), ...closedRouteIds.map(id => routeClosedEffect(id))];
+
+      return ensureModernWar(
+        emitPhenomenon(working, ctx, {
+          id: event.id,
+          kind: 'OTHER',
+          at: now,
+          sideIds,
+          title: event.title,
+          affectedUnitIds: [],
+          zoneIds: [zoneId],
+          indicatorIds: [],
           major: true,
           effects,
           details: { eventId: event.id },

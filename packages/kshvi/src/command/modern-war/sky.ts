@@ -127,13 +127,21 @@ function areaWeather(
   return { windSpeed, precipitation, visibility, groundedForDrones };
 }
 
+function blackoutAdFactor(state: OperationState, position: LonLat): number {
+  for (const zone of state.terrain.zones ?? []) {
+    if (zone.kind !== 'BLACKOUT') continue;
+    if (pointInPolygon(position, zone.polygon)) return MODERN_WAR.majorEvents.GRID_COLLAPSE.adReadinessFactor;
+  }
+  return 1;
+}
+
 function buildAdZones(state: OperationState): readonly AdZone[] {
   const zones: AdZone[] = [];
   for (const unit of Object.values(state.units)) {
     if (unit.service !== 'AIR_DEFENSE' || unit.personnel.strength <= 0) continue;
     const pool = state.modernWar!.sides[unit.sideId]?.pools.AIR_DEFENSE;
     const total = pool?.total ?? 0;
-    const readiness = total > 0 ? pool!.ready / total : 1;
+    const readiness = (total > 0 ? pool!.ready / total : 1) * blackoutAdFactor(state, unit.position);
     zones.push({
       id: `ad:${unit.id}`,
       sideId: unit.sideId,
