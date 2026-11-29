@@ -64,6 +64,15 @@ export type {
   EventUnitChange,
   ObjectiveOutcome,
 } from './time';
+export {
+  MODERN_WAR,
+  MODERN_WAR_NORM_ROWS,
+  circlePolygon,
+  moveToward,
+  polygonAreaKm2,
+  polygonCentroid,
+  polylineCrossesPolygon,
+} from './modern-war';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   FirstFrameError,

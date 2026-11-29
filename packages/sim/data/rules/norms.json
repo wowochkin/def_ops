@@ -3715,7 +3715,10 @@
       "module": "packages/core/src/weather-elevation.ts",
       "title": "Высотная поправка сценарной погоды",
       "source": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/earth-atmosphere-equation-metric/",
-      "parameters": { "referenceElevationM": 0, "temperatureLapseKPerKm": 6.5 },
+      "parameters": {
+        "referenceElevationM": 0,
+        "temperatureLapseKPerKm": 6.5
+      },
       "description": "Постоянный пользовательский вертикальный градиент и гидростатическая поправка давления по средней температуре слоя. Значение 6,5 К/км — округлённое стандартное приближение, не фактический градиент конкретного дня. В ручном режиме опорные температура и давление относятся к заданной высоте. Для климатической температуры отсчёт ведётся от высоты поверхности исходной сетки NOAA.",
       "limitations": "Применяется только к синтетической погоде при известной числовой высоте. Архив не корректируется повторно. Ветер, осадки, инверсии и циркуляция вокруг гор этим правилом не рассчитываются. Эмпирическая калибровка не выполнена; правило не участвует в историческом боевом арбитре."
     },
@@ -4044,11 +4047,21 @@
         "perAreaPerOperationalHourBase": 15,
         "intensityOffset": 0.5,
         "minPerAreaPerOperationalHour": 4,
-        "lagMinutes": { "CONNECTED": 2, "DEGRADED": 15, "LOST": 90 },
+        "lagMinutes": {
+          "CONNECTED": 2,
+          "DEGRADED": 15,
+          "LOST": 90
+        },
         "lagJitter": 0.5,
         "contradictionProbability": 0.1,
-        "contradictionDeviation": { "min": 0.3, "max": 0.6 },
-        "twinLagMinutes": { "min": 5, "max": 20 },
+        "contradictionDeviation": {
+          "min": 0.3,
+          "max": 0.6
+        },
+        "twinLagMinutes": {
+          "min": 5,
+          "max": 20
+        },
         "retentionMinutes": 720,
         "maxPerSide": 600
       },
@@ -4238,6 +4251,384 @@
         "resourceShare": 0.1
       },
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-sky",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Небо современной войны КШВИ (учебное допущение)",
+      "description": "Плотность беспилотников, радиусы знаков и динамика готовности.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "densityPer100Km2": {
+          "LOW": 2,
+          "HIGH": 8,
+          "SATURATED": 20
+        },
+        "pointMarkerRadiusKm": 30,
+        "minReadyDrones": {
+          "LOW": 0,
+          "HIGH": 20,
+          "SATURATED": 60
+        },
+        "raisePerHourAtFullIntensity": 0.12,
+        "lowerPerHour": 0.04
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-tempo",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Темп современной войны КШВИ (учебное допущение)",
+      "description": "Снижение темпа от неба, ночи, ГНСС и известных минных полей.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "skyFactor": {
+          "LOW": 1,
+          "HIGH": 0.8,
+          "SATURATED": 0.5
+        },
+        "nightGroundFactor": 0.85,
+        "gnssDegradedFactor": 0.85,
+        "knownMinefieldFactor": 0.3
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-detection",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Обнаружение в современной войне КШВИ (учебное допущение)",
+      "description": "Вероятности обнаружения целей, уверенность и срок жизни контакта.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "perHour": {
+          "MOVING_COLUMN": {
+            "LOW": 0.15,
+            "HIGH": 0.6,
+            "SATURATED": 0.95
+          },
+          "OPEN_COMMAND_POST": {
+            "LOW": 0.1,
+            "HIGH": 0.5,
+            "SATURATED": 0.9
+          },
+          "FIRING_POSITION": {
+            "LOW": 0.3,
+            "HIGH": 0.8,
+            "SATURATED": 0.99
+          },
+          "CONCENTRATION": {
+            "LOW": 0.1,
+            "HIGH": 0.5,
+            "SATURATED": 0.9
+          }
+        },
+        "confidence": {
+          "LOW": 0.5,
+          "HIGH": 0.75,
+          "SATURATED": 0.9
+        },
+        "firingWindowMinutes": 30,
+        "concentration": {
+          "minUnits": 3,
+          "radiusKm": 10
+        },
+        "nightModifierDrones": 1,
+        "weatherGroundedFactor": 0.3,
+        "contactTtlMinutes": 90
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-drones",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Беспилотники современной войны КШВИ (учебное допущение)",
+      "description": "Разведка и ударные беспилотники: потери, вылеты и поражение.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "reconLossPerHour": {
+          "LOW": 0.01,
+          "HIGH": 0.04,
+          "SATURATED": 0.1
+        },
+        "reconSortieMinutes": 60,
+        "reconSortieRadiusKm": 15,
+        "reconSortiePerHour": 0.8,
+        "reconSortieConfidence": 0.85,
+        "strikeHitProbability": 0.5,
+        "strikeEquipmentShare": 0.03,
+        "strikeNodeDestroyProbability": 0.3
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-loitering",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Барражирующие боеприпасы КШВИ (учебное допущение)",
+      "description": "Поражение целей по контактам и допустимые службы.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "perHourHit": 0.25,
+        "equipmentShare": 0.1,
+        "minContactConfidence": 0.7,
+        "contactMaxAgeMinutes": 30,
+        "targetServices": [
+          "EW",
+          "AIR_DEFENSE",
+          "SIGNALS"
+        ]
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-air-defense",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "ПВО современной войны КШВИ (учебное допущение)",
+      "description": "Радиус, перехваты и вероятности по типам воздушных целей.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 40,
+        "interceptorsPerSystem": 8,
+        "interceptProbability": {
+          "MISSILE": 0.5,
+          "DRONE": 0.6,
+          "LOITERING": 0.6,
+          "AIRCRAFT": 0.4
+        },
+        "expendPerEngagement": 2,
+        "revealMinutes": 20
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-aircraft",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Авиация современной войны КШВИ (учебное допущение)",
+      "description": "Вылеты, потери, точность и ночной коэффициент.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "sortiesPerAircraft": 2,
+        "regenPerAircraftPerHour": 0.08,
+        "hitProbability": 0.5,
+        "nightHitFactor": 0.7,
+        "lossPerSortie": {
+          "LOW": 0.01,
+          "HIGH": 0.04,
+          "SATURATED": 0.08
+        },
+        "hitEquipmentShare": 0.08,
+        "raidMinutes": 30
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-strikes",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Ракетные удары современной войны КШВИ (учебное допущение)",
+      "description": "Дальность, поражение узлов и фоновая интенсивность.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "missilesPerLauncher": 4,
+        "missilesPerPacket": 2,
+        "reachKm": 300,
+        "nodeDestroyProbability": 0.8,
+        "unitEquipmentShare": 0.3,
+        "nodeSnapKm": 5,
+        "ambientPerHourAtFullIntensity": 0.15,
+        "cpRecoveryMinutes": 60,
+        "depotStockLossShare": 0.6,
+        "nodeRouteSnapKm": 1,
+        "nodeBindingRadiusKm": 2
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-fires",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Огневое поражение современной войны КШВИ (учебное допущение)",
+      "description": "Артиллерия, РСЗО и контрбатарейная борьба.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "artilleryReachKm": 25,
+        "mlrsReachKm": 40,
+        "targetRadiusKm": 1.5,
+        "salvoEquipmentShare": 0.05,
+        "mlrsFactor": 1.5,
+        "counterBattery": {
+          "delayMinutes": 7,
+          "windowMinutes": 45,
+          "minConfidence": 0.5,
+          "hitProbability": {
+            "LOW": 0.3,
+            "HIGH": 0.6,
+            "SATURATED": 0.85
+          },
+          "equipmentShare": 0.3,
+          "personnelShare": 0.05
+        }
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-satellite",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Спутниковая разведка КШВИ (учебное допущение)",
+      "description": "Пропуски, уверенность и влияние облачности.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "passDurationMinutes": 6,
+        "confidence": 0.8,
+        "cloudBlockPercent": 80,
+        "scheduleHours": 24
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-mines",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Минирование современной войны КШВИ (учебное допущение)",
+      "description": "Дистанционное минирование, потери и разминирование.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "remoteRadiusKm": 3,
+        "unknownLossPerHour": 0.12,
+        "knownLossFactor": 0.2,
+        "clearPerHourPerUnit": 0.25
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-ew",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "РЭБ современной войны КШВИ (учебное допущение)",
+      "description": "Зоны подавления, ложные цели и потери беспилотников.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "zoneRadiusKm": 25,
+        "zoneDurationMinutes": 90,
+        "zoneIntensity": 0.8,
+        "lostIntensity": 0.7,
+        "droneLossPerHour": 0.15,
+        "ghostOffsetKm": 4,
+        "ghostConfidence": 0.5,
+        "ambientPerHourAtFullIntensity": 0.1
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-radio-intel",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Радиоразведка современной войны КШВИ (учебное допущение)",
+      "description": "Частота, уверенность и режим радиомолчания.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "perHour": 0.2,
+        "confidence": 0.7,
+        "silenceFactor": 0.1,
+        "silenceMinutes": 60
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-sabotage",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Диверсии современной войны КШВИ (учебное допущение)",
+      "description": "Проникновение, обнаружение и поражение тыловых объектов.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "speedKmh": 4,
+        "arrivalKm": 1,
+        "successProbability": 0.6,
+        "detectPerHour": 0.2,
+        "rearSecurityRadiusKm": 15,
+        "supplyLossShare": 0.2,
+        "ambientPerHourAtFullIntensity": 0.08
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-night",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Ночь в современной войне КШВИ (учебное допущение)",
+      "description": "Порог солнечной высоты для ночного режима.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "sunElevationDeg": -6
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-weather",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Погода для беспилотников КШВИ (учебное допущение)",
+      "description": "Ветер, осадки и видимость, ограничивающие полёты.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "droneWindMs": 15,
+        "dronePrecipitationMmH": 5,
+        "droneVisibilityM": 1000
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-modern-major-events",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
+      "title": "Крупные события современной войны КШВИ (учебное допущение)",
+      "description": "Параметры катастроф и особых воздействий на силы и узлы.",
+      "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
+      "parameters": {
+        "DAM_BREACH": {
+          "floodRadiusKm": 35,
+          "durationHours": 48,
+          "equipmentLossShare": 0.35,
+          "personnelLossShare": 0.1,
+          "depotStockLossShare": 0.6
+        },
+        "NPP_ACCIDENT": {
+          "exclusionRadiusKm": 20,
+          "durationHours": 72,
+          "personnelLossShare": 0.02,
+          "personnelLossPerHourInside": 0.005,
+          "speedFactorInside": 0.5
+        },
+        "SABOTAGE": {
+          "searchRadiusKm": 10
+        },
+        "CHEMICAL_PLANT": {
+          "radiusKm": 12,
+          "durationHours": 24,
+          "personnelLossPerHourInside": 0.01,
+          "protectionFactor": 0.5,
+          "speedFactorInside": 0.5
+        },
+        "GRID_COLLAPSE": {
+          "radiusKm": 80,
+          "durationHours": 2,
+          "adReadinessFactor": 0.7
+        },
+        "OTHER": {
+          "radiusKm": 15,
+          "durationHours": 12,
+          "speedFactorInside": 0.5
+        }
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
     }
   ],
   "findings": [
