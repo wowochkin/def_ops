@@ -135,6 +135,11 @@ export {
   requiredEscalation,
   resourceAvailable,
   resourcePool,
+  SECTIONS_SYSTEM,
+  eventSectionHint,
+  reconcileSections,
+  sectionId,
+  sectionUrgency,
 } from './decisions';
 export type {
   ActionType,

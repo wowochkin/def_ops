@@ -4,6 +4,7 @@ import { emptyPreparationDraft, type PreparationDraft } from '../../src/scenario
 import {
   advanceOperation,
   createOperation,
+  reconcileSections,
   defaultCommandScenario,
   type AssembledDecision,
   type CommandScenario,
@@ -25,7 +26,7 @@ export function dUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id' | 'sid
     sideId: over.sideId,
     echelon: over.echelon ?? 'BRIGADE',
     parentId: over.parentId ?? null,
-    directionId: over.directionId ?? 'dir-n',
+    directionId: 'directionId' in over ? over.directionId! : 'dir-n',
     name: over.name ?? over.id,
     service: over.service ?? 'GROUND',
     position: over.position ?? [30, 50],
@@ -145,7 +146,7 @@ export function decisionOperation(units?: readonly CommandUnit[]): OperationStat
     draft: decisionDraft(list),
   });
   state = { ...state, units: Object.fromEntries(list.map(unit => [unit.id, unit])) };
-  return state;
+  return reconcileSections(state);
 }
 
 export function officer(userId: string, area: StaffAreaId, sideId = 'red'): DecisionActor {

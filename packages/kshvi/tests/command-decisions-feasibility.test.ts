@@ -33,7 +33,7 @@ describe('исполнимость', () => {
         'r-n4': dUnit({ id: 'r-n4', sideId: 'red', directionId: 'dir-n' }),
       },
     }, [dirSection]);
-    const decision = draftOf({ id: 'a', sectionId: dirSection.id, actionTypeId: 'defend', unitIds: ['r-n1'], geometry: { kind: 'AREA', coordinates: [[30, 50], [30.1, 50], [30.1, 50.1]] } });
+    const decision = draftOf({ id: 'a', sectionId: dirSection.id, actionTypeId: 'defend', unitIds: ['r-n3'], geometry: { kind: 'AREA', coordinates: [[30, 50], [30.1, 50], [30.1, 50.1]] } });
     expect(decisionFeasibility(state, decision)).toEqual([]);
   });
   it('нет сил, нет цели, часть занята, не хватает ресурса, нет связи', () => {

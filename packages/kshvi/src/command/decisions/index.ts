@@ -10,6 +10,13 @@ export { centroid, distanceKm, geometryDistanceKm, geometryPoints } from './geo'
 export { boundsIssues, defaultAreaBounds, getAreaBounds, resourceAvailable, resourcePool } from './bounds';
 export { HARD_ISSUE_CODES, decisionFeasibility } from './feasibility';
 export { requiredEscalation } from './escalation';
+export {
+  SECTIONS_SYSTEM,
+  eventSectionHint,
+  reconcileSections,
+  sectionUrgency,
+} from './sections-system';
+export { sectionId } from './section-generator';
 export type {
   ActionType,
   AreaAssignment,
