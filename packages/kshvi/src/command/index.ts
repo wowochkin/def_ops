@@ -195,6 +195,18 @@ export {
   resolveActionType,
   type AgentToolCost,
   type AgentToolSlot,
+  nextPressure,
+  effortBudget,
+  nextAgentCycleAt,
+  planAgentCycle,
+  applyAgentPlan,
+  revealIntents,
+  intentReasonsOf,
+  type AgentCyclePlan,
+  type AgentIntent,
+  type AgentPosture,
+  type AgentPostureKind,
+  type PlannedDecision,
 } from './agents';
 export {
   FirstFrameError,

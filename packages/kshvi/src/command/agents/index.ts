@@ -1,4 +1,7 @@
 export { agentSides, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
+export { nextPressure, effortBudget, nextAgentCycleAt } from './pressure';
+export { planAgentCycle, applyAgentPlan } from './agent-cycle';
+export { revealIntents, intentReasonsOf } from './intent';
 export { COMMAND_AGENTS, AGENT_NORM_ROWS, unitHash, agentCycleSeed } from './coefficients';
 export { DECEPTION_SYSTEM, decoyContacts } from './deception';
 export { clusterContacts } from './clusters';
@@ -15,10 +18,15 @@ export {
   type AgentToolSlot,
 } from './agent-tools';
 export type {
+  AgentCyclePlan,
+  AgentIntent,
+  AgentPosture,
+  AgentPostureKind,
   AgentSideMemory,
   AgentTarget,
   AgentTargetKind,
   ContactClass,
+  PlannedDecision,
   ScoredTarget,
   SideController,
 } from './types';

@@ -1,3 +1,4 @@
+import type { AgentSideMemory } from '../agents/types';
 import { applyDecisionCommand } from '../decisions/apply-command';
 import type { DecisionActor, DecisionCommand } from '../decisions/types';
 import { OPERATION_SYSTEMS } from './systems';
@@ -156,6 +157,19 @@ function applyDecisionCommandFact(state: OperationState, fact: OperationFact): O
   return applyDecisionCommand(state, command, actor, { requestId, commandHash });
 }
 
+function applyAgentIntentFact(state: OperationState, fact: OperationFact): OperationState {
+  const sideId = fact.sideId;
+  if (!sideId) return state;
+  const memoryAfter = fact.payload.memoryAfter;
+  const withAgents =
+    memoryAfter && typeof memoryAfter === 'object'
+      ? { ...state, agents: { ...state.agents, [sideId]: memoryAfter as AgentSideMemory } }
+      : state;
+  const last = withAgents.journal[withAgents.journal.length - 1];
+  if (last !== undefined && factKey(last) === factKey(fact)) return withAgents;
+  return { ...withAgents, journal: [...withAgents.journal, fact] };
+}
+
 export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   break: applyBreakFact,
   'decision.assembled': applyDecisionCommandFact,
@@ -164,6 +178,7 @@ export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   'decision.rejected': applyDecisionCommandFact,
   'area.bounds': applyDecisionCommandFact,
   'area.assigned': applyDecisionCommandFact,
+  'agent.intent': applyAgentIntentFact,
 };
 
 export function replayOperation(
@@ -214,6 +229,7 @@ export function replayOperation(
     }
 
     if (fact.type in appliers) {
+      state = { ...state, clock: { ...state.clock, now: fact.at } };
       state = appliers[fact.type]!(state, fact);
       const last = state.journal[state.journal.length - 1];
       if (last === undefined || factKey(last) !== factKey(fact)) {

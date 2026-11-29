@@ -89,6 +89,17 @@ export function resolveActionType(slot: AgentToolSlot): ActionType {
   return action;
 }
 
+export function pickForSlot(
+  view: SideProjection,
+  slot: AgentToolSlot,
+  target: ScoredTarget,
+  busyUnitIds: ReadonlySet<string>,
+): Readonly<{ slot: AgentToolSlot; unitIds: readonly string[] }> | null {
+  const unitIds = pickNearestUnits(view, target.target.position, servicesForSlot(slot), busyUnitIds, slot);
+  if (unitIds.length === 0) return null;
+  return { slot, unitIds };
+}
+
 export function pickTool(
   view: SideProjection,
   target: ScoredTarget,

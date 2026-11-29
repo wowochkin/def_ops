@@ -184,6 +184,9 @@ function proposeCommand(state: OperationState, command: Extract<DecisionCommand,
 
 function acceptCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'accept' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {
   const decision = loadDecision(state, command.decisionId, actor);
+  if (decision.status === 'ACCEPTED') {
+    return state;
+  }
   if (decision.status !== 'DRAFT' && decision.status !== 'PROPOSED') {
     throw new Error(`Решение в состоянии ${decision.status} не редактируется`);
   }
