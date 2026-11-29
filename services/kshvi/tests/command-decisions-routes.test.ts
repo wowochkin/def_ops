@@ -182,6 +182,7 @@ describe('маршрут команд решений', { timeout: 300_000 }, () 
 
   it('офицер не может командовать за командующего: setBounds и return — 403, accept вне границ — 403', async () => {
     await expect(post(officerSession, { type: 'setBounds', bounds: someBounds }, 'k5')).rejects.toMatchObject({ status: 403 });
+    await expect(post(officerSession, { type: 'return', decisionId: 'dec:red:a', bounds: someBounds }, 'k5-return-officer')).rejects.toMatchObject({ status: 403 });
     const wide = await post(officerSession, assembleDirections({ unitIds: ['r-n1', 'r-n2'] }), 'k6');
     await expect(post(officerSession, { type: 'accept', decisionId: wide.decisionId }, 'k7')).rejects.toMatchObject({ status: 403 });
     expect(await post(commanderSession, { type: 'accept', decisionId: wide.decisionId }, 'k8')).toMatchObject({ status: 'ACCEPTED' });

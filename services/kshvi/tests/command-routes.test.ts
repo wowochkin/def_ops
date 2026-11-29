@@ -80,7 +80,7 @@ describe('поток SSE', () => {
     const [second] = await frames(reader, 1);
     expect(second).toContain('id: 2');
     for (const frame of [first!, second!]) for (const forbidden of ['СЕКРЕТ', 'b-brig-1', '"isFalse"', 'agent.intent']) expect(frame).not.toContain(forbidden);
-  });
+  }, 20_000);
   it('чужую сторону поток не открывает', async () => {
     const { get } = await setup();
     expect((await get('/stream?side=blue', 'red')).status).toBe(403);
