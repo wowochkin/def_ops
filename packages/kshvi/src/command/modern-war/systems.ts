@@ -9,6 +9,7 @@ import { engageThreat, executeAirSortieOrder, expireLaunchSignatures, regenerate
 import { executeArtilleryFireOrder, processCounterBatteryFires } from './fires';
 import { executeMissileStrikeOrder, processAmbientMissileStrikes } from './strikes';
 import { MINES_SYSTEM } from './mines';
+import { SABOTAGE_SYSTEM } from './sabotage';
 import { SATELLITE_SYSTEM } from './satellite';
 import { EW_SYSTEM } from './ew';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
@@ -359,5 +360,5 @@ export const MODERN_WAR_SYSTEMS: readonly OperationSystem[] = [
   MINES_SYSTEM,
   EW_SYSTEM,
   SATELLITE_SYSTEM,
-  passthrough('sabotage'),
+  SABOTAGE_SYSTEM,
 ];
