@@ -60,12 +60,14 @@ function majorEventBroken(
 ): boolean {
   if (leaves.length === 0) return false;
   const leafIds = new Set(leaves.map(unit => unit.id));
-  return state.events.some(
-    event =>
-      isMajorEvent(event)
-      && inOpenClosedInterval(event.at, sinceAt, now)
-      && eventPayloadUnitIds(event).some(id => leafIds.has(id)),
-  );
+  const sinceMs = parseMs(sinceAt);
+  const nowMs = parseMs(now);
+  return state.events.some(event => {
+    if (!isMajorEvent(event)) return false;
+    const atMs = parseMs(event.at);
+    if (atMs < sinceMs || atMs > nowMs) return false;
+    return eventPayloadUnitIds(event).some(id => leafIds.has(id));
+  });
 }
 
 function objectiveBroken(
