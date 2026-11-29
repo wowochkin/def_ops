@@ -269,16 +269,12 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
 }
 
 export function reconcileSections(state: OperationState, emit?: StepContext['emit']): OperationState {
-  const next = reconcileSectionsInner(state, emit);
-  if (process.env.VITEST) {
-    return next;
-  }
-  return ensureTypicalVariants(next);
+  return ensureTypicalVariants(reconcileSectionsInner(state, emit));
 }
 
 export const SECTIONS_SYSTEM: OperationSystem = {
   id: 'sections',
   step(state, ctx) {
-    return reconcileSectionsInner(state, ctx.emit);
+    return reconcileSections(state, ctx.emit);
   },
 };

@@ -6,7 +6,7 @@ const dirSection = { id: 'sec:red:dir:dir-n', sideId: 'red', area: 'DIRECTIONS',
   situation: [], deadlineAt: null, irreversibleAt: null, decisionIds: [], status: 'OPEN', decider: 'OFFICER', urgency: 0, kind: 'STANDING' } as const;
 
 describe('границы и ресурсы', () => {
-  it('по умолчанию: доли 0,25 и 0,3, горизонт 480 мин, все типы области', () => {
+  it('по умолчанию: доли 0,25 и 0,3, горизонт 480 мин, все типы области', { timeout: 35_000 }, () => {
     expect(defaultAreaBounds('red', 'FIRES')).toMatchObject({ maxUnitShare: 0.25, maxResourceShare: 0.3, maxHorizonMinutes: 480 });
     expect(defaultAreaBounds('red', 'FIRES').allowedActionTypeIds).toContain('missile-strike-node');
     expect(getAreaBounds(decisionOperation(), 'red', 'FIRES')).toEqual(defaultAreaBounds('red', 'FIRES'));

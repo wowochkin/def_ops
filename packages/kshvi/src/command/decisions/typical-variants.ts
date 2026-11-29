@@ -3,6 +3,7 @@ import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { actionTypeById, AREA_SERVICES, AREA_TYPICAL_ACTION_IDS } from './action-types';
 import { getAreaBounds, resourceAvailable } from './bounds';
 import { evaluateDecision } from './evaluate';
+import { isForecastRunning } from './forecast';
 import { centroid } from './geo';
 import { DECISION_RULES } from './rules';
 import { TYPICAL_VARIANT_USER, type AssembledDecision, type DecisionGeometry, type DecisionSection } from './types';
@@ -123,6 +124,9 @@ function buildTypicalVariant(
 }
 
 export function ensureTypicalVariants(state: OperationState): OperationState {
+  if (isForecastRunning()) {
+    return state;
+  }
   let decisions = { ...state.decisions };
   const perSection = DECISION_RULES.variants.perSection;
 

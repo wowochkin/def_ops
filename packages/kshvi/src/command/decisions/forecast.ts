@@ -65,38 +65,20 @@ function durationMinutes(state: OperationState, decision: AssembledDecision): nu
   return Math.round(maxTravel + delivery);
 }
 
-function unitArrives(
-  stateBefore: OperationState,
-  stateAfter: OperationState,
-  decision: AssembledDecision,
-  unitId: string,
-  horizon: number,
-): boolean {
-  if (!decision.geometry) return true;
-  const radius = DECISION_RULES.forecast.arrivalRadiusKm;
-  const unitAfter = stateAfter.units[unitId];
-  if (unitAfter && unitAfter.personnel.strength > 0
-    && nearestGeometryKm(unitAfter.position, decision.geometry) <= radius) {
-    return true;
-  }
-  const unit = stateBefore.units[unitId];
-  if (!unit || unit.personnel.strength <= 0) return false;
-  const dist = nearestGeometryKm(unit.position, decision.geometry);
-  const speed = unit.speedKmh ?? DECISION_RULES.forecast.defaultSpeedKmh;
-  const travelMinutes = Math.round((dist / speed) * 60 + DECISION_RULES.delivery.connectedMinutes);
-  return travelMinutes <= horizon;
+let forecastRunning = false;
+
+export function isForecastRunning(): boolean {
+  return forecastRunning;
 }
 
-function arrivalShare(
-  stateBefore: OperationState,
-  stateAfter: OperationState,
-  decision: AssembledDecision,
-  horizon: number,
-): number {
+function arrivalShare(stateAfter: OperationState, decision: AssembledDecision): number {
   if (!decision.geometry || decision.unitIds.length === 0) return 1;
+  const radius = DECISION_RULES.forecast.arrivalRadiusKm;
   let arrived = 0;
   for (const unitId of decision.unitIds) {
-    if (unitArrives(stateBefore, stateAfter, decision, unitId, horizon)) {
+    const unit = stateAfter.units[unitId];
+    if (!unit || unit.personnel.strength <= 0) continue;
+    if (nearestGeometryKm(unit.position, decision.geometry) <= radius) {
       arrived += 1;
     }
   }
@@ -181,29 +163,34 @@ export function forecastDecision(
   decision: AssembledDecision,
   conflictsWith: readonly string[],
 ): DecisionForecast {
-  const section = findSection(state, decision.sectionId);
-  const area = section?.area ?? decision.assembledBy.area ?? 'DIRECTIONS';
-  const bounds = getAreaBounds(state, decision.sideId, area);
-  const horizon = Math.min(bounds.maxHorizonMinutes, DECISION_RULES.forecast.maxHorizonMinutes);
+  forecastRunning = true;
+  try {
+    const section = findSection(state, decision.sectionId);
+    const area = section?.area ?? decision.assembledBy.area ?? 'DIRECTIONS';
+    const bounds = getAreaBounds(state, decision.sideId, area);
+    const horizon = Math.min(bounds.maxHorizonMinutes, DECISION_RULES.forecast.maxHorizonMinutes);
 
-  const base = simulateAhead(state, horizon);
-  const withDecision = simulateAhead(state, horizon, [{ ...decision, status: 'ACCEPTED' }]);
+    const base = simulateAhead(state, horizon);
+    const withDecision = simulateAhead(state, horizon, [{ ...decision, status: 'ACCEPTED' }]);
 
-  const lossesPersonnel = Math.max(
-    0,
-    personnelLosses(withDecision.units, decision.unitIds) - personnelLosses(base.units, decision.unitIds),
-  );
-  const arrival = arrivalShare(state, withDecision, decision, horizon);
-  const comms = commsFactor(state, decision.unitIds);
-  const loss = lossShare(withDecision, decision.unitIds);
-  const successProbability = clamp01(arrival * comms * (1 - loss));
+    const lossesPersonnel = Math.max(
+      0,
+      personnelLosses(withDecision.units, decision.unitIds) - personnelLosses(base.units, decision.unitIds),
+    );
+    const arrival = arrivalShare(withDecision, decision);
+    const comms = commsFactor(state, decision.unitIds);
+    const loss = lossShare(withDecision, decision.unitIds);
+    const successProbability = clamp01(arrival * comms * (1 - loss));
 
-  return {
-    successProbability,
-    lossesPersonnel,
-    resourceSpent: decision.resourceAmount ?? 0,
-    durationMinutes: durationMinutes(state, decision),
-    affectedIndicatorIds: affectedIndicatorIds(base, withDecision, decision.sideId, DECISION_RULES.forecast.maxIndicators),
-    affectedSectionIds: affectedSectionIds(state, decision, conflictsWith),
-  };
+    return {
+      successProbability,
+      lossesPersonnel,
+      resourceSpent: decision.resourceAmount ?? 0,
+      durationMinutes: durationMinutes(state, decision),
+      affectedIndicatorIds: affectedIndicatorIds(base, withDecision, decision.sideId, DECISION_RULES.forecast.maxIndicators),
+      affectedSectionIds: affectedSectionIds(state, decision, conflictsWith),
+    };
+  } finally {
+    forecastRunning = false;
+  }
 }

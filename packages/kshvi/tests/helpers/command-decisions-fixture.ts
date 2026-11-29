@@ -4,6 +4,7 @@ import { emptyPreparationDraft, type PreparationDraft } from '../../src/scenario
 import {
   advanceOperation,
   createOperation,
+  ensureTypicalVariants,
   reconcileSectionsInner,
   defaultCommandScenario,
   type AssembledDecision,
@@ -144,8 +145,13 @@ function decisionDraft(units: readonly CommandUnit[]): PreparationDraft {
   };
 }
 
+let cachedDefaultOperation: OperationState | null = null;
+
 export function decisionOperation(units?: readonly CommandUnit[]): OperationState {
   const list = units ?? defaultUnits();
+  if (units === undefined && cachedDefaultOperation) {
+    return structuredClone(cachedDefaultOperation);
+  }
   let state = createOperation({
     sessionId: 's',
     mode: 'TEAM_VS_COMPUTER',
@@ -153,7 +159,12 @@ export function decisionOperation(units?: readonly CommandUnit[]): OperationStat
     draft: decisionDraft(list),
   });
   state = { ...state, units: Object.fromEntries(list.map(unit => [unit.id, unit])) };
-  return reconcileSectionsInner(state);
+  state = reconcileSectionsInner(state);
+  if (units === undefined) {
+    state = ensureTypicalVariants(state);
+    cachedDefaultOperation = state;
+  }
+  return structuredClone(state);
 }
 
 export function officer(userId: string, area: StaffAreaId, sideId = 'red'): DecisionActor {

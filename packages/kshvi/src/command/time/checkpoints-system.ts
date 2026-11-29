@@ -49,7 +49,7 @@ function eventPayloadUnitIds(event: OperationEvent): readonly string[] {
   if (Array.isArray(fromPayload) && fromPayload.every(id => typeof id === 'string')) {
     return fromPayload as string[];
   }
-  return event.affectedUnitIds;
+  return event.affectedUnitIds ?? [];
 }
 
 function majorEventBroken(

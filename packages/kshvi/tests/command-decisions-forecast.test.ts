@@ -6,7 +6,8 @@ const target = { kind: 'AREA', coordinates: [[30, 50.2], [30.1, 50.2], [30.1, 50
 
 describe('прогноз решения', () => {
   it('часть, успевающая к цели, даёт вероятность выше, чем часть без связи', { timeout: 60_000 }, () => {
-    const state = decisionOperation([dUnit({ id: 'ok', sideId: 'red', position: [30, 50.1] }), dUnit({ id: 'dead', sideId: 'red', position: [30, 50.1], comms: 'LOST' })]);
+    const inside: [number, number] = [30, 50.2];
+    const state = decisionOperation([dUnit({ id: 'ok', sideId: 'red', position: inside }), dUnit({ id: 'dead', sideId: 'red', position: inside, comms: 'LOST' })]);
     const make = (id: string) => draftOf({ id: `d-${id}`, sectionId: 'sec:red:dir:dir-n', actionTypeId: 'attack', unitIds: [id], geometry: target });
     const good = forecastDecision(state, make('ok'), []);
     const bad = forecastDecision(state, make('dead'), []);
