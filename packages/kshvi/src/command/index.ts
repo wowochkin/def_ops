@@ -21,13 +21,20 @@ export { BASE_INDICATOR_COMPUTERS, computeIndicators, type IndicatorComputeInput
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export {
+  AREA_EVENT_CATEGORY,
+  AREA_UNIT_SERVICES,
   COMMAND_FLOW,
   FLOW_NORM_ROWS,
+  applyOperationEvent,
+  areaLoadWeights,
   appendFact,
+  buildCommandEventTemplates,
+  buildEventChanges,
   ensureFlow,
   isMajorEvent,
   makeOperationEvent,
   markerLine,
+  pickEventUnit,
   MAJOR_EVENT_KINDS,
   seedOperationFlow,
 } from './time';
