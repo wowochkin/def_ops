@@ -1,8 +1,10 @@
+import type { DecisionFailure } from '../decisions/types';
 import { skyDensityAt } from '../modern-war/sky';
-import type { CommandUnit, OperationState, OperationSystem } from '../operation/types';
+import type { CommandUnit, OperationState, OperationSystem, StepContext } from '../operation/types';
 import { COMMAND_MORALE } from './coefficients';
 import { aggregateParentMorale, emptyMoraleTrack, isMoraleLeaf } from './initial-morale';
 import { isEncircled, moraleSignals, type MoraleSignal } from './morale-inputs';
+import { moraleRefusalText } from './refusal';
 import type { CommandMoraleState, MoraleCauseId, UnitMoraleTrack } from './types';
 
 type CauseEntry = Readonly<{ cause: MoraleCauseId; delta: number; ref: string | null }>;
@@ -199,6 +201,88 @@ function stepContributions(
   return { track: nextTrack, entries, stepSignals };
 }
 
+function updateBelowRefusalSince(
+  track: UnitMoraleTrack,
+  morale: number | null,
+  nowIso: string,
+): UnitMoraleTrack {
+  if (morale === null) {
+    return { ...track, belowRefusalSince: null };
+  }
+  const { threshold } = COMMAND_MORALE.refusal;
+  if (morale >= threshold) {
+    return { ...track, belowRefusalSince: null };
+  }
+  return { ...track, belowRefusalSince: track.belowRefusalSince ?? nowIso };
+}
+
+function refusingUnitIds(
+  state: OperationState,
+  tracks: Readonly<Record<string, UnitMoraleTrack>>,
+): readonly string[] {
+  const { minMinutes } = COMMAND_MORALE.refusal;
+  const nowMs = Date.parse(state.clock.now);
+  const out: string[] = [];
+  for (const unitId of Object.keys(state.units).sort((a, b) => a.localeCompare(b))) {
+    if (!isMoraleLeaf(state, unitId)) continue;
+    const unit = state.units[unitId]!;
+    if (unit.morale === null) continue;
+    const since = tracks[unitId]?.belowRefusalSince;
+    if (!since) continue;
+    if (nowMs - Date.parse(since) >= minMinutes * 60_000) out.push(unitId);
+  }
+  return out;
+}
+
+function applyMoraleRefusals(
+  state: OperationState,
+  ctx: StepContext,
+): OperationState {
+  const tracks = state.morale?.tracks;
+  if (!tracks) return state;
+
+  const refusing = new Set(refusingUnitIds(state, tracks));
+  if (refusing.size === 0) return state;
+
+  let decisions = { ...state.decisions };
+  let units = { ...state.units };
+  const refusals = { ...state.morale!.refusals };
+
+  for (const [decisionId, decision] of Object.entries(state.decisions)) {
+    if (decision.status !== 'DELIVERED' && decision.status !== 'EXECUTING') continue;
+    const unitIds = decision.unitIds.filter(unitId => refusing.has(unitId));
+    if (unitIds.length === 0) continue;
+
+    const refusingUnits = unitIds.map(unitId => units[unitId]!);
+    const text = moraleRefusalText(refusingUnits);
+    const failure: DecisionFailure = { code: 'MORALE_REFUSAL', unitIds, text };
+
+    decisions[decisionId] = { ...decision, status: 'FAILED', failure };
+    refusals[decision.sideId] = (refusals[decision.sideId] ?? 0) + 1;
+
+    for (const unitId of unitIds) {
+      const unit = units[unitId];
+      if (unit?.activeDecisionId === decisionId) {
+        units[unitId] = { ...unit, activeDecisionId: null };
+      }
+    }
+
+    ctx.emit({
+      at: state.clock.now,
+      type: 'decision.failed',
+      sideId: decision.sideId,
+      payload: { decisionId, cause: 'MORALE_REFUSAL', unitIds, text },
+    });
+  }
+
+  return {
+    ...state,
+    units,
+    decisions,
+    morale: { ...state.morale!, refusals },
+  };
+}
+
 export const MORALE_SYSTEM: OperationSystem = {
   id: 'morale',
   step(state, ctx) {
@@ -225,7 +309,7 @@ export const MORALE_SYSTEM: OperationSystem = {
       );
 
       if (unit.morale === null) {
-        tracks[unitId] = track1;
+        tracks[unitId] = updateBelowRefusalSince(track1, null, state.clock.now);
         continue;
       }
 
@@ -265,13 +349,13 @@ export const MORALE_SYSTEM: OperationSystem = {
       }
 
       units[unitId] = { ...unit, morale: nextMorale };
-      tracks[unitId] = {
+      tracks[unitId] = updateBelowRefusalSince({
         ...track1,
         pending,
         pendingCauses: causesOnTrack,
         sinceCheckpoint: merged.sinceCheckpoint,
         lastEmitted: lastEmittedNext,
-      };
+      }, nextMorale, state.clock.now);
     }
 
     let nextMorale: CommandMoraleState = {
@@ -293,6 +377,7 @@ export const MORALE_SYSTEM: OperationSystem = {
       };
     }
 
-    return aggregateParentMorale({ ...state, units, morale: nextMorale });
+    const stepped = aggregateParentMorale({ ...state, units, morale: nextMorale });
+    return applyMoraleRefusals(stepped, ctx);
   },
 };

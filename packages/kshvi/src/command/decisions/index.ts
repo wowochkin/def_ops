@@ -42,6 +42,7 @@ export type {
   DecisionActor,
   DecisionCommand,
   DecisionDispatch,
+  DecisionFailure,
   DecisionForecast,
   DecisionGeometry,
   DecisionSection,
