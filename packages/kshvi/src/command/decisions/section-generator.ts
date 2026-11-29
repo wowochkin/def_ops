@@ -43,7 +43,7 @@ function directionSituation(state: OperationState, sideId: string, directionId: 
 
 function averageKnownFuel(state: OperationState, sideId: string): number | null {
   const known = Object.values(state.units)
-    .filter(unit => unit.sideId === sideId && unit.service === 'LOGISTICS')
+    .filter(unit => unit.sideId === sideId)
     .map(unit => unit.stocks.fuelKm)
     .filter((value): value is number => value !== null);
   if (known.length === 0) return null;
