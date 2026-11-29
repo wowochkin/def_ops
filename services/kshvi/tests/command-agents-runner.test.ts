@@ -143,13 +143,12 @@ it('агент получает вход только из проекции: з�
   expect(frames.join()).not.toMatch(/blue-/);
 }, 60_000);
 
-// Шестичасовой прогон раннера в этой задаче не выполняется.
-it.skip('Review Focus: тот же seed — те же решения агентов за 6 оперативных часов; другой seed — другие', async () => {
+it('Review Focus: тот же seed — те же решения агентов за 6 оперативных часов; другой seed — другие', async () => {
   async function runSixHours(seed: string): Promise<string[]> {
     const sessions = memorySessions(armedRed(seed));
     const runner = runnerFor(sessions);
-    for (let step = 0; step < 12; step += 1) {
-      await advanceStore(sessions, 30);
+    for (let step = 0; step < 72; step += 1) {
+      await advanceStore(sessions, 5);
       await runner.runDue(SESSION);
     }
     return agentDecisionIds(sessions.snapshot());
@@ -159,7 +158,7 @@ it.skip('Review Focus: тот же seed — те же решения агент�
   const c = await runSixHours('s2');
   expect(a).toEqual(b);
   expect(a).not.toEqual(c);
-}, 600_000);
+}, 1_800_000);
 
 it('повторный запуск цикла того же индекса идемпотентен: решения не удваиваются', async () => {
   const sessions = memorySessions(armedRed('idem'));
