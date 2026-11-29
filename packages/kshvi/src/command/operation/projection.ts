@@ -2,6 +2,7 @@ import type { CheckpointSideSummary } from '../time/types';
 import type { CommandMode, CommandScenario } from '../command-scenario';
 import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 import { type IndicatorValue, computeIndicators } from '../indicators/compute';
+import { projectContacts, projectSky, projectTerrain } from '../modern-war/projection';
 import { ownScenarioView } from './hidden';
 import type {
   CommandUnit,
@@ -37,11 +38,6 @@ export type SideProjection = Readonly<{
   checkpoint: CheckpointSideSummary | null;
 }>;
 
-function stripContact(contact: Contact): Omit<Contact, 'isFalse'> {
-  const { isFalse: _removed, ...rest } = contact;
-  return rest;
-}
-
 function stripReport(report: Report): Omit<Report, 'isFalse'> {
   const { isFalse: _removed, ...rest } = report;
   return rest;
@@ -66,9 +62,9 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     ownUnits: Object.values(state.units)
       .filter(unit => unit.sideId === sideId)
       .map(unit => structuredClone(unit)),
-    contacts: (state.knowledge[sideId] ?? []).map(contact => stripContact(structuredClone(contact))),
-    terrain: structuredClone(state.terrain),
-    sky: structuredClone(state.sky),
+    contacts: projectContacts(structuredClone(state.knowledge[sideId] ?? [])),
+    terrain: projectTerrain(state, sideId),
+    sky: projectSky(state, sideId),
     reports: (state.reports[sideId] ?? []).map(report => stripReport(structuredClone(report))),
     events: state.events
       .filter(event => event.sideIds.includes(sideId))

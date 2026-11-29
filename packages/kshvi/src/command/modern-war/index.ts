@@ -1,4 +1,5 @@
 export { MODERN_WAR, MODERN_WAR_NORM_ROWS } from './coefficients';
+export { projectContacts, projectSky, projectTerrain } from './projection';
 export {
   closeDeadSections,
   damageUnit,
