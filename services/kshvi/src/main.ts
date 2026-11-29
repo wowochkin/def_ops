@@ -14,7 +14,7 @@ import { FileExpositionRepository } from './exposition/exposition-repository';
 import { createFileExpositionService } from './exposition/exposition-runtime';
 import { publishChainEvent, SubscriptionService } from './http/subscription-service';
 import { CommandSessionService, exerciseDraftSource } from './command/command-session-service';
-import { createCommandSessionLifecycle, restoreCommandSessions } from './app';
+import { createProductionCommandSessionLifecycle, restoreCommandSessions } from './app';
 import { toOperationWeather } from './command/operation-weather';
 
 const environmentStore = new EnvironmentSnapshotStore(env('KSHVI_ENVIRONMENT_DIR', './data/kshvi/environment'));
@@ -58,7 +58,7 @@ const command = new CommandSessionService({
   },
 });
 const organizationId = env('KSHVI_ORGANIZATION_ID', 'default');
-const { lifecycle: commandLifecycle, agentRunner } = createCommandSessionLifecycle(command, persistence.exerciseStore);
+const { lifecycle: commandLifecycle, agentRunner } = createProductionCommandSessionLifecycle(command, persistence.exerciseStore);
 await restoreCommandSessions(persistence.exerciseStore, organizationId, commandLifecycle);
 const port = Number(env('PORT', '8105'));
 const production = await loadConfiguredProductionRuntime({

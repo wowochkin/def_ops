@@ -73,24 +73,9 @@ export type BuildRouterOptions = {
 export function createCommandSessionLifecycle(
   command: CommandSessionService,
   exerciseStore: ExerciseStore,
-): Readonly<{ lifecycle: CommandSessionLifecycle; agentRunner: CommandAgentRunner }> {
+  agentRunner?: CommandAgentRunner,
+): CommandSessionLifecycle {
   let lifecycleRef!: CommandSessionLifecycle;
-  const rustWorker = new RustWorker();
-  const agentRunner = new CommandAgentRunner({
-    engine: rustWorker,
-    sessions: {
-      read: async sessionId => {
-        const meta = lifecycleRef.sessionContext(sessionId);
-        if (!meta) return null;
-        return command.loadOperation(meta.organizationId, sessionId);
-      },
-      update: async (sessionId, fn) => {
-        const meta = lifecycleRef.sessionContext(sessionId);
-        if (!meta) throw new Error(`Сеанс «${sessionId}» не зарегистрирован`);
-        return command.mutate(meta.organizationId, meta.exerciseId, sessionId, fn);
-      },
-    },
-  });
   lifecycleRef = new CommandSessionLifecycle({
     loadOperation: sessionId => {
       const meta = lifecycleRef.sessionContext(sessionId);
@@ -130,9 +115,34 @@ export function createCommandSessionLifecycle(
         if (!meta) return Promise.resolve(undefined);
         return command.weatherSamplerForAdvance(state, untilAt);
       },
-      onStep: () => { void agentRunner.runDue(sessionId); },
+      ...(agentRunner ? { onStep: () => { void agentRunner.runDue(sessionId); } } : {}),
     }),
   });
+  return lifecycleRef;
+}
+
+export function createProductionCommandSessionLifecycle(
+  command: CommandSessionService,
+  exerciseStore: ExerciseStore,
+): Readonly<{ lifecycle: CommandSessionLifecycle; agentRunner: CommandAgentRunner }> {
+  let lifecycleRef!: CommandSessionLifecycle;
+  const rustWorker = new RustWorker();
+  const agentRunner = new CommandAgentRunner({
+    engine: rustWorker,
+    sessions: {
+      read: async sessionId => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) return null;
+        return command.loadOperation(meta.organizationId, sessionId);
+      },
+      update: async (sessionId, fn) => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) throw new Error(`Сеанс «${sessionId}» не зарегистрирован`);
+        return command.mutate(meta.organizationId, meta.exerciseId, sessionId, fn);
+      },
+    },
+  });
+  lifecycleRef = createCommandSessionLifecycle(command, exerciseStore, agentRunner);
   return { lifecycle: lifecycleRef, agentRunner };
 }
 
@@ -151,7 +161,7 @@ export async function restoreCommandSessions(
 
 export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle }: BuildRouterOptions): Router {
   const router = new Router();
-  const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore).lifecycle : undefined);
+  const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
   const commands = suppliedCommands ?? new CommandService({
     eventSink: event => publishChainEvent(subscriptions, event),
     ...(lifecycle ? { commandModeOf: async (sessionId: string) => lifecycle!.isCommandSession(sessionId) } : {}),
