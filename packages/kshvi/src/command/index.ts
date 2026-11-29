@@ -136,10 +136,12 @@ export {
   aggregateParentMorale,
   emptyMoraleTrack,
   initialMoraleFromPsych,
+  isEncircled,
   isMoraleLeaf,
+  moraleSignals,
   seedOperationMorale,
 } from './morale';
-export type { CommandMoraleState, MoraleBandId, MoraleCauseId, UnitMoraleTrack } from './morale';
+export type { CommandMoraleState, MoraleBandId, MoraleCauseId, MoraleSignal, UnitMoraleTrack } from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   FirstFrameError,
