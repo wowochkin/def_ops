@@ -6,6 +6,7 @@ import { damageUnit, destroyNode, emitPhenomenon } from './phenomenon';
 import { markOrderFired, pendingModernOrders, type ModernOrder } from './orders';
 import { ensureModernWar } from './seed';
 import { engageThreat, executeAirSortieOrder, expireLaunchSignatures, regenerateStrikePools } from './air';
+import { executeMissileStrikeOrder, processAmbientMissileStrikes } from './strikes';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
 import type { AssetKey, Pool, ReconSortie } from './types';
 
@@ -287,6 +288,8 @@ function executePendingOrder(state: OperationState, ctx: StepContext, order: Mod
       working = executeAirSortieOrder(working, ctx, order);
       return working;
     }
+    case 'MISSILE_STRIKE':
+      return executeMissileStrikeOrder(state, ctx, order);
     default:
       return markOrderFired(state, order.decisionId);
   }
@@ -337,7 +340,8 @@ const STRIKES_SYSTEM: OperationSystem = {
       working = ensureModernWar(executePendingOrder(working, ctx, order));
     }
     working = ensureModernWar(processReconSorties(working, ctx));
-    return ensureModernWar(processAmbientLoitering(working, ctx));
+    working = ensureModernWar(processAmbientLoitering(working, ctx));
+    return ensureModernWar(processAmbientMissileStrikes(working, ctx));
   },
 };
 

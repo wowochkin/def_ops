@@ -35,6 +35,7 @@ export {
 } from './air';
 export { MODERN_ACTION_MAP, markOrderFired, pendingModernOrders, type ModernActionKind, type ModernOrder } from './orders';
 export { MODERN_WAR_SYSTEMS } from './systems';
+export { isStandoff, knownNodeIds, maxRetaliationKm, executeMissileStrikeOrder, processAmbientMissileStrikes } from './strikes';
 export type {
   ModernWarState,
   ModernWarSeedInput,

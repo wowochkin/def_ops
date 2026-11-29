@@ -2,12 +2,8 @@ import { distanceToLineKm } from '../time/geo';
 import type { Contact, OperationState } from '../operation/types';
 import { MODERN_WAR } from './coefficients';
 import { polylineCrossesPolygon } from './geo';
+import { knownNodeIds } from './strikes';
 import type { InfrastructureNode, SkyState, TerrainOverlay, TerrainZone } from './types';
-
-function knownNodeIds(state: OperationState, sideId: string): readonly string[] {
-  const nodes = state.terrain.nodes ?? [];
-  return nodes.filter(node => node.sideId === sideId || node.kind === 'BRIDGE').map(node => node.id);
-}
 
 function zoneVisibility(zone: TerrainZone, sideId: string): 'KNOWN' | 'SUSPECTED' | null {
   if (zone.public) return 'KNOWN';
