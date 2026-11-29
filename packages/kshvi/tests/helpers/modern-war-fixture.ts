@@ -99,8 +99,6 @@ export function mwOperation(
     ...referenceCommandScenario(AT),
     majorEvents: [],
     skyAreas: [],
-    directions: [],
-    staffAreas: [],
     modernAssets: assetsToScenario(patch?.assets),
     sides: [
       { sideId: 'red', playable: true, agentBoldness: 'BOLD' as const },

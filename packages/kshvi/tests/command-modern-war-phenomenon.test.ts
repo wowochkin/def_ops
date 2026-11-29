@@ -74,7 +74,7 @@ describe('узлы и явления', () => {
     });
     expect(ctx.facts.map(f => f.type)).toEqual(expect.arrayContaining(['decision.failed', 'section.closed']));
     expect(state.decisions.d1!.status).toBe('FAILED');
-    expect(state.sections.red![0]!.status).toBe('DEAD');
+    expect(state.sections.red!.find(section => section.id === 's1')!.status).toBe('DEAD');
     expect(state.units.u1).toMatchObject({ activeDecisionId: null, route: null, personnel: { strength: 0 } });
     expect(state.events.at(-1)).toMatchObject({ id: 'sab-1', kind: 'SABOTAGE', sideIds: ['red'] });
   });
@@ -96,7 +96,7 @@ describe('узлы и явления', () => {
     const next = advanceOperation(state, '2030-01-01T06:30:00Z');
     expect(next.units.u1!.position).toEqual([30, 50]);
     expect(next.decisions.d1!.status).toBe('FAILED');
-    expect(next.sections.red![0]!.status).toBe('DEAD');
+    expect(next.sections.red!.find(section => section.id === 's1')!.status).toBe('DEAD');
     expect(computeIndicators(next, 'red').every(item => item.value === null || Number.isFinite(item.value))).toBe(true);
     const a = destroyNode(withDecision(), 'br', 'ракета', AT).state;
     const b = destroyNode(a, 'br', 'затопление', AT).state;
