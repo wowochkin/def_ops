@@ -4,6 +4,7 @@ import type { ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
 import { KSHVI_ROUTE_PREFIX } from '../http/router';
 import { routeHandler, routeParticipant } from '../http/route-auth';
+import type { CommandSessionLifecycle } from './command-lifecycle';
 import { type CommandActor, type CommandSessionService } from './command-session-service';
 
 const base = `${KSHVI_ROUTE_PREFIX}/exercises/:exerciseId/sessions/:sessionId/command`;
@@ -35,8 +36,16 @@ function writeRevoked(ctx: Ctx): void {
   ctx.res.end();
 }
 
-export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService }): void {
-  const { sessions, command } = options;
+export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle }): void {
+  const { sessions, command, lifecycle } = options;
+
+  if (lifecycle) {
+    router.post(`${base}/start`, routeHandler(async ctx => {
+      await routeParticipant(ctx, sessions, 'command:decide');
+      const sessionId = ctx.params.sessionId;
+      return lifecycle.start(sessionId);
+    }));
+  }
 
   router.get(`${base}/projection`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');

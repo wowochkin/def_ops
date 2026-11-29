@@ -16,6 +16,7 @@ import {
   type ExerciseStore,
   type SavePreparationInput,
 } from '../store/exercise-store';
+import type { CommandSessionLifecycle } from '../command/command-lifecycle';
 import { exercisePayloadAccess, projectExerciseCard } from '../store/exercise-projection';
 import type { ExerciseConfirmationInput, ExerciseEvidenceService } from '../store/exercise-evidence-service';
 import type { InitialSituationMapModel } from '@def-ops/kshvi';
@@ -76,9 +77,10 @@ export function registerExerciseRoutes(router: Router, options: {
   store: ExerciseStore;
   sessions: SessionManager;
   evidence?: ExerciseEvidenceService;
+  lifecycle?: CommandSessionLifecycle;
   onSessionCreated?: (actor: ExerciseActor, exerciseId: string, session: ExerciseSession) => Promise<void>;
 }): void {
-  const { store, sessions, evidence, onSessionCreated } = options;
+  const { store, sessions, evidence, lifecycle, onSessionCreated } = options;
   const participant = async (ctx: Ctx, action: string, mutation = false): Promise<ExerciseActor & Pick<ParticipantContext, 'activeRole' | 'authorities'> & { participant: ParticipantContext }> => {
     const current = await sessions.authenticate(tokenOf(ctx));
     authorize(current, { action, organizationId: current.organizationId, scope: 'organization' });
@@ -250,6 +252,7 @@ export function registerExerciseRoutes(router: Router, options: {
     const actor = await participant(ctx, 'exercise:conduct', true);
     const body = await ctx.json<CreateSessionInput>();
     const session = await store.createSession(actor, exerciseId(ctx), body);
+    if (lifecycle) lifecycle.registerSession({ ...session, organizationId: actor.organizationId });
     if (session.commandMode !== null && onSessionCreated) {
       await onSessionCreated(actor, exerciseId(ctx), session);
     }

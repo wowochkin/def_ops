@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { SessionManager, InMemorySessionStore } from '../src/auth/sessions';
 import { ensureDevelopmentAccount } from '../src/auth/development-account';
-import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES } from '../src/auth/command-roles';
+import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES, TECHNICAL_OPS_AUTHORITIES } from '../src/auth/command-roles';
 
 it('учётная запись разработки получает роли командующего и офицера штаба', async () => {
   const sessions = new SessionManager({ store: new InMemorySessionStore() });
@@ -11,6 +11,7 @@ it('учётная запись разработки получает роли �
   expect(roles.COMMANDER).toEqual([...COMMANDER_AUTHORITIES]);
   expect(roles.STAFF_OFFICER).toEqual([...STAFF_OFFICER_AUTHORITIES]);
   expect(roles.STAFF_OFFICER).not.toContain('command:decide');
+  expect(roles.TECHNICAL_OPS).toEqual([...TECHNICAL_OPS_AUTHORITIES]);
   expect(roles.DIRECTOR).toContain('TRUTH_READ');
 });
 

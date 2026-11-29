@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { COMMANDER_AUTHORITIES, TECHNICAL_OPS_AUTHORITIES } from '../src/auth/command-roles';
+import type { CommandSessionLifecycle } from '../src/command/command-lifecycle';
+import { OfficialSessionService, type SessionActor } from '../src/runtime/official-session-service';
+import { InMemoryExerciseStore } from '../src/store/exercise-store';
+import { linkedExercisePayload, sealApprovedExercise, serverExerciseEvidence } from './helpers/full-seal';
 import { ConductCommandService, type ConductCommandContext } from '../src/instances/conduct-command-service';
 import { verifyEventChain } from '../../../packages/kshvi/src/events/hash-chain';
 import type { CalculateOptions } from '../../../packages/kshvi/src/simulation/calculation';
@@ -62,6 +67,47 @@ it('Critical 1: calculation.apply сам порождает ресурсное �
 });
 
 const integration = process.env.TEST_DATABASE_URL ? it : it.skip;
+const conductDirector: SessionActor = {
+  userId: 'director', organizationId: 'org-conduct', activeRole: 'DIRECTOR', sideId: null,
+  authorities: ['TRUTH_READ', 'exercise:conduct', 'scenario.seal', 'exercise:revise', 'exercise:approve'],
+};
+
+async function commandConductSession() {
+  const store = new InMemoryExerciseStore({ evidence: serverExerciseEvidence(), now: () => new Date('2030-01-01T12:00:00Z') });
+  const created = await store.create(conductDirector, { title: 'Проведение', purpose: 'planned', scale: 'operational', payload: linkedExercisePayload() });
+  await sealApprovedExercise(store, conductDirector, created);
+  const session = await store.createSession(conductDirector, created.id, { revision: 1 });
+  const readSession = store.getSession.bind(store);
+  vi.spyOn(store, 'getSession').mockImplementation(async (organizationId, exerciseId, sessionId) => {
+    const current = await readSession(organizationId, exerciseId, sessionId);
+    return current ? { ...current, commandMode: 'TEAM_VS_COMPUTER' as const } : null;
+  });
+  return { store, created, session };
+}
+
+it('PAUSE командующего в командном сеансе отклоняется, сеанс остаётся активным', async () => {
+  const onTransition = vi.fn();
+  const lifecycle = { onTransition } as unknown as CommandSessionLifecycle;
+  const { store, created, session } = await commandConductSession();
+  const workflow = new OfficialSessionService(store, { lifecycle, now: () => new Date('2030-01-01T12:00:00Z') });
+  const commander = { userId: 'cmd', organizationId: 'org-conduct', activeRole: 'COMMANDER', sideId: 'red', authorities: [...COMMANDER_AUTHORITIES] };
+  await expect(workflow.command(commander, created.id, session.id, { command: 'PAUSE', expectedRevision: 0, idempotencyKey: 'pause-commander' }))
+    .rejects.toThrow('Остановка проведения недоступна');
+  expect((await store.getSession('org-conduct', created.id, session.id))!.state).toBe('ACTIVE');
+  expect(onTransition).not.toHaveBeenCalled();
+});
+
+it('PAUSE технической эксплуатации переводит командный сеанс в паузу', async () => {
+  const onTransition = vi.fn();
+  const lifecycle = { onTransition } as unknown as CommandSessionLifecycle;
+  const { store, created, session } = await commandConductSession();
+  const workflow = new OfficialSessionService(store, { lifecycle, now: () => new Date('2030-01-01T12:00:00Z') });
+  const tech = { userId: 'tech', organizationId: 'org-conduct', activeRole: 'TECHNICAL_OPS', sideId: null, authorities: [...TECHNICAL_OPS_AUTHORITIES] };
+  const paused = await workflow.command(tech, created.id, session.id, { command: 'PAUSE', expectedRevision: 0, idempotencyKey: 'pause-tech' });
+  expect(paused.state).toBe('PAUSED');
+  expect(onTransition).toHaveBeenCalledOnce();
+});
+
 integration('Critical 1/2: PostgreSQL содержит именно событие официальной команды', async () => {
   await withKshviDatabase(async store => {
     const service = new ConductCommandService({ store, organizationId: 'org' });

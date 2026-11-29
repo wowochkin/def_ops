@@ -14,6 +14,8 @@ import { createExpositionProgram } from '../../../../packages/kshvi/src/expositi
 import { startArchiveShow, type ExpositionSession, type OfficialExpositionArchive } from '../../../../packages/kshvi/src/exposition/exposition-session';
 import { createProjectorProfile, projectExpositionForAudience, type AudienceProjection } from '../exposition/exposition-projection';
 import type { ParticipantContext } from '../auth/authorize';
+import type { CommandSessionLifecycle } from '../command/command-lifecycle';
+import { assertSessionCommandAllowed } from '../command/technical-stop';
 import type { ExerciseCard, ExerciseSession, ExerciseStore, SessionCommand } from '../store/exercise-store';
 
 export type SessionActor = Pick<ParticipantContext, 'userId' | 'organizationId' | 'activeRole' | 'sideId' | 'authorities'>;
@@ -156,7 +158,10 @@ export class OfficialSessionService {
   private readonly debrief = new DebriefService();
   private readonly now?: () => Date;
 
-  constructor(private readonly store: ExerciseStore, options: { now?: () => Date } = {}) {
+  constructor(
+    private readonly store: ExerciseStore,
+    private readonly options: { now?: () => Date; lifecycle?: CommandSessionLifecycle } = {},
+  ) {
     this.now = options.now;
   }
 
@@ -246,8 +251,12 @@ export class OfficialSessionService {
       if (previous.request !== request) throw new HttpError(409, 'idempotency_conflict', 'Ключ команды уже использован с другим содержимым');
       return structuredClone(previous.session);
     }
+    const current = await this.store.getSession(actor.organizationId, exerciseId, sessionId);
+    if (!current) throw new HttpError(404, 'not_found', 'Сеанс не найден');
+    assertSessionCommandAllowed(current, input.command, actor);
     const record = await this.record(actor, exerciseId, sessionId);
     const session = await this.store.transitionSession(actor, exerciseId, sessionId, { command: input.command, expectedRevision: input.expectedRevision, idempotencyKey: input.idempotencyKey });
+    if (this.options.lifecycle) await this.options.lifecycle.onTransition({ ...session, organizationId: actor.organizationId });
     if (session.confirmedRevision <= record.archive.events.length) {
       this.commands.set(commandKey, { request, session: structuredClone(session) });
       return session;

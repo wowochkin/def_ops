@@ -1,5 +1,12 @@
 import { createService, Router } from '@def-ops/service-kit';
 import { afterEach, expect, it } from 'vitest';
+import { flowOperation } from '../../../packages/kshvi/tests/helpers/command-flow-fixture';
+import { COMMAND_DECIDE, STAFF_OFFICER_AUTHORITIES } from '../src/auth/command-roles';
+import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
+import { CommandSessionService } from '../src/command/command-session-service';
+import { registerCommandRoutes } from '../src/command/command-routes';
+import { InMemoryCommandOperationStore } from '../src/command/operation-store';
+import { fixtureDraft } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
 import { InMemorySessionStore, SessionManager } from '../src/auth/sessions';
 import { CommandService } from '../src/instances/command-service';
 import { registerInstanceRoutes } from '../src/http/instance-routes';
@@ -111,4 +118,67 @@ it('официальная команда использует actor сесси�
   expect(history[0].actor.id).toBe('leader');
   await blueStream.reader.cancel().catch(() => undefined);
   await redStream.reader.cancel().catch(() => undefined);
+});
+
+const CONDUCT_SESSION = '0f7a6c1e-3f0a-4a53-9d3c-0d3d9f6d6a01';
+const conductStartBase = `/kshvi/exercises/ex-1/sessions/${CONDUCT_SESSION}/command/start`;
+
+it('запуск часов проведения требует command:decide и идемпотентен', async () => {
+  const sessions = new SessionManager({ store: new InMemorySessionStore() });
+  await sessions.createAccount({
+    userId: 'staff', username: 'staff', password: 'secret123', organizationId: 'org',
+    roles: [{ id: 'role-staff', role: 'STAFF_OFFICER', sideId: 'red', authorities: [...STAFF_OFFICER_AUTHORITIES] }],
+  });
+  await sessions.createAccount({
+    userId: 'leader', username: 'leader', password: 'secret123', organizationId: 'org',
+    roles: [{ id: 'role-leader', role: 'COMMANDER', sideId: 'red', authorities: ['exercise:read', 'projection:read', COMMAND_DECIDE] }],
+  });
+  const staff = await sessions.login('staff', 'secret123');
+  const leader = await sessions.login('leader', 'secret123');
+  await sessions.selectRole(staff.token, 'role-staff');
+  await sessions.selectRole(leader.token, 'role-leader');
+  const command = new CommandSessionService({
+    source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft: fixtureDraft() }) },
+    operations: new InMemoryCommandOperationStore(),
+  });
+  const lifecycle = new CommandSessionLifecycle({
+    loadOperation: async () => flowOperation(),
+    createPort: () => ({ commit: async () => {} }),
+    completeSession: async () => {},
+    clockFactory: initial => {
+      const calls: string[] = [];
+      return {
+        start: () => { calls.push('start'); },
+        stop: async () => {},
+        pause: async () => {},
+        resume: () => {},
+        tickOnce: async () => {},
+        state: () => initial,
+        isRunning: () => true,
+      } as never;
+    },
+  });
+  lifecycle.registerSession({ id: CONDUCT_SESSION, commandMode: 'TEAM_VS_COMPUTER', exerciseId: 'ex-1', organizationId: 'org' });
+  const router = new Router();
+  registerCommandRoutes(router, { sessions, command, lifecycle });
+  const service = createService({ name: 'kshvi-command-start-test', version: '0', port: 0, router });
+  services.push(service);
+  const port = await service.listen();
+  const denied = await fetch(`http://127.0.0.1:${port}${conductStartBase}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${staff.token}` },
+  });
+  expect(denied.status).toBe(403);
+  const first = await fetch(`http://127.0.0.1:${port}${conductStartBase}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${leader.token}` },
+  });
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({ started: true });
+  const second = await fetch(`http://127.0.0.1:${port}${conductStartBase}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${leader.token}` },
+  });
+  expect(second.status).toBe(200);
+  expect(await second.json()).toMatchObject({ started: false });
 });

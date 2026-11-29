@@ -14,6 +14,7 @@ import { FileExpositionRepository } from './exposition/exposition-repository';
 import { createFileExpositionService } from './exposition/exposition-runtime';
 import { publishChainEvent, SubscriptionService } from './http/subscription-service';
 import { CommandSessionService, exerciseDraftSource } from './command/command-session-service';
+import { createCommandSessionLifecycle, restoreCommandSessions } from './app';
 import { toOperationWeather } from './command/operation-weather';
 
 const environmentStore = new EnvironmentSnapshotStore(env('KSHVI_ENVIRONMENT_DIR', './data/kshvi/environment'));
@@ -56,6 +57,9 @@ const command = new CommandSessionService({
     return toOperationWeather(resolved.state as unknown as Readonly<Record<string, number | null | undefined>>, at);
   },
 });
+const organizationId = env('KSHVI_ORGANIZATION_ID', 'default');
+const commandLifecycle = createCommandSessionLifecycle(command, persistence.exerciseStore);
+await restoreCommandSessions(persistence.exerciseStore, organizationId, commandLifecycle);
 const port = Number(env('PORT', '8105'));
 const production = await loadConfiguredProductionRuntime({
   configPath: process.env.KSHVI_WORKERS_CONFIG,
@@ -74,6 +78,7 @@ const router = buildTask52Router({
   wallClock: () => new Date(),
   exposition: { service: exposition, sessions },
   command,
+  commandLifecycle,
   audit: async record => {
     audit.append({
       actorId: record.actorId,

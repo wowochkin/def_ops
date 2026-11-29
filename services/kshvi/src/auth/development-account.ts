@@ -1,5 +1,5 @@
 import type { SessionManager } from './sessions';
-import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES } from './command-roles';
+import { COMMANDER_AUTHORITIES, STAFF_OFFICER_AUTHORITIES, TECHNICAL_OPS_AUTHORITIES } from './command-roles';
 
 export type DevelopmentAccountEnvironment = Record<string, string | undefined>;
 
@@ -20,6 +20,7 @@ export async function ensureDevelopmentAccount(
     await sessions.mergeMissingRoles(existing.userId, [
       { id: 'local-commander-role', role: 'COMMANDER', sideId: null, authorities: [...COMMANDER_AUTHORITIES] },
       { id: 'local-staff-role', role: 'STAFF_OFFICER', sideId: null, authorities: [...STAFF_OFFICER_AUTHORITIES] },
+      { id: 'local-tech-ops-role', role: 'TECHNICAL_OPS', sideId: null, authorities: [...TECHNICAL_OPS_AUTHORITIES] },
     ]);
     return { created: false, username };
   }
@@ -37,6 +38,7 @@ export async function ensureDevelopmentAccount(
       { id: 'local-commander-red-role', role: 'COMMANDER', sideId: 'red', authorities: [...COMMANDER_AUTHORITIES] },
       { id: 'local-commander-blue-role', role: 'COMMANDER', sideId: 'blue', authorities: [...COMMANDER_AUTHORITIES] },
       { id: 'local-staff-role', role: 'STAFF_OFFICER', sideId: null, authorities: [...STAFF_OFFICER_AUTHORITIES] },
+      { id: 'local-tech-ops-role', role: 'TECHNICAL_OPS', sideId: null, authorities: [...TECHNICAL_OPS_AUTHORITIES] },
     ],
   });
   return { created: true, username };

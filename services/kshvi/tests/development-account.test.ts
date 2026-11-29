@@ -18,6 +18,7 @@ it('создаёт локальную учётную запись только �
     { id: 'local-commander-red-role', role: 'COMMANDER' },
     { id: 'local-commander-blue-role', role: 'COMMANDER' },
     { id: 'local-staff-role', role: 'STAFF_OFFICER' },
+    { id: 'local-tech-ops-role', role: 'TECHNICAL_OPS' },
   ]);
   const participant = await sessions.selectRole(login.token, login.roles[0]!.id);
   expect(participant.authorities).toEqual(expect.arrayContaining(['exercise:read', 'exercise:create', 'exercise:conduct', 'scenario.seal']));

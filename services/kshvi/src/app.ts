@@ -6,7 +6,7 @@ import { KSHVI_ROUTE_PREFIX } from './http/router';
 import { registerExerciseRoutes } from './http/exercise-routes';
 import { registerAutonomyRoutes } from './http/autonomy-routes';
 import { registerReadinessRoutes } from './http/readiness-routes';
-import { InMemoryExerciseStore, type ExerciseStore } from './store/exercise-store';
+import { InMemoryExerciseStore, type ExerciseSession, type ExerciseStore } from './store/exercise-store';
 import type { ExerciseEvidenceService } from './store/exercise-evidence-service';
 import { MemoryModernImportStore, registerForceRoutes } from './http/force-routes';
 import { addEnvironmentRoutes } from './http/environment-routes';
@@ -34,6 +34,7 @@ import { SessionAccountDirectory } from './auth/session-account-directory';
 import { AssignmentService } from './auth/assignment-service';
 import { ConfigCatalog } from './admin/config-catalog';
 import { SecurityAudit } from './auth/security-audit';
+import { CommandSessionLifecycle } from './command/command-lifecycle';
 import { type CommandSessionService, afterSessionCreated } from './command/command-session-service';
 import { registerCommandRoutes } from './command/command-routes';
 
@@ -64,12 +65,72 @@ export type BuildRouterOptions = {
   admin?: AdminOverviewService;
   exposition?: { service: ExpositionSessionService; sessions: SessionManager };
   command?: CommandSessionService;
+  commandLifecycle?: CommandSessionLifecycle;
 };
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command }: BuildRouterOptions): Router {
+export function createCommandSessionLifecycle(
+  command: CommandSessionService,
+  exerciseStore: ExerciseStore,
+): CommandSessionLifecycle {
+  let lifecycleRef!: CommandSessionLifecycle;
+  lifecycleRef = new CommandSessionLifecycle({
+    loadOperation: sessionId => {
+      const meta = lifecycleRef.sessionContext(sessionId);
+      return meta ? command.loadOperation(meta.organizationId, sessionId) : Promise.resolve(null);
+    },
+    createPort: sessionId => ({
+      commit: async ({ state, newFacts }) => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) return;
+        await command.commitOperation(meta.organizationId, sessionId, state, newFacts);
+      },
+    }),
+    completeSession: async sessionId => {
+      const meta = lifecycleRef.sessionContext(sessionId);
+      if (!meta) return;
+      const session = await exerciseStore.getSession(meta.organizationId, meta.exerciseId, sessionId);
+      if (!session || session.state === 'COMPLETED' || session.state === 'ABORTED') return;
+      await exerciseStore.transitionSession(
+        {
+          userId: 'system:command-clock',
+          organizationId: meta.organizationId,
+          activeRole: null,
+          authorities: [],
+        },
+        meta.exerciseId,
+        sessionId,
+        {
+          command: 'COMPLETE',
+          expectedRevision: session.confirmedRevision,
+          idempotencyKey: `clock-complete-${sessionId}`,
+        },
+      );
+    },
+  });
+  return lifecycleRef;
+}
+
+export async function restoreCommandSessions(
+  store: ExerciseStore,
+  organizationId: string,
+  lifecycle: CommandSessionLifecycle,
+): Promise<void> {
+  const exercises = await store.list(organizationId, { includeArchived: true });
+  const sessions: ExerciseSession[] = [];
+  for (const exercise of exercises) {
+    sessions.push(...await store.listSessions(organizationId, exercise.id));
+  }
+  await lifecycle.restoreActive(sessions.map(session => ({ ...session, organizationId })));
+}
+
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle }: BuildRouterOptions): Router {
   const router = new Router();
-  const commands = suppliedCommands ?? new CommandService({ eventSink: event => publishChainEvent(subscriptions, event) });
-  const integratedWorkflow = workflow ?? new OfficialSessionService(exerciseStore, { now: wallClock });
+  const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
+  const commands = suppliedCommands ?? new CommandService({
+    eventSink: event => publishChainEvent(subscriptions, event),
+    ...(lifecycle ? { commandModeOf: async (sessionId: string) => lifecycle!.isCommandSession(sessionId) } : {}),
+  });
+  const integratedWorkflow = workflow ?? new OfficialSessionService(exerciseStore, { now: wallClock, lifecycle });
   const integratedAdmin = admin ?? new AdminOverviewService({
     directory: new SessionAccountDirectory(sessions), assignments: new AssignmentService(), configs: new ConfigCatalog(), audit: new SecurityAudit(),
   });
@@ -129,9 +190,10 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     store: exerciseStore,
     sessions,
     ...(evidence ? { evidence } : {}),
+    ...(lifecycle ? { lifecycle } : {}),
     ...(command ? { onSessionCreated: (actor, exerciseId, session) => afterSessionCreated(command, actor.organizationId, exerciseId, session) } : {}),
   });
-  if (command) registerCommandRoutes(router, { sessions, command });
+  if (command) registerCommandRoutes(router, { sessions, command, ...(lifecycle ? { lifecycle } : {}) });
   registerAutonomyRoutes(router, { store: exerciseStore, sessions });
   registerReadinessRoutes(router, { store: exerciseStore, sessions });
   registerForceRoutes(router, forceStore, sessions);

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
+import { flowOperation } from '../../../packages/kshvi/tests/helpers/command-flow-fixture';
+
+function setup(tickOf: (sessionId: string) => number = () => 1) {
+  const calls: string[] = []; const created: string[] = []; const completed: string[] = [];
+  const captured: { options?: { onCompleted(state: unknown): Promise<void> }; initial?: ReturnType<typeof flowOperation> } = {};
+  const fakeClock = { start: () => { calls.push('start'); }, stop: async () => { calls.push('stop'); }, pause: async (reason: string) => { calls.push(`pause:${reason}`); }, resume: () => { calls.push('resume'); }, tickOnce: async () => {}, state: () => flowOperation(), isRunning: () => true };
+  const lifecycle = new CommandSessionLifecycle({
+    loadOperation: async sessionId => { const base = flowOperation(); return { ...base, clock: { ...base.clock, tick: tickOf(sessionId) } }; },
+    createPort: () => ({ commit: async () => {} }),
+    completeSession: async sessionId => { completed.push(sessionId); },
+    clockFactory: (initial, options) => { created.push('clock'); captured.initial = initial as never; captured.options = options as never; return fakeClock as never; },
+  });
+  return { lifecycle, calls, created, completed, captured };
+}
+const team = { id: 's1', state: 'ACTIVE' as const, commandMode: 'TEAM_VS_COMPUTER' as const };
+
+describe('жизненный цикл часов проведения', () => {
+  it('start идемпотентен: часы создаются и запускаются один раз', async () => {
+    const { lifecycle, calls, created } = setup();
+    expect((await lifecycle.start('s1')).started).toBe(true);
+    expect((await lifecycle.start('s1')).started).toBe(false);
+    expect(created).toHaveLength(1);
+    expect(calls).toEqual(['start']);
+  });
+  it('техническая остановка и возобновление управляют часами', async () => {
+    const { lifecycle, calls } = setup();
+    await lifecycle.start('s1');
+    await lifecycle.onTransition({ ...team, state: 'PAUSED' });
+    await lifecycle.onTransition(team);
+    expect(calls).toEqual(['start', 'pause:TECHNICAL_STOP', 'resume']);
+  });
+  it('COMPLETED и ABORTED останавливают и забывают часы: следующий start создаёт новые', async () => {
+    for (const state of ['COMPLETED', 'ABORTED'] as const) {
+      const { lifecycle, calls, created } = setup();
+      await lifecycle.start('s1');
+      await lifecycle.onTransition({ ...team, state });
+      expect(calls).toEqual(['start', 'stop']);
+      await lifecycle.start('s1');
+      expect(created).toHaveLength(2);
+    }
+  });
+  it('завершение боя часами переводит сеанс в COMPLETED один раз', async () => {
+    const { lifecycle, completed, captured } = setup();
+    await lifecycle.start('s1');
+    await captured.options!.onCompleted(flowOperation());
+    expect(completed).toEqual(['s1']);
+  });
+  it('после перезапуска часы идут только у активных командных сеансов начатого боя, перерыв записан', async () => {
+    const { lifecycle, created, captured } = setup(sessionId => (sessionId === 'd' ? 0 : 5));
+    const restored = await lifecycle.restoreActive([
+      { id: 'a', state: 'ACTIVE', commandMode: 'TEAM_VS_COMPUTER' },
+      { id: 'b', state: 'PAUSED', commandMode: 'TEAM_VS_COMPUTER' },
+      { id: 'c', state: 'ACTIVE', commandMode: null },
+      { id: 'd', state: 'ACTIVE', commandMode: 'TEAM_VS_TEAM' },
+    ]);
+    expect(restored).toBe(1);
+    expect(created).toHaveLength(1);
+    expect(captured.initial!.journal.at(-1)).toMatchObject({ type: 'break', payload: { reason: 'RESTART', phase: 'END' } });
+  });
+  it('isCommandSession помнит сеансы с режимом с момента создания, а не запуска', () => {
+    const { lifecycle } = setup();
+    lifecycle.registerSession({ id: 'x', commandMode: 'TEAM_VS_TEAM' });
+    lifecycle.registerSession({ id: 'y', commandMode: null });
+    expect(lifecycle.isCommandSession('x')).toBe(true);
+    expect(lifecycle.isCommandSession('y')).toBe(false);
+  });
+});

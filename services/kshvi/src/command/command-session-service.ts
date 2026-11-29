@@ -7,6 +7,7 @@ import {
   projectTruth,
   type CommandMode,
   type LonLat,
+  type OperationFact,
   type OperationState,
   type OperationWeather,
   type SideProjection,
@@ -109,6 +110,19 @@ export class CommandSessionService {
     return this.enqueue(organizationId, sessionId, () => this.advanceNow(organizationId, exerciseId, sessionId, untilAt));
   }
 
+  async loadOperation(organizationId: string, sessionId: string): Promise<OperationState | null> {
+    return this.options.operations.load(organizationId, sessionId);
+  }
+
+  commitOperation(
+    organizationId: string,
+    sessionId: string,
+    state: OperationState,
+    newFacts: readonly OperationFact[],
+  ): Promise<void> {
+  return this.enqueue(organizationId, sessionId, () => this.commitOperationNow(organizationId, sessionId, state, newFacts));
+  }
+
   async projection(actor: CommandActor, exerciseId: string, sessionId: string, requestedSide: string | null): Promise<SideProjection> {
     const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
     const sideId = this.resolveSide(actor, requestedSide, state);
@@ -190,9 +204,19 @@ export class CommandSessionService {
     const expectedSeq = before.journal.length;
     const sampler = await this.buildSampler(before, untilAt);
     const advanced = advanceOperation(before, untilAt, 5, sampler);
-    await this.options.operations.save(organizationId, sessionId, advanced, expectedSeq);
-    this.notify(organizationId, sessionId, advanced);
+    await this.commitOperationNow(organizationId, sessionId, advanced, advanced.journal.slice(expectedSeq));
     return advanced;
+  }
+
+  private async commitOperationNow(
+    organizationId: string,
+    sessionId: string,
+    state: OperationState,
+    newFacts: readonly OperationFact[],
+  ): Promise<void> {
+    const expectedSeq = state.journal.length - newFacts.length;
+    await this.options.operations.save(organizationId, sessionId, state, expectedSeq);
+    this.notify(organizationId, sessionId, state);
   }
 
   private async buildSampler(state: OperationState, untilAt: string) {
