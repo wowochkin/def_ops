@@ -11,10 +11,12 @@ import { REPORTS_SYSTEM } from '../../time/reports-system';
 import { SECTIONS_SYSTEM } from '../../decisions/sections-system';
 import { CHECKPOINTS_SYSTEM } from '../../time/checkpoints-system';
 import { COMPLETION_SYSTEM } from '../../time/completion-system';
+import { MODERN_WAR_SYSTEMS } from '../../modern-war/systems';
 
 export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   clockSystem,
   SCHEDULER_SYSTEM,
+  ...MODERN_WAR_SYSTEMS,
   DECISION_EXECUTION_SYSTEM,
   movementSystem,
   combatSystem,

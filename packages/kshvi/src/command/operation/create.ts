@@ -1,4 +1,6 @@
+import type { EnvironmentWeather } from '../../environment/provider';
 import type { CommandMode } from '../command-scenario';
+import { seedModernWar } from '../modern-war/seed';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
 import type { MapGeometry } from '../../scenario/initial-map';
 import type { PreparationDraft } from '../../scenario/preparation-draft';
@@ -117,7 +119,7 @@ export function createOperation(input: Readonly<{
   mode: CommandMode;
   draft: PreparationDraft;
   seed: string;
-  environment?: Readonly<{ weather?: OperationWeather | null; terrainZones?: readonly TerrainZone[] }>;
+  environment?: Readonly<{ weather?: OperationWeather | null; terrainZones?: readonly TerrainZone[]; snapshotWeather?: EnvironmentWeather | null }>;
 }>): OperationState {
   const { draft, mode, sessionId, seed, environment } = input;
   if (!draft.command) {
@@ -175,5 +177,11 @@ export function createOperation(input: Readonly<{
     supplyCaps: frame.supplyCaps,
     commsJam: {},
   };
-  return reconcileSectionsInner(seedOperationFlow(state, draft));
+  const withFlow = reconcileSectionsInner(seedOperationFlow(state, draft));
+  const snapshotWeather = draft.environmentSnapshotId ? (environment?.snapshotWeather ?? null) : null;
+  return seedModernWar(withFlow, {
+    markers: draft.initialMap?.markers ?? [],
+    bounds: draft.initialMap?.bounds ?? null,
+    weather: snapshotWeather,
+  }) as OperationState;
 }

@@ -1,4 +1,4 @@
-import type { CommandMode, CommandScenario, SkyDensity, StaffAreaId } from '../command-scenario';
+import type { CommandMode, CommandScenario, StaffAreaId } from '../command-scenario';
 import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
 import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 
@@ -44,10 +44,13 @@ export type OperationClock = Readonly<{
   nextCheckpointAt: string; checkpointIndex: number;
 }>;
 
-export type TerrainZone = Readonly<{ id: string; polygon: readonly LonLat[]; speedFactor: number; impassable?: boolean }>;
-export type TerrainOverlay = Readonly<{ zones: readonly TerrainZone[] }>;
-export type SkyArea = Readonly<{ id: string; sideId: string | null; polygon: readonly LonLat[]; density: SkyDensity }>;
-export type SkyState = Readonly<{ areas: readonly SkyArea[] }>;
+import type { ModernWarState, SkyState, TerrainOverlay } from '../modern-war/types';
+export type {
+  SkyArea,
+  SkyState,
+  TerrainOverlay,
+  TerrainZone,
+} from '../modern-war/types';
 export type OperationEvent = Readonly<{
   id: string;
   kind: string;
@@ -95,6 +98,7 @@ export type OperationState = Readonly<{
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;
+  modernWar?: ModernWarState;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

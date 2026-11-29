@@ -68,10 +68,13 @@ export {
   MODERN_WAR,
   MODERN_WAR_NORM_ROWS,
   circlePolygon,
+  ensureModernWar,
   moveToward,
+  MODERN_WAR_SYSTEMS,
   polygonAreaKm2,
   polygonCentroid,
   polylineCrossesPolygon,
+  seedModernWar,
 } from './modern-war';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
@@ -100,6 +103,7 @@ export {
   subtreeStrength,
   upsertContact,
 } from './operation';
+export type { ModernWarState } from './modern-war/types';
 export type { SideProjection } from './operation';
 export type {
   CommandUnit,
