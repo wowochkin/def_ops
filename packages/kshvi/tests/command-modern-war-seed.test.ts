@@ -31,6 +31,10 @@ describe('посев современной войны', () => {
     expect(state.terrain.nodes.find(n => n.kind === 'BATTERY')!.unitId).toBe('bat');
     expect(state.terrain.routes).toHaveLength(1);
     expect(state.modernWar.scripted[0]).toMatchObject({ incidentKind: 'MINING', severity: 1, blocksRoute: true, hitSideIds: ['blue'] });
+    const withoutPoint = seedModernWar(base(), { bounds, weather: null, markers: [
+      marker('no-geom', 'OBSTACLE', null, { sourceId: 'tactical-event:MINING' }),
+    ] });
+    expect(withoutPoint.modernWar.scripted.some(item => item.id === 'no-geom')).toBe(false);
   });
   it('пулы: ракетные установки × 4, ПВО × 8; ходовая сторона без ambient, компьютерная — с ambient', () => {
     const scenario = { ...referenceCommandScenario(AT), sides: [{ sideId: 'red', playable: true, agentBoldness: 'BOLD' as const }, { sideId: 'blue', playable: false, agentBoldness: 'BOLD' as const }],

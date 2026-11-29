@@ -249,7 +249,8 @@ function scriptedIncidents(
   for (const marker of markers) {
     if (!marker.sourceId.startsWith('tactical-event:')) continue;
     const incidentKind = marker.sourceId.slice('tactical-event:'.length) as ScriptedIncidentKind;
-    const point = pointFromGeometry(marker.geometry) ?? ([0, 0] as LonLat);
+    const point = pointFromGeometry(marker.geometry);
+    if (!point) continue;
     const hitSideIds = state.scenario.sides
       .map(side => side.sideId)
       .filter(sideId => sideId !== marker.sideId);
