@@ -59,7 +59,21 @@ export function classifyTargets(view: SideProjection): readonly AgentTarget[] {
   const used = new Set<string>();
   const targets: AgentTarget[] = [];
 
-  const clusters = clusterContacts(contacts, clusterRadiusKm);
+  for (const contact of contacts) {
+    if (contact.observedClass !== 'COMMAND_POST') continue;
+    used.add(contact.id);
+    targets.push(makeTarget(view, 'COMMAND_POST', contact.position, [contact], false));
+  }
+  for (const contact of contacts) {
+    if (contact.observedClass !== 'SUPPLY') continue;
+    used.add(contact.id);
+    targets.push(makeTarget(view, 'SUPPLY', contact.position, [contact], false));
+  }
+
+  const clusters = clusterContacts(
+    contacts.filter(contact => !used.has(contact.id)),
+    clusterRadiusKm,
+  );
   for (const cluster of clusters) {
     if (cluster.length < minClusterSize) continue;
     if (!cluster.some(contact => contact.source === 'SATELLITE' || contact.source === 'DRONE')) continue;
@@ -102,16 +116,6 @@ export function classifyTargets(view: SideProjection): readonly AgentTarget[] {
   const frontBuckets = new Map<string, SideContact[]>();
 
   for (const contact of remaining) {
-    if (contact.observedClass === 'COMMAND_POST') {
-      used.add(contact.id);
-      targets.push(makeTarget(view, 'COMMAND_POST', contact.position, [contact], false));
-      continue;
-    }
-    if (contact.observedClass === 'SUPPLY') {
-      used.add(contact.id);
-      targets.push(makeTarget(view, 'SUPPLY', contact.position, [contact], false));
-      continue;
-    }
     const ownKm = nearestOwnKm(view, contact.position);
     if (ownKm >= rearThreshold) {
       used.add(contact.id);

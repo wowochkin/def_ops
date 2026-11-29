@@ -54,6 +54,12 @@ describe('цели агента', () => {
       contact({ id: 'conc-a', position: [30.82, 50.05], source: 'SATELLITE' }),
       contact({ id: 'conc-b', position: [30.83, 50.05], source: 'SATELLITE' }),
       contact({ id: 'conc-c', position: [30.81, 50.05], source: 'DRONE' }),
+      contact({
+        id: 'cp-in-cluster',
+        position: [30.825, 50.05],
+        source: 'SATELLITE',
+        observedClass: 'COMMAND_POST',
+      }),
       contact({ id: 'cp', position: [30.02, 50.2], source: 'RADIO', observedClass: 'COMMAND_POST' }),
       contact({ id: 'sup', position: [29.95, 49.85], observedClass: 'SUPPLY' }),
       contact({ id: 'j1a', position: [30.08, 50], observedClass: 'COMBAT' }),
@@ -67,6 +73,7 @@ describe('цели агента', () => {
     const kinds = new Map(classifyTargets(view).map(row => [row.kind, row]));
     expect(kinds.get('CONCENTRATION')?.viaSky).toBe(true);
     expect(kinds.get('COMMAND_POST')?.kind).toBe('COMMAND_POST');
+    expect(classifyTargets(view).find(row => row.contactIds.includes('cp-in-cluster'))?.kind).toBe('COMMAND_POST');
     expect(kinds.get('SUPPLY')?.kind).toBe('SUPPLY');
     expect(kinds.get('JUNCTION')?.kind).toBe('JUNCTION');
     expect(kinds.get('REAR')?.kind).toBe('REAR');
