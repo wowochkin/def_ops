@@ -8,6 +8,7 @@ import { knowledgeSystem } from './knowledge';
 import { supplySystem } from './supply';
 import { REPORTS_SYSTEM } from '../../time/reports-system';
 import { CHECKPOINTS_SYSTEM } from '../../time/checkpoints-system';
+import { COMPLETION_SYSTEM } from '../../time/completion-system';
 
 export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   clockSystem,
@@ -19,4 +20,5 @@ export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   knowledgeSystem,
   REPORTS_SYSTEM,
   CHECKPOINTS_SYSTEM,
+  COMPLETION_SYSTEM,
 ];

@@ -9,6 +9,10 @@ const rain = (at: string): OperationWeather | null => {
 };
 function scene(): OperationState {
   let state = fixtureOperation({ markers: [fixtureMarker({ id: 'm1', forceId: 'b-div-1', sideId: 'blue', position: [30.3, 50], visibleTo: ['red'] })] });
+  state = {
+    ...state,
+    scenario: { ...state.scenario, completion: { onObjectiveOutcome: false, combatIneffectivePercent: null } },
+  };
   state = withUnit(state, 'r-brig-1', { route: [[30.2, 50], [30.25, 50.02]], speedKmh: 15 });
   state = withUnit(state, 'b-brig-1', { route: [[30.1, 50.01]], speedKmh: 12 });
   return state;

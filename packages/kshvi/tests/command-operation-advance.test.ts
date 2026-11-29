@@ -20,7 +20,7 @@ function reorderKeysLikeJsonb(value: unknown): unknown {
 
 describe('ход операции', () => {
   it('порядок систем части 02', () => {
-    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'scheduler', 'movement', 'combat', 'supply', 'comms', 'knowledge', 'reports', 'checkpoints']);
+    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'scheduler', 'movement', 'combat', 'supply', 'comms', 'knowledge', 'reports', 'checkpoints', 'completion']);
   });
   it('первая система — часы; час хода — 12 шагов по 5 минут', () => {
     expect(OPERATION_SYSTEMS[0]!.id).toBe('clock');
@@ -45,7 +45,7 @@ describe('ход операции', () => {
     const done = advanceOperation(initial, new Date(Date.parse(initial.clock.endAt) + 3_600_000).toISOString(), 60 * 24);
     expect(done.status).toBe('COMPLETED');
     expect(done.clock.now).toBe(initial.clock.endAt);
-    expect(done.journal.at(-1)).toMatchObject({ type: 'completed', payload: { reason: 'TIME_UP' } });
+    expect(done.journal.at(-1)).toMatchObject({ type: 'completed', payload: { reason: 'TIME_OVER' } });
     expect(advanceOperation(done, new Date(Date.parse(done.clock.endAt) + 1000).toISOString())).toBe(done);
   });
   it('погода из сэмплера попадает в состояние и в факт tick', () => {

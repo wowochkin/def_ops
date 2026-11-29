@@ -1,4 +1,4 @@
-import type { OperationState, OperationSystem } from '../types';
+import type { OperationSystem } from '../types';
 
 function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
@@ -19,22 +19,10 @@ export const clockSystem: OperationSystem = {
       payload: { tick, from, to, dtMinutes: ctx.dtMinutes, weather },
     });
 
-    let next: OperationState = {
+    return {
       ...state,
       clock: { ...state.clock, now: to, tick },
       weather,
     };
-
-    if (Date.parse(to) >= Date.parse(state.clock.endAt)) {
-      next = { ...next, status: 'COMPLETED' };
-      ctx.emit({
-        at: to,
-        type: 'completed',
-        sideId: null,
-        payload: { reason: 'TIME_UP' },
-      });
-    }
-
-    return next;
   },
 };

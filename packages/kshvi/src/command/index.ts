@@ -47,7 +47,12 @@ export {
   checkpointSummary,
   pruneFlowHistory,
   CHECKPOINTS_SYSTEM,
+  COMPLETION_SYSTEM,
+  evaluateObjective,
+  sideCombatIneffective,
+  distanceToLineKm,
 } from './time';
+export type { CompletionReason } from './time';
 export type {
   CheckpointSummary,
   CheckpointSideSummary,

@@ -23,6 +23,13 @@ export { commandModeProfile, escalationIntensityAt, reactionFactor } from './pro
 export { SCHEDULER_SYSTEM } from './scheduler-system';
 export { REPORTS_SYSTEM, reportFactsFor } from './reports-system';
 export { brokenObjectiveIds, checkpointSummary, CHECKPOINTS_SYSTEM } from './checkpoints-system';
+export {
+  COMPLETION_SYSTEM,
+  evaluateObjective,
+  sideCombatIneffective,
+  type CompletionReason,
+} from './completion-system';
+export { distanceToLineKm } from './geo';
 export { pruneFlowHistory } from './retention';
 export type {
   CheckpointSummary,
