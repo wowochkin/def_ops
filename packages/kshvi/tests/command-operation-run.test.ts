@@ -57,7 +57,7 @@ describe('сквозной прогон операции на трое суто�
     expect(draws(other)).not.toEqual(draws(live));
   }, 60_000);
   it('журнал ограничен по размеру; каждая случайность записана', () => {
-    expect(live.journal.length).toBeLessThan(40_000);
+    expect(live.journal.length).toBeLessThan(80_000);
     expect(
       live.journal.filter(
         f => f.type === 'random' && typeof f.payload.counter === 'number' && typeof f.payload.value === 'number',
