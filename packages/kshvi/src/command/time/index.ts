@@ -31,6 +31,7 @@ export {
 } from './completion-system';
 export { distanceToLineKm } from './geo';
 export { pruneFlowHistory } from './retention';
+export { simulateAhead, simulateAheadSample } from './simulate-ahead';
 export type {
   CheckpointSummary,
   CheckpointSideSummary,

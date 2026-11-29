@@ -46,6 +46,8 @@ export {
   brokenObjectiveIds,
   checkpointSummary,
   pruneFlowHistory,
+  simulateAhead,
+  simulateAheadSample,
   CHECKPOINTS_SYSTEM,
   COMPLETION_SYSTEM,
   evaluateObjective,
