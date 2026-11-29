@@ -67,6 +67,9 @@ export type {
 export {
   MODERN_WAR,
   MODERN_WAR_NORM_ROWS,
+  detectionProbability,
+  exposuresOf,
+  type DetectionExposure,
   circlePolygon,
   closeDeadSections,
   commsEffect,

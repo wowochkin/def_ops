@@ -6,6 +6,7 @@ import type { SkyDensity } from '../command-scenario';
 import { MODERN_WAR } from './coefficients';
 import { emitPhenomenon } from './phenomenon';
 import { polygonCentroid } from './geo';
+import { runSkyDetection } from './detection';
 import { ensureModernWar } from './seed';
 import type { AdZone, SkyArea, SkyState } from './types';
 
@@ -194,6 +195,7 @@ export const SKY_SYSTEM: OperationSystem = {
       areas.push(stepped.area);
     }
     const adZones = buildAdZones(working);
-    return { ...working, sky: { ...working.sky, areas, adZones } };
+    working = { ...working, sky: { ...working.sky, areas, adZones } };
+    return ensureModernWar(runSkyDetection(working, areas, ctx));
   },
 };
