@@ -29,7 +29,7 @@ export type SideProjection = Readonly<{
   sections: readonly DecisionSection[];
   decisions: readonly AssembledDecision[];
   areaBounds: readonly AreaBounds[];
-  areaAssignments: readonly AreaAssignment[];
+  areaAssignments?: readonly AreaAssignment[];
   indicators: readonly IndicatorValue[];
   plan: CommandScenario['plannedIndicators'];
   objectives: CommandScenario['objectives'];
