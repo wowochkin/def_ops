@@ -22,7 +22,10 @@ export {
 export { commandModeProfile, escalationIntensityAt, reactionFactor } from './profile';
 export { SCHEDULER_SYSTEM } from './scheduler-system';
 export { REPORTS_SYSTEM, reportFactsFor } from './reports-system';
+export { brokenObjectiveIds, checkpointSummary, CHECKPOINTS_SYSTEM } from './checkpoints-system';
+export { pruneFlowHistory } from './retention';
 export type {
+  CheckpointSummary,
   CheckpointSideSummary,
   CommandFlowState,
   EventMapMark,

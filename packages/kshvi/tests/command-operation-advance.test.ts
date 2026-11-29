@@ -20,7 +20,7 @@ function reorderKeysLikeJsonb(value: unknown): unknown {
 
 describe('ход операции', () => {
   it('порядок систем части 02', () => {
-    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'scheduler', 'movement', 'combat', 'supply', 'comms', 'knowledge', 'reports']);
+    expect(OPERATION_SYSTEMS.map(system => system.id)).toEqual(['clock', 'scheduler', 'movement', 'combat', 'supply', 'comms', 'knowledge', 'reports', 'checkpoints']);
   });
   it('первая система — часы; час хода — 12 шагов по 5 минут', () => {
     expect(OPERATION_SYSTEMS[0]!.id).toBe('clock');

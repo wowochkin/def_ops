@@ -13,6 +13,13 @@ export type EventUnitChange = Readonly<{
   to: CommsState | null;
 }>;
 export type ObjectiveOutcome = Readonly<{ status: 'ACHIEVED' | 'FAILED' | 'UNDETERMINED'; at: string; reason: string }>;
+export type CheckpointSummary = Readonly<{
+  index: number;
+  at: string;
+  newReports: number;
+  contradictions: number;
+  brokenObjectiveIds: readonly string[];
+}>;
 export type CheckpointSideSummary = Readonly<{
   index: number; at: string; trigger: 'SCHEDULE' | 'MAJOR_EVENT';
   newReports: number; newEvents: number; contradictions: number;

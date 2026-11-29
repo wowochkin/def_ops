@@ -1,3 +1,4 @@
+import type { CheckpointSideSummary } from '../time/types';
 import type { CommandMode, CommandScenario } from '../command-scenario';
 import type { AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 import { type IndicatorValue, computeIndicators } from '../indicators/compute';
@@ -32,6 +33,7 @@ export type SideProjection = Readonly<{
   plan: CommandScenario['plannedIndicators'];
   objectives: CommandScenario['objectives'];
   directions: CommandScenario['directions'];
+  checkpoint: CheckpointSideSummary | null;
 }>;
 
 function stripContact(contact: Contact): Omit<Contact, 'isFalse'> {
@@ -79,6 +81,7 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     plan: structuredClone(scenarioPart.plannedIndicators),
     objectives: structuredClone(scenarioPart.objectives),
     directions: structuredClone(scenarioPart.directions),
+    checkpoint: structuredClone(state.flow?.lastCheckpoint[sideId] ?? null),
   };
 
   return structuredClone(projection);

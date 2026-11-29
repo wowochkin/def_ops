@@ -43,8 +43,13 @@ export {
   SCHEDULER_SYSTEM,
   REPORTS_SYSTEM,
   reportFactsFor,
+  brokenObjectiveIds,
+  checkpointSummary,
+  pruneFlowHistory,
+  CHECKPOINTS_SYSTEM,
 } from './time';
 export type {
+  CheckpointSummary,
   CheckpointSideSummary,
   CommandFlowState,
   EventMapMark,
