@@ -140,6 +140,13 @@ function assembleCommand(state: OperationState, command: Extract<DecisionCommand
 
   assembled = evaluateDecision(state, assembled);
 
+  if (actor.role === 'AGENT') {
+    const hard = assembled.feasibility.filter(item => HARD_ISSUE_CODES.includes(item.code));
+    if (hard.length === 0) {
+      assembled = { ...assembled, status: 'ACCEPTED', acceptedBy: actor.userId };
+    }
+  }
+
   const decisions = { ...state.decisions, [decisionId]: assembled };
   const sections = { ...state.sections };
   const sideSections = [...(sections[actor.sideId] ?? [])];

@@ -112,6 +112,7 @@ describe('средства агента', () => {
       assembledBy: { role: 'AGENT' },
       forecast: expect.anything(),
     });
+    expect(next.decisions[command.draft.id!]!.status).not.toBe('DRAFT');
     expect(next.journal.some(f => f.type === 'decision.assembled' && f.sideId === 'red')).toBe(true);
   }, 60_000);
 });
