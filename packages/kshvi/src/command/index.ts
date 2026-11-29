@@ -177,8 +177,13 @@ export {
   unitHash,
   agentCycleSeed,
   clusterContacts,
+  classifyTargets,
+  chooseTargets,
   type AgentSideMemory,
+  type AgentTarget,
+  type AgentTargetKind,
   type ContactClass,
+  type ScoredTarget,
   type SideController,
 } from './agents';
 export {
