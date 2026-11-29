@@ -145,13 +145,16 @@ function updateGroup(state: OperationState, index: number, group: SabotageGroup)
   return { ...state, modernWar: { ...state.modernWar!, sabotage: groups } };
 }
 
-function attackerUnitForGroup(state: OperationState, group: SabotageGroup): CommandUnit | null {
-  for (const unit of Object.values(state.units)) {
-    if (unit.sideId === group.sideId && unit.service === 'SPECIAL' && unit.personnel.strength > 0) {
-      return unit;
-    }
+function contactUnitForDetection(state: OperationState, group: SabotageGroup): CommandUnit | null {
+  if (group.sourceUnitId) {
+    const unit = state.units[group.sourceUnitId];
+    if (unit && unit.personnel.strength > 0) return unit;
+    return null;
   }
-  return null;
+  const specials = Object.values(state.units)
+    .filter(unit => unit.sideId === group.sideId && unit.service === 'SPECIAL' && unit.personnel.strength > 0)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return specials[0] ?? null;
 }
 
 function executeSabotageRaidOrder(state: OperationState, order: ModernOrder): OperationState {
@@ -171,6 +174,7 @@ function executeSabotageRaidOrder(state: OperationState, order: ModernOrder): Op
     status: 'INFILTRATING',
     position: unit.position,
     target,
+    sourceUnitId: unit.id,
     startedAt: working.clock.now,
   };
   return {
@@ -196,7 +200,7 @@ function tryDetectGroup(state: OperationState, ctx: StepContext, group: Sabotage
   if (ctx.rng.next(`sabotage:detect:${group.id}`) >= MODERN_WAR.sabotage.detectPerHour * h) return state;
 
   let working = updateGroup(state, index, { ...group, status: 'NEUTRALISED' });
-  const attacker = attackerUnitForGroup(working, group);
+  const attacker = contactUnitForDetection(working, group);
   if (attacker) {
     working = upsertReportContact(working, targetSideId, attacker, group.position, working.clock.now);
   }
@@ -325,6 +329,7 @@ function processAmbientSabotage(state: OperationState, ctx: StepContext): Operat
       status: 'INFILTRATING',
       position: start,
       target: { nodeId: node.id, unitId: null, point: node.position },
+      sourceUnitId: null,
       startedAt: working.clock.now,
     };
     working = {

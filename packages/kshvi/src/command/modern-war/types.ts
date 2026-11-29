@@ -167,6 +167,7 @@ export type SabotageGroup = Readonly<{
   status: 'INFILTRATING' | 'DONE' | 'NEUTRALISED';
   position: LonLat;
   target: Readonly<{ nodeId: string | null; unitId: string | null; point: LonLat }>;
+  sourceUnitId: string | null;
   startedAt: string;
 }>;
 

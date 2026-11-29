@@ -18,7 +18,7 @@ describe('диверсионные группы', () => {
     expect(distanceKm(group.position, [30, 50])).toBeLessThanOrEqual(4 * (5 / 60) + 0.01);
   });
   it('дошедшая группа разрушает склад: узел потерян, запасы тыловой части упали, один факт', () => {
-    const start = raid(); const arrived = { ...start, modernWar: { ...start.modernWar!, firedDecisionIds: ['d1'], sabotage: [{ id: 'g1', sideId: 'red', status: 'INFILTRATING' as const, position: [30, 50.049] as const, target: { nodeId: 'dp', unitId: null, point: [30, 50.05] as const }, startedAt: start.clock.now }] } };
+    const start = raid(); const arrived = { ...start, modernWar: { ...start.modernWar!, firedDecisionIds: ['d1'], sabotage: [{ id: 'g1', sideId: 'red', status: 'INFILTRATING' as const, position: [30, 50.049] as const, target: { nodeId: 'dp', unitId: null, point: [30, 50.05] as const }, sourceUnitId: 'sf', startedAt: start.clock.now }] } };
     const { state, facts } = runSystem(arrived, 'sabotage', { rng: constantRng(0) });
     expect(state.terrain.nodes![0]!.status).toBe('DESTROYED');
     expect(state.units.l1!.stocks.fuelKm).toBe(120);
@@ -27,10 +27,11 @@ describe('диверсионные группы', () => {
   });
   it('охрана тыла обнаруживает группу: она нейтрализована, сторона цели знает о ней, счётчик растёт', () => {
     const start = raid([mwUnit({ id: 'g', sideId: 'blue', service: 'PROTECTION', position: [30, 50.02] })]);
-    const moving = { ...start, modernWar: { ...start.modernWar!, firedDecisionIds: ['d1'], sabotage: [{ id: 'g1', sideId: 'red', status: 'INFILTRATING' as const, position: [30, 50.02] as const, target: { nodeId: 'dp', unitId: null, point: [30, 50.05] as const }, startedAt: start.clock.now }] } };
+    const moving = { ...start, modernWar: { ...start.modernWar!, firedDecisionIds: ['d1'], sabotage: [{ id: 'g1', sideId: 'red', status: 'INFILTRATING' as const, position: [30, 50.02] as const, target: { nodeId: 'dp', unitId: null, point: [30, 50.05] as const }, sourceUnitId: 'sf', startedAt: start.clock.now }] } };
     const { state } = runSystem(moving, 'sabotage', { rng: constantRng(0) });
     expect(state.modernWar!.sabotage[0]!.status).toBe('NEUTRALISED');
     expect(state.modernWar!.sides.blue!.counters.sabotageDetected).toBe(1);
     expect(state.knowledge.blue!.length).toBe(1);
+    expect(state.knowledge.blue![0]!.unitId).toBe('sf');
   });
 });
