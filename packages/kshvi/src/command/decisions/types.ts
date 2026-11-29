@@ -18,6 +18,8 @@ export type DecisionForecast = Readonly<{
   lossesPersonnel: number;
   resourceSpent: number;
   durationMinutes: number;
+  baseDurationMinutes?: number;
+  marchMinutes?: number;
   affectedIndicatorIds: readonly string[];
   affectedSectionIds: readonly string[];
   morale?: DecisionMoraleEffect | null;

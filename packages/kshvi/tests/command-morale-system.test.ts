@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceOperation, replayOperation } from '../src/command';
 import type { MoraleCauseId, OperationFact, OperationState } from '../src/command';
-import { AT, moraleOperation, runMoraleStep, testUnit, withFacts } from './helpers/command-morale-fixture';
+import { AT, moraleOperation, runMoraleStep, testDecision, testUnit, withFacts } from './helpers/command-morale-fixture';
 
 type MoraleChangedPayload = Readonly<{ unitId: string; from: number; to: number; causes: readonly Readonly<{ cause: MoraleCauseId; delta: number; ref: string | null }>[] }>;
 
@@ -92,5 +92,29 @@ describe('воспроизводимость и старые состояния'
     const { state } = runMoraleStep(legacy as never, 60);
     expect(state.morale!.tracks.b1).toMatchObject({ initial: 70 });
     expect(state.units.b1!.morale).toBeCloseTo(69.4, 6);
+  });
+});
+
+describe('фазы приказа', () => {
+  const executed = (phase?: string) => ({
+    at: AT,
+    type: 'decision.executed' as const,
+    sideId: 'red' as const,
+    payload: phase === undefined ? { decisionId: 'd1' } : { decisionId: 'd1', phase },
+  });
+  const moraleOf = (facts: readonly Omit<OperationFact, 'seq'>[]) => runMoraleStep(withFacts({
+    ...moraleOperation([testUnit({ id: 'b1', sideId: 'red', morale: 50 })]),
+    decisions: { d1: testDecision({ id: 'd1', sideId: 'red', unitIds: ['b1'], actionTypeId: 'attack' }) },
+  }, facts)).state.units.b1!.morale;
+
+  it('старт обычного приказа не успех и не закрывает срыв; один ref за шаг один раз', () => {
+    expect(moraleOf([executed('STARTED')])).toBe(50);
+    expect(moraleOf([executed('DONE')])).toBe(54);
+    expect(moraleOf([executed()])).toBe(54);
+    expect(moraleOf([
+      executed('STARTED'),
+      { at: AT, type: 'decision.failed', sideId: 'red', payload: { decisionId: 'd1', cause: 'UNITS_LOST' } },
+    ])).toBe(45);
+    expect(moraleOf([executed('DONE'), executed('DONE')])).toBe(54);
   });
 });

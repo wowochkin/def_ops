@@ -47,7 +47,7 @@ export function aggregateParentMorale(state: OperationState): OperationState {
   for (const unit of Object.values(state.units)) {
     if (isMoraleLeaf(state, unit.id)) continue;
     const leaves = moraleLeaves(state, unit.id);
-    const known = leaves.filter(leaf => leaf.morale !== null);
+    const known = leaves.filter(leaf => leaf.morale !== null && leaf.personnel.strength > 0);
     if (known.length === 0) {
       units = { ...units, [unit.id]: { ...unit, morale: null } };
       continue;

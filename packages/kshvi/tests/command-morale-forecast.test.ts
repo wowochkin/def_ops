@@ -6,8 +6,14 @@ import { moraleOperation, testUnit } from './helpers/command-morale-fixture';
 const forecast = { successProbability: 0.8, lossesPersonnel: 100, resourceSpent: 0, durationMinutes: 120, affectedIndicatorIds: [], affectedSectionIds: [] };
 const low = { worstBand: 'LOW', tempoFactor: 0.7, delayMinutes: 90, executionShare: 0.6, lossesFactor: 1.3, refusalRiskUnitIds: [], unknownUnitIds: [] } as const;
 
-it('сниженное МПС снижает вероятность, растягивает срок, повышает потери', () => {
-  expect(applyMoraleToForecast(forecast, low)).toEqual({ ...forecast, successProbability: 0.48, durationMinutes: 261, lossesPersonnel: 130, morale: low });
+it('карточка растягивает срок задержкой и темпом; вероятность и потери полного прогона не множатся снова', () => {
+  expect(applyMoraleToForecast(forecast, low)).toEqual({
+    ...forecast,
+    durationMinutes: 261,
+    baseDurationMinutes: 120,
+    marchMinutes: 171,
+    morale: low,
+  });
 });
 it('риск отказа: вероятность ноль, задет показатель отказов, исполнимость называет часть', () => {
   const risky = { ...low, worstBand: 'CRITICAL', refusalRiskUnitIds: ['b1'] } as const;
@@ -18,7 +24,12 @@ it('риск отказа: вероятность ноль, задет пока�
 });
 it('неизвестное МПС прогноз не меняет, но называется', () => {
   const unknown = { worstBand: null, tempoFactor: 1, delayMinutes: 0, executionShare: 1, lossesFactor: 1, refusalRiskUnitIds: [], unknownUnitIds: ['b1'] } as const;
-  expect(applyMoraleToForecast(forecast, unknown)).toEqual({ ...forecast, morale: unknown });
+  expect(applyMoraleToForecast(forecast, unknown)).toEqual({
+    ...forecast,
+    baseDurationMinutes: 120,
+    marchMinutes: 120,
+    morale: unknown,
+  });
 });
 
 const area = { kind: 'AREA', coordinates: [[30, 50.2], [30.1, 50.2], [30.1, 50.3]] } as const;

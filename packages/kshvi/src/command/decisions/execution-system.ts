@@ -106,8 +106,16 @@ function offsetPoint(point: LonLat, ctx: StepContext, decisionId: string, unitId
   return [point[0] + offset, point[1] + offset];
 }
 
-function durationMinutes(decision: AssembledDecision): number {
-  return decision.forecast?.durationMinutes ?? DECISION_RULES.delivery.connectedMinutes;
+function executionTimerMinutes(decision: AssembledDecision): number {
+  const forecast = decision.forecast;
+  const fallback = DECISION_RULES.delivery.connectedMinutes;
+  if (!forecast) return fallback;
+  const tempo = decision.moraleApplied?.tempoFactor;
+  if (forecast.baseDurationMinutes != null && tempo != null && tempo > 0) {
+    return Math.round(forecast.baseDurationMinutes / tempo);
+  }
+  if (forecast.marchMinutes != null) return forecast.marchMinutes;
+  return forecast.durationMinutes;
 }
 
 function spendResource(
@@ -385,7 +393,7 @@ function stepDecision(
   }
 
   if (decision.status === 'EXECUTING' && dispatch.executingSince !== null) {
-    const endMs = Date.parse(dispatch.executingSince) + durationMinutes(decision) * 60_000;
+    const endMs = Date.parse(dispatch.executingSince) + executionTimerMinutes(decision) * 60_000;
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const allLost = deliveredIds.length > 0
       && deliveredIds.every(unitId => (state.units[unitId]?.personnel.strength ?? 0) <= 0);

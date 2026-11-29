@@ -183,12 +183,14 @@ export function forecastDecision(
     const comms = commsFactor(state, decision.unitIds);
     const loss = lossShare(withDecision, decision.unitIds);
     const successProbability = clamp01(arrival * comms * (1 - loss));
+    const baseDurationMinutes = durationMinutes(state, decision);
 
     return {
       successProbability,
       lossesPersonnel,
       resourceSpent: decision.resourceAmount ?? 0,
-      durationMinutes: durationMinutes(state, decision),
+      durationMinutes: baseDurationMinutes,
+      baseDurationMinutes,
       affectedIndicatorIds: affectedIndicatorIds(base, withDecision, decision.sideId, DECISION_RULES.forecast.maxIndicators),
       affectedSectionIds: affectedSectionIds(state, decision, conflictsWith),
     };

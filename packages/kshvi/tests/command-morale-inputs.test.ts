@@ -46,3 +46,28 @@ it('сигналы журнала: катастрофа, срыв, успех, �
     ['MAJOR_EVENT', 'dam'], ['SUCCESS', 'd1'], ['ROTATION', 'd2'],
   ]);
 });
+
+it('живая фаза: старт обычного приказа не успех, DONE — успех, срыв после старта остаётся срывом; ротация на STARTED, эвакуация на DONE', () => {
+  const base = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
+  const state = withFacts({ ...base, decisions: {
+    d1: testDecision({ id: 'd1', sideId: 'red', unitIds: ['b1'], actionTypeId: 'attack' }),
+    d2: testDecision({ id: 'd2', sideId: 'red', unitIds: ['b1'], actionTypeId: 'rotate-for-recovery' }),
+    d3: testDecision({ id: 'd3', sideId: 'red', unitIds: ['b1'], actionTypeId: 'evacuate-wounded' }),
+    d4: testDecision({ id: 'd4', sideId: 'red', unitIds: ['b1'], actionTypeId: 'attack' }),
+  } }, [
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd1', phase: 'STARTED' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd1', phase: 'DONE' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd2', phase: 'STARTED' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd2', phase: 'DONE' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd3', phase: 'STARTED' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd3', phase: 'DONE' } },
+    { at: AT, type: 'decision.executed', sideId: 'red', payload: { decisionId: 'd4', phase: 'STARTED' } },
+    { at: AT, type: 'decision.failed', sideId: 'red', payload: { decisionId: 'd4', cause: 'UNITS_LOST' } },
+  ]);
+  expect(moraleSignals(state, 0).map(signal => [signal.kind, signal.ref])).toEqual([
+    ['SUCCESS', 'success:d1'],
+    ['ROTATION', 'rotation:d2'],
+    ['MEDEVAC', 'medevac:d3'],
+    ['DECISION_FAILED', 'failed:d4'],
+  ]);
+});

@@ -27,7 +27,7 @@ export function isEncircled(state: OperationState, unit: CommandUnit): boolean {
   const { radiusKm, minQuadrants } = COMMAND_MORALE.encirclement;
   const quadrants = new Set<number>();
   for (const other of Object.values(state.units)) {
-    if (!other || other.sideId === unit.sideId) continue;
+    if (!other || other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     if (distanceKm(unit.position, other.position) > radiusKm) continue;
     quadrants.add(encirclementQuadrant(bearingDeg(unit.position, other.position)));
   }
@@ -66,7 +66,7 @@ function signalFromFact(state: OperationState, fact: OperationFact): MoraleSigna
     const decision = state.decisions[decisionId];
     return {
       kind: 'DECISION_FAILED',
-      ref: decisionId,
+      ref: `failed:${decisionId}`,
       unitIds: decision?.unitIds ?? [],
       at: fact.at,
       seq: fact.seq,
@@ -76,19 +76,40 @@ function signalFromFact(state: OperationState, fact: OperationFact): MoraleSigna
     const decisionId = payload.decisionId;
     if (typeof decisionId !== 'string') return null;
     const decision = state.decisions[decisionId];
-    const actionTypeId = decision?.actionTypeId ?? '';
-    const { rotationActionTypeIds, medevacActionTypeIds } = COMMAND_MORALE.up;
-    let kind: MoraleSignal['kind'] = 'SUCCESS';
-    if ((rotationActionTypeIds as readonly string[]).includes(actionTypeId)) kind = 'ROTATION';
-    else if ((medevacActionTypeIds as readonly string[]).includes(actionTypeId)) kind = 'MEDEVAC';
+    const outcome = executedOutcome(decision?.actionTypeId ?? '', payload.phase);
+    if (!outcome) return null;
     return {
-      kind,
-      ref: decisionId,
+      kind: outcome.kind,
+      ref: outcome.ref(decisionId),
       unitIds: decision?.unitIds ?? [],
       at: fact.at,
       seq: fact.seq,
     };
   }
+  return null;
+}
+
+function actionClass(actionTypeId: string): 'ROTATION' | 'MEDEVAC' | 'ORDER' {
+  const { rotationActionTypeIds, medevacActionTypeIds } = COMMAND_MORALE.up;
+  if ((rotationActionTypeIds as readonly string[]).includes(actionTypeId)) return 'ROTATION';
+  if ((medevacActionTypeIds as readonly string[]).includes(actionTypeId)) return 'MEDEVAC';
+  return 'ORDER';
+}
+
+function executedOutcome(
+  actionTypeId: string,
+  phase: unknown,
+): Readonly<{ kind: MoraleSignal['kind']; ref: (decisionId: string) => string }> | null {
+  const action = actionClass(actionTypeId);
+  const phased = phase !== undefined && phase !== null;
+  if (!phased) {
+    if (action === 'ROTATION') return { kind: 'ROTATION', ref: id => id };
+    if (action === 'MEDEVAC') return { kind: 'MEDEVAC', ref: id => id };
+    return { kind: 'SUCCESS', ref: id => id };
+  }
+  if (phase === 'STARTED' && action === 'ROTATION') return { kind: 'ROTATION', ref: id => `rotation:${id}` };
+  if (phase === 'DONE' && action === 'MEDEVAC') return { kind: 'MEDEVAC', ref: id => `medevac:${id}` };
+  if (phase === 'DONE' && action === 'ORDER') return { kind: 'SUCCESS', ref: id => `success:${id}` };
   return null;
 }
 

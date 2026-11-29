@@ -30,17 +30,42 @@ describe('план против факта из-за МПС', () => {
     const passed = (state: ReturnType<typeof run>) => state.units.b1!.position[1] - 50;
     expect(passed(run(30)) / passed(run(85))).toBeCloseTo(0.7, 1);
   }, 45_000);
-  it('доведённое решение начинается позже на задержку МПС; влияние записано в решении и в факте исполнения', () => {
+  it('до старта ждётся задержка на момент старта, затем только замедленный марш; влияние записано в решении', () => {
+    const baseMinutes = 20;
+    const cardMinutes = Math.round(90 + baseMinutes / 0.7);
     const start = (morale: number) => withFacts({
       ...moraleOperation([testUnit({ id: 'b1', sideId: 'red', morale })]),
-      decisions: { d1: testDecision({ id: 'd1', sideId: 'red', unitIds: ['b1'], status: 'DELIVERED', startAt: AT }) },
+      decisions: {
+        d1: testDecision({
+          id: 'd1',
+          sideId: 'red',
+          unitIds: ['b1'],
+          status: 'DELIVERED',
+          startAt: AT,
+          forecast: {
+            successProbability: 1,
+            lossesPersonnel: 0,
+            resourceSpent: 0,
+            durationMinutes: cardMinutes,
+            baseDurationMinutes: baseMinutes,
+            affectedIndicatorIds: [],
+            affectedSectionIds: [],
+          },
+        }),
+      },
     }, [{ at: AT, type: 'decision.delivered', sideId: 'red', payload: { decisionId: 'd1' } }]);
-    expect(advanceOperation(start(85), '2030-01-01T06:10:00Z').decisions.d1!.status).toBe('EXECUTING');
+    const highEarly = advanceOperation(start(85), '2030-01-01T06:10:00Z');
+    expect(highEarly.decisions.d1!.status).toBe('EXECUTING');
+    expect(advanceOperation(highEarly, '2030-01-01T06:20:00Z').decisions.d1!.status).toBe('EXECUTING');
+    expect(advanceOperation(highEarly, '2030-01-01T06:25:00Z').decisions.d1!.status).toBe('DONE');
     const low = advanceOperation(start(30), '2030-01-01T07:25:00Z');
     expect(low.decisions.d1!.status).toBe('DELIVERED');
     const started = advanceOperation(low, '2030-01-01T07:35:00Z');
     expect(started.decisions.d1!.status).toBe('EXECUTING');
+    expect(started.decisions.d1!.forecast!.durationMinutes).toBe(cardMinutes);
     expect(started.decisions.d1!.moraleApplied).toMatchObject({ worstBand: 'LOW', delayMinutes: 90, executionShare: 0.6, tempoFactor: 0.7 });
+    expect(advanceOperation(started, '2030-01-01T07:55:00Z').decisions.d1!.status).toBe('EXECUTING');
+    expect(advanceOperation(started, '2030-01-01T08:00:00Z').decisions.d1!.status).toBe('DONE');
   }, 45_000);
 });
 

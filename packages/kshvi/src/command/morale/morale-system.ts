@@ -91,6 +91,7 @@ function applySignal(
   signal: MoraleSignal,
   entries: CauseEntry[],
 ): UnitMoraleTrack {
+  if (track.appliedRefs.includes(signal.ref)) return track;
   const { down, up } = COMMAND_MORALE;
   let next = track;
   switch (signal.kind) {

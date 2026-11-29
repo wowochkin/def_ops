@@ -8,9 +8,12 @@ export function applyMoraleToForecast(
   effect: DecisionMoraleEffect,
 ): DecisionForecast {
   const refusal = effect.refusalRiskUnitIds.length > 0;
-  const successProbability = refusal ? 0 : forecast.successProbability * effect.executionShare;
-  const durationMinutes = Math.round(effect.delayMinutes + forecast.durationMinutes / effect.tempoFactor);
-  const lossesPersonnel = Math.round(forecast.lossesPersonnel * effect.lossesFactor);
+  const baseDurationMinutes = forecast.baseDurationMinutes ?? forecast.durationMinutes;
+  const slowedMinutes = baseDurationMinutes / effect.tempoFactor;
+  const successProbability = refusal ? 0 : forecast.successProbability;
+  const durationMinutes = Math.round(effect.delayMinutes + slowedMinutes);
+  const marchMinutes = Math.round(slowedMinutes);
+  const lossesPersonnel = forecast.lossesPersonnel;
   const affectedIndicatorIds = refusal && !forecast.affectedIndicatorIds.includes('morale-refusals')
     ? [...forecast.affectedIndicatorIds, 'morale-refusals']
     : forecast.affectedIndicatorIds;
@@ -18,6 +21,8 @@ export function applyMoraleToForecast(
     ...forecast,
     successProbability,
     durationMinutes,
+    baseDurationMinutes,
+    marchMinutes,
     lossesPersonnel,
     affectedIndicatorIds,
     morale: effect,
