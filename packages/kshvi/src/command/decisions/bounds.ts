@@ -41,7 +41,7 @@ function unitsForPool(
   return Object.values(state.units).filter(unit => {
     if (unit.sideId !== sideId || !services.has(unit.service)) return false;
     if (area === 'DIRECTIONS' && unit.directionId !== directionId) return false;
-    return unit.personnel.strength > 0;
+    return true;
   });
 }
 
