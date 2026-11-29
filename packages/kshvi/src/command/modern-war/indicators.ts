@@ -92,12 +92,16 @@ function sumZoneAreaKm2(zones: readonly TerrainZone[], kind: TerrainZone['kind']
 
 const enemySuppressionKinds: TerrainZone['kind'][] = ['EW_COMMS', 'EW_GNSS', 'BLACKOUT'];
 
-function unitsInEnemySuppression(state: OperationState, sideId: string, own: readonly CommandUnit[]): number {
+function unitsInEnemySuppression(
+  sideId: string,
+  own: readonly CommandUnit[],
+  projectedZones: readonly TerrainZone[],
+): number {
   let count = 0;
   for (const unit of own) {
     if (unit.personnel.strength <= 0) continue;
     let hit = false;
-    for (const zone of state.terrain.zones ?? []) {
+    for (const zone of projectedZones) {
       if (!enemySuppressionKinds.includes(zone.kind)) continue;
       if (zone.sideId === null || zone.sideId === sideId) continue;
       if (!pointInPolygon(unit.position, zone.polygon)) continue;
@@ -164,7 +168,7 @@ export function modernWarIndicators(state: OperationState, sideId: string): read
 
   values['ew-comms-area-km2'] = sumZoneAreaKm2(terrain.zones, 'EW_COMMS');
   values['ew-gnss-area-km2'] = sumZoneAreaKm2(terrain.zones, 'EW_GNSS');
-  values['ew-units-affected'] = unitsInEnemySuppression(working, sideId, own);
+  values['ew-units-affected'] = unitsInEnemySuppression(sideId, own, terrain.zones);
   values['ew-drones-lost'] = counters?.dronesLostEw ?? 0;
 
   values['mines-known'] = countMines(terrain.zones, 'KNOWN');

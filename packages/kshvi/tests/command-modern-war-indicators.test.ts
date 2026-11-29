@@ -68,6 +68,11 @@ it('зоны подавления считаются по видимым сто�
   expect(value(state, 'ew-units-affected').value).toBe(1);
   expect(value(state, 'mines-known').value).toBe(0);
   expect(value(state, 'mines-known', 'blue').value).toBe(1);
+  const hiddenEw = mwOperation([mwUnit({ id: 'r1', sideId: 'red', position: [30, 50] })], {
+    zones: [mwZone('h', 'EW_COMMS', [30, 50], 10, { sideId: 'blue', public: false })],
+  });
+  expect(value(hiddenEw, 'ew-units-affected').value).toBe(0);
+  expect(value(hiddenEw, 'ew-comms-area-km2').value).toBe(0);
 });
 
 describe('одно явление — карта, показатели и секции в одном шаге (разрушение плотины)', () => {
