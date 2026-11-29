@@ -1,3 +1,12 @@
+export {
+  INCIDENT_KIND_LABELS,
+  MODERN_OVERLAY_SYMBOLS,
+  NODE_KIND_LABELS,
+  NODE_STATUS_LABELS,
+  TERRAIN_ZONE_LABELS,
+  ZONE_CERTAINTY_LABELS,
+  type OverlayElement,
+} from './overlay-symbols';
 export { MODERN_WAR, MODERN_WAR_NORM_ROWS } from './coefficients';
 export { droneWeatherGrounded, isNightAt, solarElevationDeg, type DroneWeatherSample } from './environment';
 export { detectionProbability, exposuresOf, type DetectionExposure } from './detection';

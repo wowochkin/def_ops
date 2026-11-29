@@ -65,6 +65,13 @@ export type {
   ObjectiveOutcome,
 } from './time';
 export {
+  INCIDENT_KIND_LABELS,
+  MODERN_OVERLAY_SYMBOLS,
+  NODE_KIND_LABELS,
+  NODE_STATUS_LABELS,
+  TERRAIN_ZONE_LABELS,
+  ZONE_CERTAINTY_LABELS,
+  type OverlayElement,
   MODERN_WAR,
   MODERN_ACTION_MAP,
   MODERN_WAR_NORM_ROWS,
