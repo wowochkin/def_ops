@@ -72,6 +72,13 @@ const defaultUnits = (): readonly CommandUnit[] => [
   dUnit({ id: 'r-s1', sideId: 'red', directionId: 'dir-s' }),
   dUnit({ id: 'r-m1', sideId: 'red', service: 'MISSILE', directionId: null }),
   dUnit({ id: 'r-a1', sideId: 'red', service: 'AIR', directionId: null, equipment: { su: { ready: 12, damaged: 0, destroyed: 0 } } }),
+  dUnit({
+    id: 'r-log',
+    sideId: 'red',
+    service: 'LOGISTICS',
+    directionId: null,
+    equipment: { truck: { ready: 2, damaged: 0, destroyed: 0 } },
+  }),
   dUnit({ id: 'r-sig', sideId: 'red', service: 'SIGNALS', directionId: null }),
   dUnit({ id: 'b-1', sideId: 'blue', directionId: 'dir-b' }),
 ];
