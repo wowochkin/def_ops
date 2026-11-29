@@ -1,5 +1,6 @@
 import type { EnvironmentWeather } from '../../environment/provider';
 import type { CommandMode } from '../command-scenario';
+import { seedOperationMorale } from '../morale/initial-morale';
 import { seedModernWar } from '../modern-war/seed';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
 import type { MapGeometry } from '../../scenario/initial-map';
@@ -179,9 +180,10 @@ export function createOperation(input: Readonly<{
   };
   const withFlow = reconcileSectionsInner(seedOperationFlow(state, draft));
   const snapshotWeather = draft.environmentSnapshotId ? (environment?.snapshotWeather ?? null) : null;
-  return seedModernWar(withFlow, {
+  const withModern = seedModernWar(withFlow, {
     markers: draft.initialMap?.markers ?? [],
     bounds: draft.initialMap?.bounds ?? null,
     weather: snapshotWeather,
   }) as OperationState;
+  return seedOperationMorale(withModern, draft.forces);
 }

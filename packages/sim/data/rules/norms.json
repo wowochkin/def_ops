@@ -4253,6 +4253,143 @@
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-morale-initial",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Исходное МПС проведения КШВИ (учебное допущение)",
+      "description": "Веса компонентов психологического состояния при расчёте исходного МПС части.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "morale": 0.45,
+        "cohesion": 0.35,
+        "stress": 0.2,
+        "percentScale": 100
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-down",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Снижение МПС проведения КШВИ (учебное допущение)",
+      "description": "Вклады потерь, усталости, неба, связи, окружения и срывов в снижение МПС.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "lossPointsPerPercent": 1.5,
+        "fatigueAfterHours": 12,
+        "fatiguePointsPerHour": 0.5,
+        "skySaturatedPointsPerHour": 0.8,
+        "skyHighPointsPerHour": 0.3,
+        "commsLostPointsPerHour": 0.6,
+        "commsDegradedPointsPerHour": 0.2,
+        "encirclementPointsPerHour": 1.5,
+        "majorEventPoints": 10,
+        "decisionFailedPoints": 5
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-up",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Повышение МПС проведения КШВИ (учебное допущение)",
+      "description": "Вклады успеха, отдыха, ротации и эвакуации в повышение МПС.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "successPoints": 4,
+        "restAfterHours": 6,
+        "restPointsPerHour": 0.5,
+        "restCeiling": 75,
+        "rotationPoints": 15,
+        "medevacPoints": 3,
+        "medevacTimelyHours": 6,
+        "rotationActionTypeIds": [
+          "rotate-for-recovery"
+        ],
+        "medevacActionTypeIds": [
+          "evacuate-wounded"
+        ]
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-step",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Шаг изменения МПС проведения КШВИ (учебное допущение)",
+      "description": "Максимальное изменение МПС за один шаг моделирования.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "maxChangePerStep": 15
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-encirclement",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Окружение и МПС проведения КШВИ (учебное допущение)",
+      "description": "Параметры распознавания окружения для снижения МПС.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 20,
+        "minQuadrants": 3
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-bands",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Диапазоны МПС проведения КШВИ (учебное допущение)",
+      "description": "Пороги диапазонов и эффекты на темп, задержки и потери.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "HIGH": {
+          "min": 75,
+          "tempoFactor": 1,
+          "delayMinutes": 0,
+          "executionShare": 1,
+          "lossesFactor": 1
+        },
+        "STABLE": {
+          "min": 45,
+          "tempoFactor": 0.9,
+          "delayMinutes": 30,
+          "executionShare": 1,
+          "lossesFactor": 1.1
+        },
+        "LOW": {
+          "min": 20,
+          "tempoFactor": 0.7,
+          "delayMinutes": 90,
+          "executionShare": 0.6,
+          "lossesFactor": 1.3
+        },
+        "CRITICAL": {
+          "min": 0,
+          "tempoFactor": 0.4,
+          "delayMinutes": 180,
+          "executionShare": 0.3,
+          "lossesFactor": 1.6
+        }
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-morale-refusal",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/morale/coefficients.ts",
+      "title": "Отказ от исполнения по МПС КШВИ (учебное допущение)",
+      "description": "Порог и длительность для отказа стороны от исполнения по МПС.",
+      "source": "Учебное допущение MPS-COMMAND-V1",
+      "parameters": {
+        "threshold": 15,
+        "minMinutes": 60
+      },
+      "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-modern-sky",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",

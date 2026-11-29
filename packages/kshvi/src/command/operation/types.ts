@@ -35,7 +35,8 @@ export type OperationFact = Readonly<{
   seq: number; at: string;
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
-    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break';
+    | 'agent.intent' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break'
+    | 'morale.changed';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
 
@@ -44,6 +45,7 @@ export type OperationClock = Readonly<{
   nextCheckpointAt: string; checkpointIndex: number;
 }>;
 
+import type { CommandMoraleState } from '../morale/types';
 import type { ModernWarState, SkyState, TerrainOverlay } from '../modern-war/types';
 export type {
   SkyArea,
@@ -99,6 +101,7 @@ export type OperationState = Readonly<{
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;
   modernWar?: ModernWarState;
+  morale?: CommandMoraleState;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

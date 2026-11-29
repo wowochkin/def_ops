@@ -128,6 +128,18 @@ export {
   type Phenomenon,
   type PhenomenonKind,
 } from './modern-war';
+export {
+  COMMAND_MORALE,
+  MORALE_BAND_LABELS,
+  MORALE_CAUSE_LABELS,
+  MORALE_NORM_ROWS,
+  aggregateParentMorale,
+  emptyMoraleTrack,
+  initialMoraleFromPsych,
+  isMoraleLeaf,
+  seedOperationMorale,
+} from './morale';
+export type { CommandMoraleState, MoraleBandId, MoraleCauseId, UnitMoraleTrack } from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   FirstFrameError,
