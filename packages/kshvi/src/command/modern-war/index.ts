@@ -23,6 +23,8 @@ export {
   SKY_SYSTEM,
   skyTempoFactor,
 } from './sky';
+export { committedDrones, loseDrones } from './drones';
+export { MODERN_ACTION_MAP, markOrderFired, pendingModernOrders, type ModernActionKind, type ModernOrder } from './orders';
 export { MODERN_WAR_SYSTEMS } from './systems';
 export type {
   ModernWarState,

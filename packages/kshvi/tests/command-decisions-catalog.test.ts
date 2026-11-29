@@ -4,8 +4,8 @@ import { ACTION_TYPES, AREA_TYPICAL_ACTION_IDS, DECISION_NORM_ROWS, DECISION_RUL
 
 describe('каталог типовых действий', () => {
   it('49 типов, идентификаторы уникальны, у каждой области не меньше четырёх', () => {
-    expect(ACTION_TYPES).toHaveLength(49);
-    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(49);
+    expect(ACTION_TYPES).toHaveLength(51);
+    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(51);
     for (const area of STAFF_AREAS) expect(actionTypesOfArea(area).length).toBeGreaterThanOrEqual(4);
   });
   it('титулы русские, без латиницы', () => {

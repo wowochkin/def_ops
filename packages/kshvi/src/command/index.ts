@@ -66,7 +66,9 @@ export type {
 } from './time';
 export {
   MODERN_WAR,
+  MODERN_ACTION_MAP,
   MODERN_WAR_NORM_ROWS,
+  committedDrones,
   detectionProbability,
   exposuresOf,
   type DetectionExposure,
@@ -86,6 +88,9 @@ export {
   densityPer100Km2,
   modernSpeedFactor,
   MODERN_WAR_SYSTEMS,
+  loseDrones,
+  markOrderFired,
+  pendingModernOrders,
   skyDensityAt,
   skyTempoFactor,
   polygonAreaKm2,
@@ -94,6 +99,8 @@ export {
   routeClosedEffect,
   seedModernWar,
   terrainEffect,
+  type ModernActionKind,
+  type ModernOrder,
   type Phenomenon,
   type PhenomenonKind,
 } from './modern-war';
