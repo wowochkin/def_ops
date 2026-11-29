@@ -70,6 +70,8 @@ export {
   MODERN_WAR_NORM_ROWS,
   adCoverageAt,
   applyMajorEvent,
+  applyScriptedIncident,
+  SCRIPTED_INCIDENT_KINDS,
   committedDrones,
   concentrationsOf,
   counterFireDue,

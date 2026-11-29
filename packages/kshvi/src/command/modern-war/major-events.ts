@@ -7,6 +7,7 @@ import { circlePolygon } from './geo';
 import { closedRouteIdsFromZones, closedRoutesFor } from './mines';
 import { damageUnit, destroyNode, destroyUnit, emitPhenomenon } from './phenomenon';
 import { ensureModernWar } from './seed';
+import { stepScriptedIncidents } from './scripted';
 import type { TerrainZone } from './types';
 
 type ScenarioMajorEvent = CommandScenario['majorEvents'][number];
@@ -486,6 +487,7 @@ export const MAJOR_EVENTS_SYSTEM: OperationSystem = {
   id: 'major-events',
   step(state, ctx) {
     let working: OperationState = ensureModernWar(state);
+    working = stepScriptedIncidents(working, ctx);
     working = expireMajorZones(working);
     working = { ...working, terrain: { ...working.terrain, closedRouteIds: closedRouteIdsFromZones(working) } };
     working = ongoingZoneCasualties(working, ctx);

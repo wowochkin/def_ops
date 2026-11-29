@@ -20,6 +20,7 @@ export { closedRouteIdsFromZones, closedRoutesFor, MINES_SYSTEM, zoneClosesRoute
 export { SABOTAGE_SYSTEM } from './sabotage';
 export { circlePolygon, moveToward, polygonAreaKm2, polygonCentroid, polylineCrossesPolygon } from './geo';
 export { applyMajorEvent, MAJOR_EVENTS_SYSTEM } from './major-events';
+export { applyScriptedIncident, SCRIPTED_INCIDENT_KINDS, stepScriptedIncidents } from './scripted';
 export { ensureModernWar, seedModernWar } from './seed';
 export {
   densityPer100Km2,
