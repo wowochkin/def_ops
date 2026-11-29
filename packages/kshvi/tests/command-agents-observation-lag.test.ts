@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   OBSERVATION_LAG_SYSTEM,
+  advanceOperation,
   createRng,
   distanceKm,
   projectSide,
@@ -67,17 +68,17 @@ describe('опоздание наблюдения', () => {
     const s0 = deliver(t0, redDecision());
     expect(projectSide(s0, 'blue').reports.filter(r => r.kind === 'enemy.activity')).toHaveLength(0);
     expect(s0.reports.blue?.some(r => r.kind === 'enemy.activity')).toBe(true);
-    const s1 = { ...s0, clock: { ...s0.clock, now: plusMinutes(AT, 10) } };
+    const s1 = advanceOperation(s0, plusMinutes(AT, 10), 10);
     const report = projectSide(s1, 'blue').reports.find(r => r.kind === 'enemy.activity')!;
     expect(report.receivedAt).toBe(plusMinutes(AT, 10));
     expect(errorKmOf(report, goal)).toBeLessThanOrEqual(2);
-  });
+  }, 15_000);
 
   it('над слабым небом — через 90 минут и с ошибкой до 15 км; в зоне РЭБ задержка вдвое больше', () => {
     const low = withSky(agentOperation({ mode: 'TEAM_VS_TEAM' }), 'LOW', goal);
     const s0 = deliver(low, redDecision());
     expect(projectSide(s0, 'blue').reports).toHaveLength(0);
-    const at90 = { ...s0, clock: { ...s0.clock, now: plusMinutes(AT, 90) } };
+    const at90 = advanceOperation(s0, plusMinutes(AT, 90), 90);
     const report = projectSide(at90, 'blue').reports.find(r => r.kind === 'enemy.activity')!;
     expect(report.receivedAt).toBe(plusMinutes(AT, 90));
     expect(errorKmOf(report, goal)).toBeLessThanOrEqual(15);
@@ -92,10 +93,10 @@ describe('опоздание наблюдения', () => {
       },
       redDecision({ id: 'd-red-jam' }),
     );
-    const at180 = { ...jammed, clock: { ...jammed.clock, now: plusMinutes(AT, 180) } };
+    const at180 = advanceOperation(jammed, plusMinutes(AT, 180), 180);
     const late = projectSide(at180, 'blue').reports.find(r => r.id === 'lag-d-red-jam-blue')!;
     expect(late.receivedAt).toBe(plusMinutes(AT, 180));
-  });
+  }, 33_000);
 
   it('Review Focus: красные не получают ни донесения о собственных решениях, ни решений синих; проекции не пересекаются по решениям', () => {
     const t0 = withSky(agentOperation({ mode: 'TEAM_VS_TEAM' }), 'SATURATED', goal);
@@ -120,7 +121,7 @@ describe('опоздание наблюдения', () => {
       weather: state.weather,
       emit() {},
     });
-    const final = { ...state, clock: { ...state.clock, now: plusMinutes(AT, 10) } };
+    const final = advanceOperation(state, plusMinutes(AT, 10), 10);
     const red = projectSide(final, 'red');
     const blue = projectSide(final, 'blue');
     expect(red.decisions.every(d => d.sideId === 'red')).toBe(true);
@@ -128,18 +129,18 @@ describe('опоздание наблюдения', () => {
     expect(red.reports.some(r => r.kind === 'enemy.activity' && r.unitIds.length > 0)).toBe(false);
     expect(red.reports.some(r => r.kind === 'enemy.activity')).toBe(false);
     expect(blue.reports.some(r => r.kind === 'enemy.activity')).toBe(true);
-  });
+  }, 15_000);
 
   it('донесение не называет идентификаторы частей и тип решения противника, только район и характер', () => {
     const delivered = deliver(withSky(agentOperation({ mode: 'TEAM_VS_TEAM' }), 'SATURATED', goal), redDecision());
-    const state = { ...delivered, clock: { ...delivered.clock, now: plusMinutes(AT, 10) } };
+    const state = advanceOperation(delivered, plusMinutes(AT, 10), 10);
     const report = projectSide(state, 'blue').reports.find(r => r.kind === 'enemy.activity')!;
     const factText = report.facts.map(f => String(f.value)).join(' ');
     expect(factText).not.toContain('regroup');
     expect(factText).not.toContain('r-brig-1');
     expect(report.unitIds).toHaveLength(0);
     expect(report.facts.map(f => f.label)).toEqual(['Район действий', 'Погрешность района', 'Характер действий']);
-  });
+  }, 15_000);
 
   it('шаг идемпотентен: повтор не создаёт второго донесения; два прогона дают те же смещения', () => {
     const base = deliver(withSky(agentOperation(), 'SATURATED', goal), redDecision());
@@ -159,9 +160,9 @@ describe('опоздание наблюдения', () => {
     const t0 = withSky(agentOperation({ mode: 'TEAM_VS_COMPUTER', playerSideId: 'blue' }), 'SATURATED', goal);
     const s0 = deliver(t0, redDecision());
     expect(projectSide(s0, 'blue').reports.filter(r => r.kind === 'enemy.activity')).toHaveLength(0);
-    const s1 = { ...s0, clock: { ...s0.clock, now: plusMinutes(AT, 10) } };
+    const s1 = advanceOperation(s0, plusMinutes(AT, 10), 10);
     const report = projectSide(s1, 'blue').reports.find(r => r.kind === 'enemy.activity')!;
     expect(report.receivedAt).toBe(plusMinutes(AT, 10));
     expect(errorKmOf(report, goal)).toBeLessThanOrEqual(2);
-  });
+  }, 15_000);
 });
