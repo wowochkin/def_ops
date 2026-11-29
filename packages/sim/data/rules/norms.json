@@ -4390,6 +4390,212 @@
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-agents-cycle",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Цикл агента проведения КШВИ (учебное допущение)",
+      "description": "Базовая длительность оперативного цикла и разброс по детерминированному хешу части.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "baseMinutes": 30,
+        "jitter": 0.3
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-pressure",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Давление и срыв агента КШВИ (учебное допущение)",
+      "description": "Накопление давления, пороги срыва и перенос после срыва по дерзости.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "gainPerHour": {
+          "CAUTIOUS": 0.25,
+          "BOLD": 0.4,
+          "RECKLESS": 0.7
+        },
+        "lossRelief": 1.5,
+        "blowThreshold": {
+          "CAUTIOUS": 0.8,
+          "BOLD": 0.6,
+          "RECKLESS": 0.35
+        },
+        "afterBlowCarry": 0.4
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-budget",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Бюджет действий агента КШВИ (учебное допущение)",
+      "description": "Лимиты одновременных действий и стоимость видов ходов.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "base": {
+          "CAUTIOUS": 3,
+          "BOLD": 5,
+          "RECKLESS": 8
+        },
+        "cost": {
+          "PROBE": 1,
+          "STRIKE": 2,
+          "MAIN_BLOW": 4
+        },
+        "maxConcurrent": {
+          "CAUTIOUS": 1,
+          "BOLD": 2,
+          "RECKLESS": 3
+        }
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-targets",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Цели и кластеризация агента КШВИ (учебное допущение)",
+      "description": "Радиусы кластеров, узлов и глубины выбора целей.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "clusterRadiusKm": 15,
+        "minClusterSize": 3,
+        "junctionGapKm": {
+          "min": 15,
+          "max": 60
+        },
+        "junctionClearKm": 10,
+        "rearFactor": 1.5,
+        "riskRadiusKm": 25,
+        "depthKm": 100,
+        "staleMinutes": 240
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-choice",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Выбор цели агентом КШВИ (учебное допущение)",
+      "description": "Веса видов целей, риска, шума и неба по дерзости.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "value": {
+          "CAUTIOUS": {
+            "FRONT": 1,
+            "CONCENTRATION": 0.7,
+            "JUNCTION": 0.6,
+            "SUPPLY": 0.5,
+            "COMMAND_POST": 0.5,
+            "REAR": 0.3
+          },
+          "BOLD": {
+            "FRONT": 0.6,
+            "CONCENTRATION": 1,
+            "JUNCTION": 1.2,
+            "SUPPLY": 1.1,
+            "COMMAND_POST": 1.2,
+            "REAR": 1
+          },
+          "RECKLESS": {
+            "FRONT": 0.3,
+            "CONCENTRATION": 1,
+            "JUNCTION": 1.3,
+            "SUPPLY": 1.2,
+            "COMMAND_POST": 1.4,
+            "REAR": 1.4
+          }
+        },
+        "riskWeight": {
+          "CAUTIOUS": 1.5,
+          "BOLD": 0.8,
+          "RECKLESS": 0.3
+        },
+        "noise": {
+          "CAUTIOUS": 0.05,
+          "BOLD": 0.15,
+          "RECKLESS": 0.3
+        },
+        "skyBonus": 1.15,
+        "skyRisk": {
+          "LOW": 0,
+          "HIGH": 0.2,
+          "SATURATED": 0.4
+        },
+        "resourceShare": {
+          "CAUTIOUS": 0.05,
+          "BOLD": 0.1,
+          "RECKLESS": 0.2
+        }
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-deception",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Дезинформация агента КШВИ (учебное допущение)",
+      "description": "Доля ложных решений, срок жизни приманок и геометрия отвлечения.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "share": {
+          "CAUTIOUS": 0.1,
+          "BOLD": 0.25,
+          "RECKLESS": 0.4
+        },
+        "decoysPerDecision": 3,
+        "lifetimeMinutes": 90,
+        "confidence": {
+          "min": 0.5,
+          "max": 0.85
+        },
+        "radiusKm": 12,
+        "feintOffsetKm": 40
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-observation-lag",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Запаздывание наблюдений агента КШВИ (учебное допущение)",
+      "description": "Лаг, погрешность и уверенность по плотности неба.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "lagMinutes": {
+          "SATURATED": 10,
+          "HIGH": 25,
+          "LOW": 90
+        },
+        "ewMultiplier": 2,
+        "errorKm": {
+          "SATURATED": 2,
+          "HIGH": 6,
+          "LOW": 15
+        },
+        "confidence": {
+          "SATURATED": 0.8,
+          "HIGH": 0.6,
+          "LOW": 0.4
+        }
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-engine",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Вход Rust-оценщика агента КШВИ (учебное допущение)",
+      "description": "Эталон запаса и потолок силы наблюдения для адаптера проекции.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "fuelReferenceKm": 300,
+        "strengthCap": 2
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-modern-sky",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",

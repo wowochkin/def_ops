@@ -1,0 +1,42 @@
+{
+  "id": "modern-command-reckless-opponent",
+  "version": "modern-command-opponent-1",
+  "source": {
+    "era": "modern",
+    "kind": "ASSUMPTION",
+    "reference": "Учебное допущение AGENT-COMMAND-V1: параметры дерзости противника созданы заново для учебного проведения КШВИ и не являются историческим нормативом.",
+    "version": "1"
+  },
+  "risk": 0.95,
+  "persistence": 0.25,
+  "ambition": 0.85,
+  "lossTolerance": 0.8,
+  "obedience": 0.8,
+  "motives": {
+    "task": 0.3,
+    "rival": 0.1,
+    "preserve": 0.2,
+    "noEncircle": 0.1,
+    "destroy": 0.2,
+    "hold": 0.1,
+    "save": 0.1
+  },
+  "weights": {
+    "uncertainty": 0.5,
+    "losses": 0.6,
+    "persistence": 0.4,
+    "obedience": 0.8
+  },
+  "searchDepth": 2,
+  "optionCount": 5,
+  "horizonTicks": 6,
+  "reviewCycleTicks": 2,
+  "initiative": 0.95,
+  "onInsufficientData": "CONTINUE_ORDER",
+  "minAdvanceConfidence": 0.3,
+  "maxAdvanceStress": 0.95,
+  "maxAdvanceThreat": 2.0,
+  "minSupplyFraction": 0.15,
+  "minMovementFactor": 0.2,
+  "communicationDelayTicks": 1
+}
