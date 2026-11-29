@@ -24,6 +24,15 @@ export {
   skyTempoFactor,
 } from './sky';
 export { committedDrones, loseDrones } from './drones';
+export {
+  adCoverageAt,
+  engageThreat,
+  interceptProbability,
+  executeAirSortieOrder,
+  expireLaunchSignatures,
+  regenerateStrikePools,
+  type AirThreatKind,
+} from './air';
 export { MODERN_ACTION_MAP, markOrderFired, pendingModernOrders, type ModernActionKind, type ModernOrder } from './orders';
 export { MODERN_WAR_SYSTEMS } from './systems';
 export type {

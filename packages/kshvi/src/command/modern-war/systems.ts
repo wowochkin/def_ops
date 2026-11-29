@@ -5,6 +5,7 @@ import { committedDrones, loseDrones } from './drones';
 import { damageUnit, destroyNode, emitPhenomenon } from './phenomenon';
 import { markOrderFired, pendingModernOrders, type ModernOrder } from './orders';
 import { ensureModernWar } from './seed';
+import { engageThreat, executeAirSortieOrder, expireLaunchSignatures, regenerateStrikePools } from './air';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
 import type { AssetKey, Pool, ReconSortie } from './types';
 
@@ -110,11 +111,26 @@ function executeReconOrder(state: OperationState, order: ModernOrder, pool: Pool
   );
 }
 
+function opponentSideId(state: OperationState, sideId: string): string | null {
+  return state.scenario.sides.find(item => item.sideId !== sideId)?.sideId ?? null;
+}
+
 function executeStrikeDroneOrder(state: OperationState, ctx: StepContext, order: ModernOrder, pool: Pool): OperationState {
   const committed = committedDrones(pool, order.amount);
   let working = spendPool(state, order.sideId, 'STRIKE_DRONE', committed);
   working = markOrderFired(working, order.decisionId);
   if (order.point === null || committed <= 0) return working;
+  const defenderSideId = opponentSideId(working, order.sideId);
+  if (defenderSideId) {
+    const engaged = engageThreat(working, ctx, {
+      defenderSideId,
+      threat: 'DRONE',
+      at: order.point,
+      purpose: order.decisionId,
+    });
+    working = engaged.state;
+    if (engaged.intercepted) return working;
+  }
   if (ctx.rng.next(`drone:hit:${order.decisionId}`) >= MODERN_WAR.drones.strikeHitProbability) return working;
 
   const target = nearestEnemyUnit(working, order.sideId, order.point, 3);
@@ -195,6 +211,17 @@ function executeLoiteringOrder(state: OperationState, ctx: StepContext, order: M
   working = spendPool(working, order.sideId, 'LOITERING_MUNITION', 1);
   const contact = loiteringTargetContact(working, order.sideId);
   if (!contact) return working;
+  const defenderSideId = opponentSideId(working, order.sideId);
+  if (defenderSideId) {
+    const engaged = engageThreat(working, ctx, {
+      defenderSideId,
+      threat: 'LOITERING',
+      at: contact.position,
+      purpose: order.decisionId,
+    });
+    working = engaged.state;
+    if (engaged.intercepted) return working;
+  }
   if (ctx.rng.next(`loiter:${order.decisionId}`) >= 1) return working;
   const unit = working.units[contact.unitId];
   if (!unit) return working;
@@ -255,6 +282,11 @@ function executePendingOrder(state: OperationState, ctx: StepContext, order: Mod
       return executeStrikeDroneOrder(state, ctx, order, side.pools.STRIKE_DRONE);
     case 'LOITERING_STRIKE':
       return executeLoiteringOrder(state, ctx, order);
+    case 'AIR_SORTIE': {
+      let working = markOrderFired(state, order.decisionId);
+      working = executeAirSortieOrder(working, ctx, order);
+      return working;
+    }
     default:
       return markOrderFired(state, order.decisionId);
   }
@@ -299,7 +331,8 @@ function processAmbientLoitering(state: OperationState, ctx: StepContext): Opera
 const STRIKES_SYSTEM: OperationSystem = {
   id: 'strikes',
   step(state, ctx) {
-    let working = ensureModernWar(state);
+    let working = ensureModernWar(expireLaunchSignatures(state));
+    working = ensureModernWar(regenerateStrikePools(working, ctx.dtMinutes));
     for (const order of pendingModernOrders(working)) {
       working = ensureModernWar(executePendingOrder(working, ctx, order));
     }
