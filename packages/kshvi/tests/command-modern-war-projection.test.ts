@@ -7,7 +7,7 @@ const state = () => {
   const base = mwOperation([mwUnit({ id: 'r1', sideId: 'red' }), mwUnit({ id: 'b1', sideId: 'blue' })], {
     areas: [mwArea('a1', 'blue', 'SATURATED', [30, 50])],
     nodes: [mwNode('br', 'BRIDGE', [30, 50.1], 'red'), mwNode('cp', 'COMMAND_POST', [30.2, 50], 'blue')],
-    zones: [mwZone('mine', 'MINEFIELD', [30, 50.1], 3, { sideId: 'blue', knownBySideIds: ['blue'] }),
+    zones: [mwZone('mine', 'MINEFIELD', [30, 50.1], 3, { sideId: 'blue', knownBySideIds: ['blue'], public: false }),
             mwZone('flood', 'FLOOD', [30, 50], 10, { public: true }), mwZone('bl', 'EW_COMMS', [30, 50], 20, { sideId: 'blue', knownBySideIds: ['blue', 'red'] })],
     routes: [{ id: 'rt', points: [[29.9, 50.1], [30.1, 50.1]], markerId: null }] });
   return { ...base, terrain: { ...base.terrain, closedRouteIds: ['rt'] },
@@ -37,4 +37,6 @@ it('подозреваемая мина — с отметкой «подозре
   const withAd = { ...base, sky: { ...base.sky, adZones: [{ id: 'ad:x', sideId: 'blue', unitId: 'x', center: [30, 50] as const, radiusKm: 40, readiness: 1 }] } };
   expect(projectSide(withAd, 'red').sky.adZones).toEqual([]);
   expect(projectSide(withAd, 'blue').sky.adZones).toHaveLength(1);
+  const withPublicOwned = { ...base, terrain: { ...base.terrain, zones: [...base.terrain.zones, mwZone('pub-owned', 'RESTRICTED', [30.1, 50.2], 1, { public: true, sideId: 'blue' })] } };
+  expect(projectSide(withPublicOwned, 'red').terrain.zones.find(z => z.id === 'pub-owned')).toMatchObject({ certainty: 'KNOWN' });
 });

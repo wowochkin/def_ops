@@ -10,8 +10,7 @@ function knownNodeIds(state: OperationState, sideId: string): readonly string[] 
 }
 
 function zoneVisibility(zone: TerrainZone, sideId: string): 'KNOWN' | 'SUSPECTED' | null {
-  const owned = zone.sideId != null && zone.sideId !== '';
-  if (zone.public && !owned) return 'KNOWN';
+  if (zone.public) return 'KNOWN';
   if (zone.sideId === sideId) return 'KNOWN';
   if (zone.knownBySideIds?.includes(sideId)) return 'KNOWN';
   if (zone.suspectedBySideIds?.includes(sideId)) return 'SUSPECTED';
