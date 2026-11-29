@@ -10,6 +10,11 @@ import { DECISION_RULES } from './rules';
 import type { DecisionSection, SectionHint } from './types';
 import { TYPICAL_VARIANT_USER } from './types';
 import { ensureTypicalVariants } from './typical-variants';
+import {
+  boostedSectionUrgency,
+  reconcileJunctions,
+  withJunctionThreatSituation,
+} from './chain-failures';
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -167,16 +172,17 @@ function refreshEngineeringSituation(sections: DecisionSection[], openEvents: nu
 }
 
 export function reconcileSectionsInner(state: OperationState, emit?: StepContext['emit']): OperationState {
-  let decisions = { ...state.decisions };
+  let working = reconcileJunctions(state, emit);
+  let decisions = { ...working.decisions };
   const sectionsOut: Record<string, DecisionSection[]> = {};
 
-  for (const { sideId } of state.scenario.sides) {
-    const byId = new Map<string, DecisionSection>((state.sections[sideId] ?? []).map(item => [item.id, { ...item }]));
+  for (const { sideId } of working.scenario.sides) {
+    const byId = new Map<string, DecisionSection>((working.sections[sideId] ?? []).map(item => [item.id, { ...item }]));
 
-    for (const direction of state.scenario.directions.filter(item => item.sideId === sideId)) {
+    for (const direction of working.scenario.directions.filter(item => item.sideId === sideId)) {
       const id = sectionId(sideId, 'dir', direction.id);
       const existing = byId.get(id) ?? null;
-      const built = buildDirectionSection(state, sideId, direction, existing);
+      const built = buildDirectionSection(working, sideId, direction, existing);
       if (!existing) {
         if (emit) {
           emit({ at: state.clock.now, type: 'section.opened', sideId, payload: { sectionId: id } });
@@ -189,17 +195,17 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
         : built.decision;
     }
 
-    for (const area of state.scenario.staffAreas) {
+    for (const area of working.scenario.staffAreas) {
       if (area === 'DIRECTIONS') continue;
       const id = sectionId(sideId, 'area', area);
       const existing = byId.get(id) ?? null;
       if (!existing && emit) {
         emit({ at: state.clock.now, type: 'section.opened', sideId, payload: { sectionId: id } });
       }
-      byId.set(id, buildAreaSection(state, sideId, area, existing));
+      byId.set(id, buildAreaSection(working, sideId, area, existing));
     }
 
-    for (const event of state.events) {
+    for (const event of working.events) {
       if (!event.sideIds.includes(sideId)) continue;
       const hint = eventSectionHint(event);
       if (!hint) continue;
@@ -208,21 +214,21 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
       if (emit) {
         emit({ at: state.clock.now, type: 'section.opened', sideId, payload: { sectionId: id } });
       }
-      byId.set(id, buildEventSection(state, sideId, event, hint));
+      byId.set(id, buildEventSection(working, sideId, event, hint));
     }
 
-    const destroyedNodes = destroyedNodeIdsForSide(state, sideId);
+    const destroyedNodes = destroyedNodeIdsForSide(working, sideId);
 
     for (const [id, section] of [...byId.entries()]) {
-      if (section.kind === 'EVENT' && section.status === 'OPEN' && section.deadlineAt
-        && Date.parse(state.clock.now) > Date.parse(section.deadlineAt)) {
+      if ((section.kind === 'EVENT' || section.kind === 'JUNCTION') && section.status === 'OPEN' && section.deadlineAt
+        && Date.parse(working.clock.now) > Date.parse(section.deadlineAt)) {
         byId.set(id, { ...section, status: 'DECIDED', closedReason: 'LAPSED' });
-        emitSectionClosed(state, emit, id, 'LAPSED', sideId);
-        decisions = rejectSectionDrafts(state, emit, decisions, id, 'LAPSED', sideId);
+        emitSectionClosed(working, emit, id, 'LAPSED', sideId);
+        decisions = rejectSectionDrafts(working, emit, decisions, id, 'LAPSED', sideId);
         decisions = removeTypicalVariants(decisions, id);
       } else if (section.closedReason === 'LAPSED' && section.status === 'DECIDED') {
-        emitSectionClosed(state, emit, id, 'LAPSED', sideId);
-        decisions = rejectSectionDrafts(state, emit, decisions, id, 'LAPSED', sideId);
+        emitSectionClosed(working, emit, id, 'LAPSED', sideId);
+        decisions = rejectSectionDrafts(working, emit, decisions, id, 'LAPSED', sideId);
       }
     }
 
@@ -230,13 +236,13 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
       if (section.status !== 'OPEN') continue;
       const scope = section.scope ?? { unitIds: [], nodeId: null };
       const unitsDead = scope.unitIds.length > 0
-        && scope.unitIds.every(unitId => (state.units[unitId]?.personnel.strength ?? 0) <= 0);
+        && scope.unitIds.every(unitId => (working.units[unitId]?.personnel.strength ?? 0) <= 0);
       const nodeDead = scope.nodeId !== null && destroyedNodes.has(scope.nodeId);
       if (!unitsDead && !nodeDead) continue;
 
       byId.set(id, { ...section, status: 'DEAD', closedReason: 'DEAD' });
-      emitSectionClosed(state, emit, id, 'DEAD', sideId);
-      decisions = rejectSectionDrafts(state, emit, decisions, id, 'DEAD', sideId);
+      emitSectionClosed(working, emit, id, 'DEAD', sideId);
+      decisions = rejectSectionDrafts(working, emit, decisions, id, 'DEAD', sideId);
       const activeId = section.activeDecisionId;
       if (activeId && decisions[activeId] && !isDecisionFinished(decisions[activeId]!.status)) {
         decisions = { ...decisions, [activeId]: { ...decisions[activeId]!, status: 'FAILED' } };
@@ -245,17 +251,22 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
 
     for (const [id, section] of [...byId.entries()]) {
       if (section.status === 'DEAD' && section.closedReason === 'DEAD') {
-        emitSectionClosed(state, emit, id, 'DEAD', sideId);
-        decisions = rejectSectionDrafts(state, emit, decisions, id, 'DEAD', sideId);
+        emitSectionClosed(working, emit, id, 'DEAD', sideId);
+        decisions = rejectSectionDrafts(working, emit, decisions, id, 'DEAD', sideId);
       }
     }
 
-    let list: DecisionSection[] = [...byId.values()].map(section => {
+  const allSections = [...byId.values()];
+    let list: DecisionSection[] = allSections.map(section => {
       const ids = decisionsForSection(decisions, section.id);
       const proposed = ids.some(decisionId => decisions[decisionId]?.status === 'PROPOSED');
       const decider = proposed || section.kind === 'JUNCTION' ? 'COMMANDER' as const : 'OFFICER' as const;
-      const urgency = sectionUrgency(section, state.clock.now);
-      return { ...section, decisionIds: [...ids], decider, urgency };
+      const baseUrgency = sectionUrgency(section, working.clock.now);
+      const urgency = boostedSectionUrgency(section, allSections, working.clock.now, baseUrgency);
+      return withJunctionThreatSituation(
+        { ...section, decisionIds: [...ids], decider, urgency },
+        allSections,
+      );
     });
 
     const openEvents = list.filter(item => item.kind === 'EVENT' && item.status === 'OPEN').length;
@@ -265,7 +276,7 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
     sectionsOut[sideId] = list;
   }
 
-  return { ...state, sections: sectionsOut as OperationState['sections'], decisions };
+  return { ...working, sections: sectionsOut as OperationState['sections'], decisions };
 }
 
 export function reconcileSections(state: OperationState, emit?: StepContext['emit']): OperationState {

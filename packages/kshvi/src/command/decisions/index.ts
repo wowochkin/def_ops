@@ -21,6 +21,11 @@ export { HARD_ISSUE_CODES, decisionFeasibility } from './feasibility';
 export { ensureTypicalVariants, typicalVariantId } from './typical-variants';
 export { requiredEscalation } from './escalation';
 export {
+  checkpointBrokenObjectiveIds,
+  neighborDirections,
+  reconcileJunctions,
+} from './chain-failures';
+export {
   SECTIONS_SYSTEM,
   eventSectionHint,
   reconcileSections,
