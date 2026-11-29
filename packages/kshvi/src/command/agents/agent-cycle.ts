@@ -2,7 +2,7 @@ import { applyDecisionCommand } from '../decisions/apply-command';
 import type { DecisionActor } from '../decisions/types';
 import { escalationIntensityAt } from '../time/profile';
 import { appendOperationFact } from '../operation/facts';
-import { projectSide } from '../operation/projection';
+import { projectSide, type SideProjection } from '../operation/projection';
 import type { OperationState } from '../operation/types';
 import {
   AGENT_TOOLS,
@@ -42,12 +42,23 @@ function ownAuthorized(units: readonly { personnel: { authorized: number } }[]):
   return units.reduce((sum, unit) => sum + unit.personnel.authorized, 0);
 }
 
-function activeDecisionCount(memory: AgentSideMemory, state: OperationState): number {
+function activeDecisionCount(memory: AgentSideMemory, view: SideProjection): number {
   const terminal = new Set(['DONE', 'FAILED', 'REJECTED', 'NOT_DELIVERED']);
+  const byId = new Map(view.decisions.map(decision => [decision.id, decision]));
   return memory.activeDecisionIds.filter(id => {
-    const decision = state.decisions[id];
+    const decision = byId.get(id);
     return decision && !terminal.has(decision.status);
   }).length;
+}
+
+function skippedReasonFromApplyError(message: string): string | null {
+  if (message.includes('неисполним')) {
+    return 'Решение неисполнимо по ограничениям выполнимости.';
+  }
+  if (message.includes('Секция') || message.startsWith('403')) {
+    return 'нет открытой секции';
+  }
+  return null;
 }
 
 function postureAllowsSlot(posture: AgentPostureKind, cost: number, pressure: number, boldness: AgentSideMemory['boldness']): boolean {
@@ -146,7 +157,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
     if (
       !paired &&
-      activeDecisionCount(memory, state) + decisions.length >= maxConcurrent
+      activeDecisionCount(memory, view) + decisions.length >= maxConcurrent
     ) {
       return false;
     }
@@ -322,7 +333,8 @@ export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): Ope
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      skipped.push(message);
+      const reason = skippedReasonFromApplyError(message);
+      if (reason) skipped.push(reason);
       if (working.decisions[decisionId]) {
         try {
           working = applyDecisionCommand(working, { type: 'reject', decisionId }, actor);
