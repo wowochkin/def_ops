@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMMAND_AGENTS,
+  DEMONSTRATION_ACTION_TYPE_ID,
   advanceOperation,
   nextAgentCycleAt,
   projectSide,
@@ -156,11 +157,18 @@ async function runTwelveOpHours(seed: string): Promise<OperationState> {
   while (Date.parse(sessions.snapshot().clock.now) < endMs) {
     await advanceToNextCycle(sessions);
     await runner.runDue(SESSION);
+    if (seed === SEED_DECEPTION && !deceptionCycleBySeed.has(seed)) {
+      const snap = sessions.snapshot();
+      if (deceptiveDecisionId(snap) !== null) {
+        deceptionCycleBySeed.set(seed, snap);
+      }
+    }
   }
   return sessions.snapshot();
 }
 
 const twelveHourBySeed = new Map<string, Promise<OperationState>>();
+const deceptionCycleBySeed = new Map<string, OperationState>();
 
 function twelveOpHoursCached(seed: string): Promise<OperationState> {
   const existing = twelveHourBySeed.get(seed);
@@ -168,6 +176,32 @@ function twelveOpHoursCached(seed: string): Promise<OperationState> {
   const run = runTwelveOpHours(seed);
   twelveHourBySeed.set(seed, run);
   return run;
+}
+
+function deceptiveDecisionId(state: OperationState): string | null {
+  for (const intent of journalIntents(state)) {
+    const row = intent.decisions.find(d => d.deceptive);
+    if (row) return row.decisionId;
+  }
+  return null;
+}
+
+function stateForDeceptionTick(state: OperationState): OperationState {
+  const decisionId = deceptiveDecisionId(state);
+  expect(decisionId).not.toBeNull();
+  const decision = state.decisions[decisionId!];
+  expect(decision).toBeDefined();
+  expect(decision!.actionTypeId).toBe(DEMONSTRATION_ACTION_TYPE_ID);
+  const { lifetimeMinutes } = COMMAND_AGENTS.deception;
+  const windowEndMs = Date.parse(decision!.startAt) + lifetimeMinutes * 60_000;
+  const nowMs = Date.parse(state.clock.now);
+  expect(nowMs).toBeGreaterThanOrEqual(Date.parse(decision!.startAt));
+  expect(nowMs).toBeLessThan(windowEndMs);
+  const deliverMinutes = 6;
+  const dtMinutes = Math.min(deliverMinutes, (windowEndMs - nowMs) / 60_000 - 1e-6);
+  expect(dtMinutes).toBeGreaterThan(0);
+  const targetNow = addMinutes(state.clock.now, dtMinutes);
+  return advanceOperation(state, targetNow, dtMinutes);
 }
 
 describe('сквозной прогон агентов проведения', () => {
@@ -199,7 +233,9 @@ describe('сквозной прогон агентов проведения', ()
   it('игрок видит ложные контакты без isFalse; в истине они помечены; после COMPLETED revealIntents отдаёт замысел с причинами', async () => {
     const run = await twelveOpHoursCached(SEED_DECEPTION);
     expect(journalIntents(run).some(i => i.decisions.some(d => d.deceptive))).toBe(true);
-    const afterTick = advanceOperation(run, addMinutes(run.clock.now, 45), 45);
+    const atDeception = deceptionCycleBySeed.get(SEED_DECEPTION);
+    expect(atDeception).toBeDefined();
+    const afterTick = stateForDeceptionTick(atDeception!);
     const blue = projectSide(afterTick, 'blue');
     const truth = projectTruth(afterTick);
     const falseInTruth = (truth.knowledge.blue ?? []).filter(c => c.isFalse);
