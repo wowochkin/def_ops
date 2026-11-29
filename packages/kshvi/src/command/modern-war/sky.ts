@@ -9,6 +9,7 @@ import { polygonCentroid } from './geo';
 import { runSkyDetection } from './detection';
 import { unitInEnemyEwGnss } from './ew';
 import { unitInKnownMinefield } from './mines';
+import { droneWeatherGrounded, isNightAt } from './environment';
 import { ensureModernWar } from './seed';
 import type { AdZone, SkyArea, SkyState } from './types';
 
@@ -64,6 +65,7 @@ export function modernSpeedFactor(state: OperationState, unit: CommandUnit): num
   let factor = skyTempoFactor(density, ownerSideId, unit.sideId);
   if (unitInKnownMinefield(state, unit)) factor *= MODERN_WAR.tempo.knownMinefieldFactor;
   if (unitInEnemyEwGnss(state, unit)) factor *= MODERN_WAR.tempo.gnssDegradedFactor;
+  if (isNightAt(unit.position, state.clock.now)) factor *= MODERN_WAR.tempo.nightGroundFactor;
   return factor;
 }
 
@@ -99,14 +101,10 @@ function areaWeather(
   if (sample.quality.status === 'NO_DATA') return null;
   const st = sample.state;
   if (st === null) return null;
-  const coeffs = MODERN_WAR.weather;
   const windSpeed = st.windSpeed ?? null;
   const precipitation = st.precipitation ?? null;
   const visibility = st.visibility ?? null;
-  const groundedForDrones =
-    (windSpeed !== null && windSpeed > coeffs.droneWindMs) ||
-    (precipitation !== null && precipitation > coeffs.dronePrecipitationMmH) ||
-    (visibility !== null && visibility < coeffs.droneVisibilityM);
+  const groundedForDrones = droneWeatherGrounded({ windSpeed, precipitation, visibility });
   return { windSpeed, precipitation, visibility, groundedForDrones };
 }
 
