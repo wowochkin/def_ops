@@ -41,6 +41,8 @@ export {
   escalationIntensityAt,
   reactionFactor,
   SCHEDULER_SYSTEM,
+  REPORTS_SYSTEM,
+  reportFactsFor,
 } from './time';
 export type {
   CheckpointSideSummary,

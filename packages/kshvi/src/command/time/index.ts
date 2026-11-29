@@ -21,6 +21,7 @@ export {
 } from './flow-state';
 export { commandModeProfile, escalationIntensityAt, reactionFactor } from './profile';
 export { SCHEDULER_SYSTEM } from './scheduler-system';
+export { REPORTS_SYSTEM, reportFactsFor } from './reports-system';
 export type {
   CheckpointSideSummary,
   CommandFlowState,
