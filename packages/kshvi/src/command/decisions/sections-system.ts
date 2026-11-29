@@ -72,32 +72,53 @@ function journalHas(
   return state.journal.some(fact => fact.type === type && match(fact.payload));
 }
 
+type SectionEmitTracker = {
+  sectionClosed: Set<string>;
+  decisionRejected: Set<string>;
+};
+
+function sectionClosedKey(sectionIdValue: string, reason: string): string {
+  return `${sectionIdValue}\0${reason}`;
+}
+
+function decisionRejectedKey(decisionId: string, reason: string): string {
+  return `${decisionId}\0${reason}`;
+}
+
 function emitSectionClosed(
   state: OperationState,
   emit: StepContext['emit'] | undefined,
+  tracker: SectionEmitTracker | undefined,
   sectionIdValue: string,
   reason: 'LAPSED' | 'DEAD',
   sideId: string,
 ): void {
   if (!emit) return;
+  const key = sectionClosedKey(sectionIdValue, reason);
+  if (tracker?.sectionClosed.has(key)) return;
   if (journalHas(state, 'section.closed', payload => payload.sectionId === sectionIdValue && payload.reason === reason)) {
     return;
   }
   emit({ at: state.clock.now, type: 'section.closed', sideId, payload: { sectionId: sectionIdValue, reason } });
+  tracker?.sectionClosed.add(key);
 }
 
 function emitDecisionRejected(
   state: OperationState,
   emit: StepContext['emit'] | undefined,
+  tracker: SectionEmitTracker | undefined,
   decisionId: string,
   reason: 'LAPSED' | 'DEAD',
   sideId: string,
 ): void {
   if (!emit) return;
+  const key = decisionRejectedKey(decisionId, reason);
+  if (tracker?.decisionRejected.has(key)) return;
   if (journalHas(state, 'decision.rejected', payload => payload.decisionId === decisionId && payload.reason === reason)) {
     return;
   }
   emit({ at: state.clock.now, type: 'decision.rejected', sideId, payload: { decisionId, reason } });
+  tracker?.decisionRejected.add(key);
 }
 
 function destroyedNodeIdsForSide(state: OperationState, sideId: string): Set<string> {
@@ -127,6 +148,7 @@ function decisionsForSection(decisions: OperationState['decisions'], sectionIdVa
 function rejectSectionDrafts(
   state: OperationState,
   emit: StepContext['emit'] | undefined,
+  tracker: SectionEmitTracker | undefined,
   decisions: Record<string, OperationState['decisions'][string]>,
   sectionIdValue: string,
   reason: 'LAPSED' | 'DEAD',
@@ -137,11 +159,11 @@ function rejectSectionDrafts(
     if (decision.sectionId !== sectionIdValue) continue;
     if (decision.assembledBy.userId === TYPICAL_VARIANT_USER) continue;
     if (decision.status !== 'DRAFT' && decision.status !== 'PROPOSED') {
-      if (decision.status === 'REJECTED') emitDecisionRejected(state, emit, id, reason, sideId);
+      if (decision.status === 'REJECTED') emitDecisionRejected(state, emit, tracker, id, reason, sideId);
       continue;
     }
     next = { ...next, [id]: { ...decision, status: 'REJECTED' as const } };
-    emitDecisionRejected(state, emit, id, reason, sideId);
+    emitDecisionRejected(state, emit, tracker, id, reason, sideId);
   }
   return next;
 }
@@ -173,6 +195,9 @@ function refreshEngineeringSituation(sections: DecisionSection[], openEvents: nu
 
 export function reconcileSectionsInner(state: OperationState, emit?: StepContext['emit']): OperationState {
   let working = reconcileJunctions(state, emit);
+  const tracker: SectionEmitTracker | undefined = emit
+    ? { sectionClosed: new Set(), decisionRejected: new Set() }
+    : undefined;
   let decisions = { ...working.decisions };
   const sectionsOut: Record<string, DecisionSection[]> = {};
 
@@ -223,12 +248,12 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
       if ((section.kind === 'EVENT' || section.kind === 'JUNCTION') && section.status === 'OPEN' && section.deadlineAt
         && Date.parse(working.clock.now) > Date.parse(section.deadlineAt)) {
         byId.set(id, { ...section, status: 'DECIDED', closedReason: 'LAPSED' });
-        emitSectionClosed(working, emit, id, 'LAPSED', sideId);
-        decisions = rejectSectionDrafts(working, emit, decisions, id, 'LAPSED', sideId);
+        emitSectionClosed(working, emit, tracker, id, 'LAPSED', sideId);
+        decisions = rejectSectionDrafts(working, emit, tracker, decisions, id, 'LAPSED', sideId);
         decisions = removeTypicalVariants(decisions, id);
       } else if (section.closedReason === 'LAPSED' && section.status === 'DECIDED') {
-        emitSectionClosed(working, emit, id, 'LAPSED', sideId);
-        decisions = rejectSectionDrafts(working, emit, decisions, id, 'LAPSED', sideId);
+        emitSectionClosed(working, emit, tracker, id, 'LAPSED', sideId);
+        decisions = rejectSectionDrafts(working, emit, tracker, decisions, id, 'LAPSED', sideId);
       }
     }
 
@@ -241,8 +266,8 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
       if (!unitsDead && !nodeDead) continue;
 
       byId.set(id, { ...section, status: 'DEAD', closedReason: 'DEAD' });
-      emitSectionClosed(working, emit, id, 'DEAD', sideId);
-      decisions = rejectSectionDrafts(working, emit, decisions, id, 'DEAD', sideId);
+      emitSectionClosed(working, emit, tracker, id, 'DEAD', sideId);
+      decisions = rejectSectionDrafts(working, emit, tracker, decisions, id, 'DEAD', sideId);
       const activeId = section.activeDecisionId;
       if (activeId && decisions[activeId] && !isDecisionFinished(decisions[activeId]!.status)) {
         decisions = { ...decisions, [activeId]: { ...decisions[activeId]!, status: 'FAILED' } };
@@ -251,8 +276,8 @@ export function reconcileSectionsInner(state: OperationState, emit?: StepContext
 
     for (const [id, section] of [...byId.entries()]) {
       if (section.status === 'DEAD' && section.closedReason === 'DEAD') {
-        emitSectionClosed(working, emit, id, 'DEAD', sideId);
-        decisions = rejectSectionDrafts(working, emit, decisions, id, 'DEAD', sideId);
+        emitSectionClosed(working, emit, tracker, id, 'DEAD', sideId);
+        decisions = rejectSectionDrafts(working, emit, tracker, decisions, id, 'DEAD', sideId);
       }
     }
 

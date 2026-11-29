@@ -1,4 +1,5 @@
 import { computeIndicators } from '../indicators';
+import { movementSpeedKmh } from '../operation/systems/movement';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { simulateAhead } from '../time/simulate-ahead';
 import { distanceToLineKm } from '../time/geo';
@@ -53,13 +54,13 @@ function durationMinutes(state: OperationState, decision: AssembledDecision): nu
   if (!decision.geometry || decision.unitIds.length === 0) {
     return delivery;
   }
-  const defaultSpeed = DECISION_RULES.forecast.defaultSpeedKmh;
   let maxTravel = 0;
   for (const unitId of decision.unitIds) {
     const unit = state.units[unitId];
     if (!unit) continue;
     const dist = nearestGeometryKm(unit.position, decision.geometry);
-    const speed = unit.speedKmh ?? defaultSpeed;
+    const speed = movementSpeedKmh(state, unit);
+    if (speed <= 0) continue;
     maxTravel = Math.max(maxTravel, (dist / speed) * 60);
   }
   return Math.round(maxTravel + delivery);

@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ensureTypicalVariants, evaluateDecision, forecastDecision, typicalVariantId } from '../src/command';
+import { ensureTypicalVariants, evaluateDecision, forecastDecision, movementSpeedKmh, typicalVariantId } from '../src/command';
+import { centroid, distanceKm } from '../src/command/decisions/geo';
+import { DECISION_RULES } from '../src/command/decisions/rules';
 import { decisionOperation, dUnit, draftOf } from './helpers/command-decisions-fixture';
 
 const target = { kind: 'AREA', coordinates: [[30, 50.2], [30.1, 50.2], [30.1, 50.3]] } as const;
 
 describe('прогноз решения', () => {
+  it('срок маршa: при speedKmh null берётся скорость марша, не дефолт 20 км/ч поля', { timeout: 60_000 }, () => {
+    const unit = dUnit({ id: 'march', sideId: 'red', position: [30, 50], speedKmh: null });
+    const state = decisionOperation([unit]);
+    const forecast = forecastDecision(state, draftOf({ id: 'd-m', sectionId: 'sec:red:dir:dir-n', actionTypeId: 'attack', unitIds: ['march'], geometry: target }), []);
+    const speed = movementSpeedKmh(state, unit);
+    const corners = target.coordinates.map(coord => distanceKm(unit.position, coord));
+    const center = centroid(target.coordinates);
+    const minDist = Math.min(...corners, center ? distanceKm(unit.position, center) : Infinity);
+    const delivery = DECISION_RULES.delivery.connectedMinutes;
+    expect(forecast.durationMinutes).toBe(Math.round((minDist / speed) * 60 + delivery));
+  });
   it('часть, успевающая к цели, даёт вероятность выше, чем часть без связи', { timeout: 60_000 }, () => {
     const inside: [number, number] = [30, 50.2];
     const state = decisionOperation([dUnit({ id: 'ok', sideId: 'red', position: inside }), dUnit({ id: 'dead', sideId: 'red', position: inside, comms: 'LOST' })]);

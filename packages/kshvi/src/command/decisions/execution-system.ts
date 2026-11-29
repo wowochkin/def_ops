@@ -104,6 +104,7 @@ function durationMinutes(decision: AssembledDecision): number {
 function spendResource(
   state: OperationState,
   decision: AssembledDecision,
+  deliveredUnitIds: readonly string[],
 ): { state: OperationState; spent: number | null } {
   const action = actionTypeById(decision.actionTypeId);
   const amount = decision.resourceAmount;
@@ -114,7 +115,7 @@ function spendResource(
     return { state, spent: null };
   }
   const service = action.resource === 'MISSILES' ? 'MISSILE' : 'ARTILLERY';
-  const spenders = decision.unitIds.filter(unitId => {
+  const spenders = deliveredUnitIds.filter(unitId => {
     const unit = state.units[unitId];
     return unit && unit.service === service;
   });
@@ -130,7 +131,7 @@ function spendResource(
     const stock = unit.stocks.ammoSalvos;
     if (stock === null) continue;
     const share = i === spenders.length - 1 ? left : shareBase;
-    const spend = Math.min(share, stock);
+    const spend = Math.max(0, Math.min(share, stock));
     left -= spend;
     units[unitId] = {
       ...unit,
@@ -285,7 +286,9 @@ function stepDecision(
         missedUnitIds.push(unitId);
       }
     }
-  if (deliveredUnitIds.length === 0) {
+    const action = actionTypeById(decision.actionTypeId);
+    const requiresDeliveredUnits = (action?.needsUnits ?? true) && decision.unitIds.length > 0;
+    if (deliveredUnitIds.length === 0 && requiresDeliveredUnits) {
       const updated = { ...decision, status: 'NOT_DELIVERED' as const, dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds: [] } };
       decisions = { ...decisions, [decision.id]: updated };
       ctx.emit({
@@ -331,7 +334,7 @@ function stepDecision(
       units[unitId] = { ...unit, activeDecisionId: decision.id, route };
     }
     state = { ...state, units };
-    const spent = spendResource(state, decision);
+    const spent = spendResource(state, decision, deliveredIds);
     state = spent.state;
     const executingSince = now;
     let section = findSection(state, decision.sectionId);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventSectionHint, reconcileSections, sectionUrgency } from '../src/command';
+import { eventSectionHint, reconcileSections, reconcileSectionsInner, sectionUrgency } from '../src/command';
 import { AT, decisionOperation, dUnit, draftOf, stepMinutes } from './helpers/command-decisions-fixture';
 
 describe('секции', () => {
@@ -38,6 +38,15 @@ describe('секции', () => {
     expect(state.decisions.dr!.status).toBe('REJECTED');
     expect(state.journal).toContainEqual(expect.objectContaining({ type: 'decision.rejected', payload: expect.objectContaining({ decisionId: 'dr', reason: 'LAPSED' }) }));
     expect(state.sections.red!.find(item => item.id === 'sec:red:dir:dir-n')!.activeDecisionId).toBe('dec:red:standing:dir-n');
+  });
+  it('DEAD в одном вызове с emit: section.closed ровно один раз', { timeout: 35_000 }, () => {
+    const event = { id: 'ev3', kind: 'DAM_BREACH', at: AT, sideIds: ['red'], payload: { nodeId: 'bridge-2', destroyedNodeIds: ['bridge-2'] } } as const;
+    const closed: string[] = [];
+    reconcileSectionsInner(
+      { ...decisionOperation(), events: [event as never] },
+      fact => { if (fact.type === 'section.closed' && fact.payload.sectionId === 'sec:red:event:ev3') closed.push(fact.payload.reason as string); },
+    );
+    expect(closed).toEqual(['DEAD']);
   });
   it('узел уничтожен — секция DEAD один раз, факт section.closed', { timeout: 35_000 }, () => {
     const event = { id: 'ev2', kind: 'DAM_BREACH', at: AT, sideIds: ['red'], payload: { nodeId: 'bridge-1', destroyedNodeIds: ['bridge-1'] } } as const;

@@ -42,6 +42,49 @@ describe('доведение и исполнение', () => {
     const state = accepted(decisionOperation([dUnit({ id: 'r-n1', sideId: 'red', comms: 'DEGRADED' })]));
     expect(stepMinutes(state, 5).decisions['dec:red:a']!.dispatch!.deliverAt).toBe('2030-01-01T06:30:00.000Z');
   });
+  it('приказ без частей (satellite-tasking): доведён и исполняется без маршрута и без списания', () => {
+    const intel = 'sec:red:area:INTELLIGENCE';
+    const areaIntel = { kind: 'AREA', coordinates: [[30, 50.2], [30.1, 50.2], [30.1, 50.3]] } as const;
+    let state = withAssignment(decisionOperation(), 'o-int', ['INTELLIGENCE']);
+    state = applyDecisionCommand(state, {
+      type: 'assemble',
+      draft: {
+        sectionId: intel,
+        actionTypeId: 'satellite-tasking',
+        unitIds: [],
+        geometry: areaIntel,
+        startAt: AT,
+        resourceAmount: null,
+        assembledBy: { userId: 'o-int', role: 'STAFF_OFFICER', area: 'INTELLIGENCE' },
+        escalationReasons: [],
+        id: 'dec:red:sat',
+      },
+    } as never, officer('o-int', 'INTELLIGENCE'));
+    state = applyDecisionCommand(state, { type: 'accept', decisionId: 'dec:red:sat' }, commander);
+    state = stepMinutes(state, 10);
+    expect(state.decisions['dec:red:sat']).toMatchObject({ status: 'EXECUTING', dispatch: { deliveredUnitIds: [] } });
+    expect(Object.values(state.units).every(unit => unit.route === null)).toBe(true);
+  });
+  it('две ракетные части: LOST не доведена — запас только у доставленной списывается', () => {
+    const base = decisionOperation([
+      dUnit({ id: 'm-ok', sideId: 'red', service: 'MISSILE', directionId: null, comms: 'CONNECTED' }),
+      dUnit({ id: 'm-lost', sideId: 'red', service: 'MISSILE', directionId: null, comms: 'LOST' }),
+    ]);
+    const strike = {
+      sectionId: 'sec:red:area:FIRES',
+      actionTypeId: 'missile-strike-node',
+      unitIds: ['m-ok', 'm-lost'],
+      resourceAmount: 2,
+      geometry: { kind: 'POINT', coordinates: [[30.3, 50.2]] },
+      assembledBy: { userId: 'o2', role: 'STAFF_OFFICER', area: 'FIRES' },
+    };
+    let state = withAssignment(base, 'o2', ['FIRES']);
+    state = applyDecisionCommand(state, { type: 'assemble', draft: { ...strike, startAt: AT, escalationReasons: [], id: 'dec:red:split' } } as never, officer('o2', 'FIRES'));
+    state = applyDecisionCommand(state, { type: 'accept', decisionId: 'dec:red:split' }, commander);
+    state = stepMinutes(state, 10);
+    expect(state.units['m-ok']!.stocks.ammoSalvos).toBe(8);
+    expect(state.units['m-lost']!.stocks.ammoSalvos).toBe(10);
+  });
   it('LOST связь на момент доведения: NOT_DELIVERED, ресурс не списан, секция продолжает действующее решение', () => {
     const lost = dUnit({ id: 'r-n1', sideId: 'red', comms: 'LOST' });
     const base = decisionOperation([lost, dUnit({ id: 'm', sideId: 'red', service: 'MISSILE', directionId: null })]);
