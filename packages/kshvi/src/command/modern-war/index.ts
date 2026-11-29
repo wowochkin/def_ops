@@ -1,5 +1,6 @@
 export { MODERN_WAR, MODERN_WAR_NORM_ROWS } from './coefficients';
 export { detectionProbability, exposuresOf, type DetectionExposure } from './detection';
+export { concentrationsOf, satelliteSchedule, SATELLITE_SYSTEM } from './satellite';
 export { projectContacts, projectSky, projectTerrain } from './projection';
 export {
   closeDeadSections,

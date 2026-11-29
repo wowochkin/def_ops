@@ -21,11 +21,31 @@ import type {
 import type { AssetKey, InfrastructureNode, OverlayRoute } from '../../src/command/modern-war/types';
 import type { SkyDensity } from '../../src/command/command-scenario';
 import type { EnvironmentWeather } from '../../src/environment/provider';
+import type { WeatherScenario } from '@def-ops/core';
 import { createInitialSituationMap } from '../../src/scenario/initial-map';
 import { emptyPreparationDraft } from '../../src/scenario/preparation-draft';
 import type { ModernAssetKind } from '../../src/command/command-scenario';
 
 export const AT = '2030-01-01T06:00:00Z';
+
+export function cloudScenario(): WeatherScenario {
+  return {
+    version: 1,
+    seed: 1,
+    start: AT,
+    temperature: 10,
+    humidity: 70,
+    pressure: 1013,
+    windSpeed: 4,
+    windDirection: 180,
+    cloud: 100,
+    precipitation: 0,
+    variability: 0,
+    transitionHours: 3,
+    durationHours: 24,
+    manualFields: ['cloud'],
+  };
+}
 
 const DEFAULT_BOUNDS = [29, 49, 31, 51] as const;
 

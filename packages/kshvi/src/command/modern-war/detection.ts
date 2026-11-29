@@ -1,8 +1,9 @@
-import { distanceKm, pointInPolygon } from '../operation/geo';
+import { pointInPolygon } from '../operation/geo';
 import type { CommandUnit, Contact, OperationState, StepContext } from '../operation/types';
 import type { SkyDensity } from '../command-scenario';
 import { MODERN_WAR } from './coefficients';
 import { isNodeDestroyed } from './phenomenon';
+import { concentrationsOf } from './satellite';
 import type { SkyArea } from './types';
 
 export type DetectionExposure = 'MOVING_COLUMN' | 'OPEN_COMMAND_POST' | 'FIRING_POSITION' | 'CONCENTRATION';
@@ -45,16 +46,6 @@ function hasFiringSignature(state: OperationState, unitId: string): boolean {
   return false;
 }
 
-function concentrationMet(state: OperationState, unit: CommandUnit): boolean {
-  const { minUnits, radiusKm } = MODERN_WAR.detection.concentration;
-  let count = 0;
-  for (const other of Object.values(state.units)) {
-    if (other.sideId !== unit.sideId || other.personnel.strength <= 0) continue;
-    if (distanceKm(other.position, unit.position) <= radiusKm) count += 1;
-  }
-  return count >= minUnits;
-}
-
 export function exposuresOf(state: OperationState, unit: CommandUnit): readonly DetectionExposure[] {
   const exposures: DetectionExposure[] = [];
   if (unit.route !== null && unit.speedKmh !== null && unit.speedKmh > 0) exposures.push('MOVING_COLUMN');
@@ -65,7 +56,9 @@ export function exposuresOf(state: OperationState, unit: CommandUnit): readonly 
     if (!concealed && commandPostIntact(state, unit.id)) exposures.push('OPEN_COMMAND_POST');
   }
   if (hasFiringSignature(state, unit.id)) exposures.push('FIRING_POSITION');
-  if (concentrationMet(state, unit)) exposures.push('CONCENTRATION');
+  if (concentrationsOf(state, unit.sideId).some(group => group.unitIds.includes(unit.id))) {
+    exposures.push('CONCENTRATION');
+  }
   return exposures;
 }
 
