@@ -189,6 +189,7 @@ export {
   DEMONSTRATION_ACTION_TYPE_ID,
   DECEPTION_SYSTEM,
   decoyContacts,
+  OBSERVATION_LAG_SYSTEM,
   TOOLS_BY_TARGET,
   assembleAgentCommand,
   pickTool,

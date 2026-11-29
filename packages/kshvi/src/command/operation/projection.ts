@@ -67,7 +67,9 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     contacts: projectContacts(structuredClone(state.knowledge[sideId] ?? [])),
     terrain: projectTerrain(state, sideId),
     sky: projectSky(state, sideId),
-    reports: (state.reports[sideId] ?? []).map(report => stripReport(structuredClone(report))),
+    reports: (state.reports[sideId] ?? [])
+      .filter(report => Date.parse(report.receivedAt) <= Date.parse(state.clock.now))
+      .map(report => stripReport(structuredClone(report))),
     events: state.events
       .filter(event => event.sideIds.includes(sideId))
       .map(event => {

@@ -8,6 +8,7 @@ import { commsSystem } from './comms';
 import { MORALE_SYSTEM } from '../../morale/morale-system';
 import { knowledgeSystem } from './knowledge';
 import { DECEPTION_SYSTEM } from '../../agents/deception';
+import { OBSERVATION_LAG_SYSTEM } from '../../agents/observation-lag';
 import { supplySystem } from './supply';
 import { REPORTS_SYSTEM } from '../../time/reports-system';
 import { SECTIONS_SYSTEM } from '../../decisions/sections-system';
@@ -27,6 +28,7 @@ export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   MORALE_SYSTEM,
   knowledgeSystem,
   DECEPTION_SYSTEM,
+  OBSERVATION_LAG_SYSTEM,
   REPORTS_SYSTEM,
   SECTIONS_SYSTEM,
   CHECKPOINTS_SYSTEM,
