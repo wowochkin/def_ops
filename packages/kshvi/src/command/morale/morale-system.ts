@@ -54,6 +54,22 @@ function mergePending(
   return { pending: nextPending, sinceCheckpoint: nextSince };
 }
 
+function appendPendingCauses(
+  pendingCauses: UnitMoraleTrack['pendingCauses'],
+  entries: readonly CauseEntry[],
+): UnitMoraleTrack['pendingCauses'] {
+  const out = pendingCauses.map(item => ({ ...item }));
+  for (const item of entries) {
+    const existing = out.find(entry => entry.cause === item.cause && entry.ref === item.ref);
+    if (existing) {
+      (existing as { delta: number }).delta += item.delta;
+    } else {
+      out.push({ ...item });
+    }
+  }
+  return out;
+}
+
 function scaleEntries(entries: CauseEntry[], rawSum: number, cappedSum: number): CauseEntry[] {
   if (rawSum === 0 || rawSum === cappedSum) return entries;
   const scale = cappedSum / rawSum;
@@ -121,7 +137,7 @@ function stepContributions(
     nextTrack = { ...nextTrack, combatMinutes: nextTrack.combatMinutes + dt, quietMinutes: 0 };
   } else {
     const quietMinutes = nextTrack.quietMinutes + dt;
-  nextTrack = { ...nextTrack, quietMinutes };
+    nextTrack = { ...nextTrack, quietMinutes };
     if (quietMinutes >= up.restAfterHours * 60) {
       nextTrack = { ...nextTrack, combatMinutes: 0 };
     }
@@ -213,32 +229,30 @@ export const MORALE_SYSTEM: OperationSystem = {
         continue;
       }
 
+      const currentMorale = unit.morale ?? 0;
       const rawSum = rawEntries.reduce((sum, item) => sum + item.delta, 0);
       const maxStep = COMMAND_MORALE.step.maxChangePerStep;
       const cappedSum = clamp(rawSum, -maxStep, maxStep);
-      const scaledEntries = scaleEntries(rawEntries, rawSum, cappedSum);
-      const merged = mergePending(track1.pending, track1.sinceCheckpoint, scaledEntries);
+      const nextMorale = clamp(currentMorale + cappedSum, 0, 100);
+      const actualDelta = nextMorale - currentMorale;
+      const stepEntries = rawSum !== 0 && Math.abs(actualDelta - rawSum) > 1e-9
+        ? scaleEntries(rawEntries, rawSum, actualDelta)
+        : rawEntries;
 
-      let nextMorale = clamp((unit.morale ?? 0) + cappedSum, 0, 100);
-      if (stepSignals.some(signal => signal.kind === 'MAJOR_EVENT') && cappedSum < 0) {
-        nextMorale = Math.floor(nextMorale);
-      }
+      const merged = mergePending(track1.pending, track1.sinceCheckpoint, stepEntries);
+      const pendingCauses = appendPendingCauses(track1.pendingCauses ?? [], stepEntries);
+
       const lastEmitted = track1.lastEmitted ?? unit.morale;
       const emitSignal = stepSignals.length > 0;
       const emitFloor = Math.floor(nextMorale) !== Math.floor(lastEmitted ?? 0);
 
       let pending = merged.pending;
+      let causesOnTrack = pendingCauses;
       let lastEmittedNext = track1.lastEmitted;
 
       if (emitFloor || emitSignal) {
         const from = lastEmitted ?? unit.morale ?? 0;
-        const targetDelta = nextMorale - from;
-        let reportEntries = scaledEntries;
-        const reportSum = reportEntries.reduce((sum, item) => sum + item.delta, 0);
-        if (reportSum !== 0 && Math.abs(reportSum - targetDelta) > 1e-9) {
-          reportEntries = scaleEntries(reportEntries, reportSum, targetDelta);
-        }
-        const causes = reportEntries.map(({ cause, delta, ref }) => ({ cause, delta, ref }));
+        const causes = causesOnTrack.map(({ cause, delta, ref }) => ({ cause, delta, ref }));
         ctx.emit({
           at: state.clock.now,
           type: 'morale.changed',
@@ -246,6 +260,7 @@ export const MORALE_SYSTEM: OperationSystem = {
           payload: { unitId, from, to: nextMorale, causes },
         });
         pending = {};
+        causesOnTrack = [];
         lastEmittedNext = nextMorale;
       }
 
@@ -253,6 +268,7 @@ export const MORALE_SYSTEM: OperationSystem = {
       tracks[unitId] = {
         ...track1,
         pending,
+        pendingCauses: causesOnTrack,
         sinceCheckpoint: merged.sinceCheckpoint,
         lastEmitted: lastEmittedNext,
       };

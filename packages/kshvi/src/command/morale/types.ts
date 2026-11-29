@@ -46,6 +46,7 @@ export type UnitMoraleTrack = Readonly<{
   lastWoundedRiseAt: string | null;
   belowRefusalSince: string | null;
   pending: Readonly<Partial<Record<MoraleCauseId, number>>>;
+  pendingCauses: readonly Readonly<{ cause: MoraleCauseId; delta: number; ref: string | null }>[];
   sinceCheckpoint: Readonly<Partial<Record<MoraleCauseId, number>>>;
   atCheckpoint: number | null;
   lastEmitted: number | null;

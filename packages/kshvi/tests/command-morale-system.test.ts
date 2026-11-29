@@ -50,7 +50,7 @@ describe('причины МПС', () => {
     expect(again.units.b1!.morale).toBe(60);
   });
   it('шаг ограничен 15 пунктами; вклады урезаны в одной доле', () => {
-    const start = withFacts(lose(moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]), 'b1', 60, 30),
+    const start = withFacts(lose(moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]), 'b1', 70, 31),
       [{ at: AT, type: 'event', sideId: null, payload: { eventId: 'dam', kind: 'DAM_BREACH', affectedUnitIds: ['b1'] } }]);
     const { state, facts } = runMoraleStep(start);
     expect(state.units.b1!.morale).toBe(55);
