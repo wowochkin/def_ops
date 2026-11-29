@@ -10,6 +10,7 @@ import { executeArtilleryFireOrder, processCounterBatteryFires } from './fires';
 import { executeMissileStrikeOrder, processAmbientMissileStrikes } from './strikes';
 import { MINES_SYSTEM } from './mines';
 import { SATELLITE_SYSTEM } from './satellite';
+import { EW_SYSTEM } from './ew';
 import { SKY_SYSTEM, skyDensityAt } from './sky';
 import type { AssetKey, Pool, ReconSortie } from './types';
 
@@ -356,7 +357,7 @@ export const MODERN_WAR_SYSTEMS: readonly OperationSystem[] = [
   SKY_SYSTEM,
   STRIKES_SYSTEM,
   MINES_SYSTEM,
-  passthrough('ew'),
+  EW_SYSTEM,
   SATELLITE_SYSTEM,
   passthrough('sabotage'),
 ];

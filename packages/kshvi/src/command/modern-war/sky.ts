@@ -7,6 +7,7 @@ import { MODERN_WAR } from './coefficients';
 import { emitPhenomenon } from './phenomenon';
 import { polygonCentroid } from './geo';
 import { runSkyDetection } from './detection';
+import { unitInEnemyEwGnss } from './ew';
 import { unitInKnownMinefield } from './mines';
 import { ensureModernWar } from './seed';
 import type { AdZone, SkyArea, SkyState } from './types';
@@ -62,6 +63,7 @@ export function modernSpeedFactor(state: OperationState, unit: CommandUnit): num
   const ownerSideId = ownerSideIdAt(state.sky, unit.position);
   let factor = skyTempoFactor(density, ownerSideId, unit.sideId);
   if (unitInKnownMinefield(state, unit)) factor *= MODERN_WAR.tempo.knownMinefieldFactor;
+  if (unitInEnemyEwGnss(state, unit)) factor *= MODERN_WAR.tempo.gnssDegradedFactor;
   return factor;
 }
 

@@ -1,3 +1,4 @@
+import { ewCommsFloor } from '../../modern-war/ew';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
 import type { CommsState, CommandUnit, OperationState, OperationSystem } from '../types';
@@ -23,8 +24,8 @@ function commsByDistance(state: OperationState, unit: CommandUnit): CommsState {
 function resolveUnitComms(state: OperationState, unit: CommandUnit): CommsState {
   const fromDistance = commsByDistance(state, unit);
   const jam = state.commsJam[unit.id];
-  if (jam === undefined) return fromDistance;
-  return worseComms(fromDistance, jam);
+  const base = jam === undefined ? fromDistance : worseComms(fromDistance, jam);
+  return worseComms(base, ewCommsFloor(state, unit));
 }
 
 export function commsDeliveryDelayMinutes(state: OperationState, unitId: string): number | null {

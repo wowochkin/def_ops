@@ -26,6 +26,7 @@ export {
   skyTempoFactor,
 } from './sky';
 export { committedDrones, loseDrones } from './drones';
+export { EW_SYSTEM, ewCommsFloor, ghostPosition, unitInEnemyEwGnss } from './ew';
 export {
   adCoverageAt,
   engageThreat,
