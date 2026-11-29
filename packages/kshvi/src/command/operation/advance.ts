@@ -1,3 +1,5 @@
+import { applyDecisionCommand } from '../decisions/apply-command';
+import type { DecisionActor, DecisionCommand } from '../decisions/types';
 import { OPERATION_SYSTEMS } from './systems';
 import { createRng, replayRng } from './rng';
 import type {
@@ -146,8 +148,21 @@ function applyBreakFact(state: OperationState, fact: OperationFact): OperationSt
   return { ...state, journal: [...state.journal, fact] };
 }
 
+function applyDecisionCommandFact(state: OperationState, fact: OperationFact): OperationState {
+  const command = fact.payload.command as DecisionCommand;
+  const actor = fact.payload.actor as DecisionActor;
+  const requestId = typeof fact.payload.requestId === 'string' ? fact.payload.requestId : undefined;
+  return applyDecisionCommand(state, command, actor, { requestId });
+}
+
 export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   break: applyBreakFact,
+  'decision.assembled': applyDecisionCommandFact,
+  'decision.proposed': applyDecisionCommandFact,
+  'decision.accepted': applyDecisionCommandFact,
+  'decision.rejected': applyDecisionCommandFact,
+  'area.bounds': applyDecisionCommandFact,
+  'area.assigned': applyDecisionCommandFact,
 };
 
 export function replayOperation(

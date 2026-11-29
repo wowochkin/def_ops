@@ -2,6 +2,7 @@ import type { OperationState } from '../operation/types';
 import { detectConflicts } from './conflicts';
 import { decisionFeasibility } from './feasibility';
 import { forecastDecision } from './forecast';
+import { sectionUrgency } from './sections-system';
 import type { AssembledDecision } from './types';
 
 export function evaluateDecision(state: OperationState, decision: AssembledDecision): AssembledDecision {
@@ -19,4 +20,25 @@ export function evaluateDecision(state: OperationState, decision: AssembledDecis
   next = { ...next, forecast };
   next = { ...next, feasibility: decisionFeasibility(state, next) };
   return next;
+}
+
+export function refreshOpenDecisions(state: OperationState, sideId: string): OperationState {
+  let decisions = { ...state.decisions };
+  for (const [id, decision] of Object.entries(decisions)) {
+    if (decision.sideId !== sideId) continue;
+    if (decision.status !== 'DRAFT' && decision.status !== 'PROPOSED') continue;
+    decisions[id] = evaluateDecision({ ...state, decisions }, decision);
+  }
+
+  const sideSections = [...(state.sections[sideId] ?? [])].map(section => {
+    const ids = Object.values(decisions)
+      .filter(item => item.sectionId === section.id)
+      .map(item => item.id)
+      .sort((a, b) => a.localeCompare(b));
+    const proposed = ids.some(decisionId => decisions[decisionId]?.status === 'PROPOSED');
+    const decider = proposed || section.kind === 'JUNCTION' ? 'COMMANDER' as const : 'OFFICER' as const;
+    return { ...section, decisionIds: ids, decider, urgency: sectionUrgency(section, state.clock.now) };
+  });
+
+  return { ...state, decisions, sections: { ...state.sections, [sideId]: sideSections } };
 }

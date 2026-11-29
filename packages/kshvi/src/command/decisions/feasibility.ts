@@ -2,7 +2,7 @@ import type { OperationState } from '../operation/types';
 import { actionTypeById } from './action-types';
 import { boundsIssues, resourceAvailable } from './bounds';
 import { DECISION_RULES } from './rules';
-import type { AssembledDecision, DecisionSection, FeasibilityIssue } from './types';
+import { STANDING_DECISION_USER, type AssembledDecision, type DecisionSection, type FeasibilityIssue } from './types';
 
 export const HARD_ISSUE_CODES: readonly FeasibilityIssue['code'][] = [
   'NO_UNITS',
@@ -27,6 +27,7 @@ function unitBusyElsewhere(state: OperationState, unitId: string, decisionId: st
     if (other.id === decisionId) continue;
     if (other.sideId !== state.units[unitId]?.sideId) continue;
     if (!RESERVED_STATUSES.has(other.status)) continue;
+    if (other.assembledBy.userId === STANDING_DECISION_USER) continue;
     if (!other.unitIds.includes(unitId)) continue;
     return other;
   }
