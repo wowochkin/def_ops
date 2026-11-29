@@ -156,13 +156,13 @@ function assembleCommand(state: OperationState, command: Extract<DecisionCommand
 }
 
 function proposeCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'propose' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string }>): OperationState {
-  if (actor.role === 'COMMANDER') throw new Error('403: Команда доступна только командующему');
+  if (actor.role === 'COMMANDER') throw new Error('403: Командующий не передаёт решение');
   const decision = loadDecision(state, command.decisionId, actor);
   if (decision.status !== 'DRAFT' || isTypicalVariant(decision)) {
-    throw new Error('403: Команда доступна только командующему');
+    throw new Error('403: Передать можно только свой черновик');
   }
   if (decision.assembledBy.userId !== actor.userId) {
-    throw new Error('403: Команда доступна только командующему');
+    throw new Error('403: Передать может только автор черновика');
   }
   const auto = requiredEscalation(state, decision);
   const escalationReasons = [...new Set([...command.reasons, ...auto])];
