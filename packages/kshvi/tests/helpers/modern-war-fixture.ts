@@ -15,6 +15,7 @@ import type {
   OperationState,
   Rng,
   SkyArea,
+  StepContext,
   TerrainZone,
 } from '../../src/command';
 import type { AssetKey, InfrastructureNode, OverlayRoute } from '../../src/command/modern-war/types';
@@ -98,6 +99,8 @@ export function mwOperation(
     ...referenceCommandScenario(AT),
     majorEvents: [],
     skyAreas: [],
+    directions: [],
+    staffAreas: [],
     modernAssets: assetsToScenario(patch?.assets),
     sides: [
       { sideId: 'red', playable: true, agentBoldness: 'BOLD' as const },
@@ -274,4 +277,19 @@ export function mwSection(
   decisionIds: [],
     ...over,
   } as DecisionSection;
+}
+
+export function testContext(
+  rng: Rng = constantRng(0),
+): StepContext & { rng: Rng; facts: Omit<OperationFact, 'seq'>[] } {
+  const facts: Omit<OperationFact, 'seq'>[] = [];
+  return {
+    dtMinutes: 5,
+    rng,
+    weather: null,
+    emit(fact) {
+      facts.push(fact);
+    },
+    facts,
+  };
 }

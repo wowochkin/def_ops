@@ -21,7 +21,7 @@ export type DecisionForecast = Readonly<{
   affectedSectionIds: readonly string[];
 }>;
 export type FeasibilityIssue = Readonly<{
-  code: 'NO_UNITS' | 'UNIT_BUSY' | 'NO_RESOURCE' | 'NO_COMMS' | 'OUT_OF_BOUNDS' | 'TOO_LATE' | 'NO_TARGET';
+  code: 'NO_UNITS' | 'UNIT_BUSY' | 'NO_RESOURCE' | 'NO_COMMS' | 'OUT_OF_BOUNDS' | 'TOO_LATE' | 'NO_TARGET' | 'NODE_DESTROYED';
   text: string;
 }>;
 export type EscalationReason = 'DEADLINE' | 'CONFLICT' | 'OUT_OF_BOUNDS' | 'HIGH_LOSSES' | 'JUNCTION_THREAT';
