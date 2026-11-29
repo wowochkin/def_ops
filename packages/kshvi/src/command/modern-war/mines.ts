@@ -34,6 +34,19 @@ export function closedRouteIdsFromZones(state: OperationState): readonly string[
   return [...ids].sort((a, b) => a.localeCompare(b));
 }
 
+export function rebuildClosedRouteIds(state: OperationState): readonly string[] {
+  const ids = new Set<string>(closedRouteIdsFromZones(state));
+  const snapKm = MODERN_WAR.strikes.nodeRouteSnapKm;
+  const routes = state.terrain.routes ?? [];
+  for (const node of state.terrain.nodes ?? []) {
+    if (node.status === 'INTACT') continue;
+    for (const route of routes) {
+      if (distanceToLineKm(node.position, route.points) <= snapKm) ids.add(route.id);
+    }
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b));
+}
+
 function unitInEnemyMinefield(unit: CommandUnit, zone: TerrainZone): boolean {
   if (zone.kind !== 'MINEFIELD') return false;
   if (zone.sideId === unit.sideId) return false;
@@ -173,7 +186,7 @@ function executeDemining(state: OperationState, ctx: StepContext, order: ModernO
 
   if (!changed) return working;
 
-  const closedRouteIds = closedRouteIdsFromZones({ ...working, terrain: { ...working.terrain, zones } });
+  const closedRouteIds = rebuildClosedRouteIds({ ...working, terrain: { ...working.terrain, zones } });
   working = {
     ...working,
     terrain: { ...working.terrain, zones, closedRouteIds },

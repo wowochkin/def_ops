@@ -88,9 +88,10 @@ function nearestEnemyUnit(state: OperationState, sideId: string, point: LonLat, 
 }
 
 function executeReconOrder(state: OperationState, order: ModernOrder, pool: Pool): OperationState {
-  if (order.point === null) return markOrderFired(state, order.decisionId);
+  if (order.point === null) return state;
   if (groundedAtPoint(state, order.point)) return state;
   const committed = committedDrones(pool, order.amount);
+  if (committed <= 0) return state;
   const now = state.clock.now;
   const sortie: ReconSortie = {
     id: `recon:${order.decisionId}`,
@@ -114,10 +115,11 @@ function opponentSideId(state: OperationState, sideId: string): string | null {
 }
 
 function executeStrikeDroneOrder(state: OperationState, ctx: StepContext, order: ModernOrder, pool: Pool): OperationState {
+  if (order.point === null) return state;
   const committed = committedDrones(pool, order.amount);
+  if (committed <= 0) return state;
   let working = spendPool(state, order.sideId, 'STRIKE_DRONE', committed);
   working = markOrderFired(working, order.decisionId);
-  if (order.point === null || committed <= 0) return working;
   const defenderSideId = opponentSideId(working, order.sideId);
   if (defenderSideId) {
     const engaged = engageThreat(working, ctx, {
@@ -280,11 +282,8 @@ function executePendingOrder(state: OperationState, ctx: StepContext, order: Mod
       return executeStrikeDroneOrder(state, ctx, order, side.pools.STRIKE_DRONE);
     case 'LOITERING_STRIKE':
       return executeLoiteringOrder(state, ctx, order);
-    case 'AIR_SORTIE': {
-      let working = markOrderFired(state, order.decisionId);
-      working = executeAirSortieOrder(working, ctx, order);
-      return working;
-    }
+    case 'AIR_SORTIE':
+      return executeAirSortieOrder(state, ctx, order);
     case 'MISSILE_STRIKE':
       return executeMissileStrikeOrder(state, ctx, order);
     case 'ARTILLERY_FIRE':

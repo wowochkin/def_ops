@@ -161,15 +161,10 @@ function resolveStrikeTarget(state: OperationState, sideId: string, point: LonLa
   return null;
 }
 
-function launcherPosition(state: OperationState, order: ModernOrder): LonLat | null {
+function livingOrderLauncher(state: OperationState, order: ModernOrder): CommandUnit | null {
   for (const unitId of order.unitIds) {
     const unit = state.units[unitId];
-    if (unit?.service === 'MISSILE' && unit.personnel.strength > 0) return unit.position;
-  }
-  for (const unit of Object.values(state.units)) {
-    if (unit.sideId === order.sideId && unit.service === 'MISSILE' && unit.personnel.strength > 0) {
-      return unit.position;
-    }
+    if (unit?.service === 'MISSILE' && unit.personnel.strength > 0) return unit;
   }
   return null;
 }
@@ -273,7 +268,7 @@ export function executeMissileStrikeOrder(state: OperationState, ctx: StepContex
   const target = resolveStrikeTarget(state, order.sideId, order.point);
   if (!target) return state;
 
-  const launcher = launcherPosition(state, order);
+  const launcher = livingOrderLauncher(state, order);
   if (!launcher) return state;
 
   const pool = state.modernWar!.sides[order.sideId]?.pools.MISSILE_LAUNCHER;
@@ -281,13 +276,12 @@ export function executeMissileStrikeOrder(state: OperationState, ctx: StepContex
   const count = committedMissiles(pool, order.amount);
   if (count <= 0) return state;
 
-  const launcherUnitId = order.unitIds.find(id => state.units[id]?.service === 'MISSILE') ?? null;
   let working = markOrderFired(state, order.decisionId);
   working = spendPool(working, order.sideId, count);
-  working = appendMissileLaunch(working, order.sideId, launcherUnitId, launcher);
+  working = appendMissileLaunch(working, order.sideId, launcher.id, launcher.position);
   return runMissileSalvo(working, ctx, {
     sideId: order.sideId,
-    launcher,
+    launcher: launcher.position,
     target,
     count,
     purposePrefix: order.decisionId,

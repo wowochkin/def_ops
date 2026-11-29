@@ -39,6 +39,12 @@ export function flowUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id' | '
   };
 }
 
+const FLOW_MAP_MARKER_IDS = new Set<string>([REFERENCE_MARKER_IDS.lineNorth, REFERENCE_MARKER_IDS.lineSouth]);
+
+function majorEventsOnFixtureMap(events: CommandScenario['majorEvents']): CommandScenario['majorEvents'] {
+  return events.filter(event => event.markerId !== null && FLOW_MAP_MARKER_IDS.has(event.markerId));
+}
+
 function flowScenario(over?: Partial<CommandScenario>): CommandScenario {
   const base = referenceCommandScenario(AT);
   return {
@@ -74,6 +80,7 @@ function flowScenario(over?: Partial<CommandScenario>): CommandScenario {
       checkpointsOnMajorEvents: true,
     },
     completion: over?.completion ?? { onObjectiveOutcome: true, combatIneffectivePercent: 40 },
+    majorEvents: majorEventsOnFixtureMap(over?.majorEvents ?? base.majorEvents),
   };
 }
 

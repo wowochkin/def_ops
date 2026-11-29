@@ -4,7 +4,7 @@ import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext 
 import { MODERN_WAR } from './coefficients';
 import { routeClosedEffect, terrainEffect } from './effects';
 import { circlePolygon } from './geo';
-import { closedRouteIdsFromZones, closedRoutesFor } from './mines';
+import { closedRoutesFor, rebuildClosedRouteIds } from './mines';
 import { damageUnit, destroyNode, destroyUnit, emitPhenomenon } from './phenomenon';
 import { ensureModernWar } from './seed';
 import { stepScriptedIncidents } from './scripted';
@@ -45,7 +45,7 @@ function sabotageTarget(
       .sort((a, b) => {
         const d = distanceKm(a.position, site.center) - distanceKm(b.position, site.center);
         if (d !== 0) return d;
-        return a.id.localeCompare(b, 'ru');
+        return a.id.localeCompare(b.id, 'ru');
       });
     return eligible[0]?.id ?? null;
   }
@@ -55,7 +55,7 @@ function sabotageTarget(
   if (!sideId) return null;
   const onSide = Object.values(state.units)
     .filter(unit => unit.personnel.strength > 0 && unit.sideId === sideId)
-    .sort((a, b) => a.id.localeCompare(b, 'ru'));
+    .sort((a, b) => a.id.localeCompare(b.id, 'ru'));
   return onSide[0]?.id ?? null;
 }
 
@@ -80,7 +80,7 @@ function expireMajorZones(state: OperationState): OperationState {
     terrain: {
       ...state.terrain,
       zones: kept,
-      closedRouteIds: closedRouteIdsFromZones({ ...state, terrain: { ...state.terrain, zones: kept } }),
+      closedRouteIds: rebuildClosedRouteIds({ ...state, terrain: { ...state.terrain, zones: kept } }),
     },
   };
 }
@@ -306,7 +306,7 @@ export function applyMajorEvent(state: OperationState, ctx: StepContext, event: 
           sideIds,
           title: event.title,
           affectedUnitIds,
-          indicatorIds: ['nodes-lost'],
+          indicatorIds: ['personnel.strength', 'personnel.killed'],
           major: true,
           effects: [],
           details: { eventId: event.id },
@@ -474,7 +474,10 @@ function fireDueMajorEvents(state: OperationState, ctx: StepContext): OperationS
     if (nowMs < Date.parse(row.fireAt)) continue;
     const spec = byId.get(row.id);
     if (!spec) continue;
-    working = applyMajorEvent(working, ctx, spec);
+    const next = applyMajorEvent(working, ctx, spec);
+    const emitted = next.events.some(event => event.id === spec.id) && !working.events.some(event => event.id === spec.id);
+    if (!emitted) continue;
+    working = next;
     runtime[i] = { ...row, firedAt: working.clock.now };
     dirty = true;
   }
@@ -489,7 +492,7 @@ export const MAJOR_EVENTS_SYSTEM: OperationSystem = {
     let working: OperationState = ensureModernWar(state);
     working = stepScriptedIncidents(working, ctx);
     working = expireMajorZones(working);
-    working = { ...working, terrain: { ...working.terrain, closedRouteIds: closedRouteIdsFromZones(working) } };
+    working = { ...working, terrain: { ...working.terrain, closedRouteIds: rebuildClosedRouteIds(working) } };
     working = ongoingZoneCasualties(working, ctx);
     working = scheduleMajorEvents(working, ctx);
     working = fireDueMajorEvents(working, ctx);

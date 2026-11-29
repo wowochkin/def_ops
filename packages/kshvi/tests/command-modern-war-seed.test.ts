@@ -38,9 +38,9 @@ describe('посев современной войны', () => {
   });
   it('пулы: ракетные установки × 4, ПВО × 8; ходовая сторона без ambient, компьютерная — с ambient', () => {
     const scenario = { ...referenceCommandScenario(AT), sides: [{ sideId: 'red', playable: true, agentBoldness: 'BOLD' as const }, { sideId: 'blue', playable: false, agentBoldness: 'BOLD' as const }],
-      modernAssets: [{ id: 'x', sideId: 'red', kind: 'MISSILE_LAUNCHER' as const, quantity: 3 }, { id: 'y', sideId: 'red', kind: 'AIR_DEFENSE' as const, quantity: 2 }] };
+      modernAssets: [{ id: 'x', sideId: 'red', kind: 'MISSILE_LAUNCHER' as const, quantity: 3 }, { id: 'x2', sideId: 'red', kind: 'MISSILE_LAUNCHER' as const, quantity: 1 }, { id: 'y', sideId: 'red', kind: 'AIR_DEFENSE' as const, quantity: 2 }] };
     const state = seedModernWar({ ...base(), scenario }, { bounds, weather: null, markers: [] });
-    expect(state.modernWar.sides.red!.pools.MISSILE_LAUNCHER).toMatchObject({ total: 12, ready: 12, lost: 0, spent: 0 });
+    expect(state.modernWar.sides.red!.pools.MISSILE_LAUNCHER).toMatchObject({ total: 16, ready: 16, lost: 0, spent: 0 });
     expect(state.modernWar.sides.red!.pools.AIR_DEFENSE.total).toBe(16);
     expect([state.modernWar.sides.red!.ambient, state.modernWar.sides.blue!.ambient]).toEqual([0, 1]);
   });

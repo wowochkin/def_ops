@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { advanceOperation, ewCommsFloor, referenceCommandScenario } from '../src/command';
 import { AT, constantRng, mwDecision, mwOperation, mwSection, mwUnit, runSystem } from './helpers/modern-war-fixture';
 
@@ -6,7 +6,7 @@ const event = (kind: string, id = 'ev') => ({ id, kind: kind as never, title: '�
 const field = (kind: string, units = [mwUnit({ id: 'u1', sideId: 'red', position: [30, 50], activeDecisionId: 'd1' }), mwUnit({ id: 'u2', sideId: 'blue', position: [30.05, 50] })]) => {
   const s = mwOperation(units, { assets: { red: { AIR_DEFENSE: 2 } } });
   return { ...s, scenario: { ...referenceCommandScenario(AT), majorEvents: [event(kind)] },
-    modernWar: { ...s.modernWar, majorEvents: [{ id: 'ev', decided: false, fireAt: null, firedAt: null }], sites: { site: { center: [30, 50] as const, polygon: null } } },
+    modernWar: { ...s.modernWar!, majorEvents: [{ id: 'ev', decided: false, fireAt: null, firedAt: null }], sites: { site: { center: [30, 50] as const, polygon: null } } },
     decisions: { d1: mwDecision({ id: 'd1', sideId: 'red', unitIds: ['u1'], status: 'EXECUTING' }) }, sections: { red: [mwSection({ id: 's1', sideId: 'red', activeDecisionId: 'd1', decisionIds: ['d1'] })] } };
 };
 
@@ -16,7 +16,7 @@ it('диверсия уничтожает ближайшее подраздел�
   expect(state.decisions.d1!.status).toBe('FAILED');
   expect(state.sections.red![0]!.status).toBe('DEAD');
   expect(facts.filter(f => f.type === 'event')).toHaveLength(1);
-  expect(facts.find(f => f.type === 'event')!.payload).toMatchObject({ kind: 'SABOTAGE', affectedUnitIds: ['u1'], major: true });
+  expect(facts.find(f => f.type === 'event')!.payload).toMatchObject({ kind: 'SABOTAGE', affectedUnitIds: ['u1'], major: true, indicatorIds: ['personnel.strength', 'personnel.killed'] });
   expect(() => advanceOperation(state, '2030-01-01T08:00:00Z')).not.toThrow();
 }, 60_000);
 it('диверсия без подходящей единицы записывается пусто и не падает', () => {
@@ -37,7 +37,7 @@ it('обрушение энергосистемы: связь внутри зо�
   expect(state.terrain.zones.find(z => z.kind === 'BLACKOUT')).toBeDefined();
   expect(ewCommsFloor(state, state.units.u1!)).toBe('DEGRADED');
   const withAd = { ...state, units: { ...state.units, a1: mwUnit({ id: 'a1', sideId: 'red', service: 'AIR_DEFENSE', position: [30, 50] }) } };
-  expect(runSystem(withAd, 'sky').state.sky.adZones.find(z => z.unitId === 'a1')!.readiness).toBeCloseTo(0.7, 6);
+  expect(runSystem(withAd, 'sky').state.sky.adZones!.find(z => z.unitId === 'a1')!.readiness).toBeCloseTo(0.7, 6);
 });
 it('прочее: зона ограничения без потерь, маршрут закрыт, подпись — из сценария', () => {
   const s = field('OTHER'); const withRoute = { ...s, terrain: { ...s.terrain, routes: [{ id: 'rt', points: [[29.9, 50], [30.1, 50]] as const, markerId: null }] } };

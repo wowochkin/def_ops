@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMAND_INDICATORS, advanceOperation, computeIndicators, projectSide, referenceCommandScenario } from '../src/command';
+import { COMMAND_INDICATORS, computeIndicators, projectSide, referenceCommandScenario } from '../src/command';
 import { AT, constantRng, mwArea, mwDecision, mwNode, mwOperation, mwSection, mwUnit, mwZone, runSystem } from './helpers/modern-war-fixture';
 
 const value = (state: ReturnType<typeof mwOperation>, id: string, side = 'red') =>
@@ -98,7 +98,7 @@ describe('одно явление — карта, показатели и сек
         ],
       },
       modernWar: {
-        ...s.modernWar,
+        ...s.modernWar!,
         majorEvents: [{ id: 'dam', decided: false, fireAt: null, firedAt: null }],
         sites: { site: { center: [30, 50] as const, polygon: null } },
       },

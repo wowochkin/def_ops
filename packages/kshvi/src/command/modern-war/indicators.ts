@@ -2,11 +2,11 @@ import type { IndicatorValue } from '../indicators/compute';
 import { pointInPolygon } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { COMMAND_INDICATORS } from '../indicator-catalog';
-import { densityPer100Km2, skyDensityAt } from './sky';
+import { bestSkyArea, densityPer100Km2, skyDensityAt } from './sky';
 import { ensureModernWar } from './seed';
 import { polygonAreaKm2 } from './geo';
 import { projectTerrain } from './projection';
-import type { SkyDensity, TerrainZone } from './types';
+import type { TerrainZone } from './types';
 
 const MODERN_WAR_INDICATOR_IDS = new Set([
   'sky-saturated-share',
@@ -46,18 +46,7 @@ function roundShare(pct: number): number {
 }
 
 function skyOwnerAt(state: OperationState, position: LonLat): string | null {
-  let best: string | null = null;
-  let bestRank = -1;
-  const ranks: Record<SkyDensity, number> = { LOW: 0, HIGH: 1, SATURATED: 2 };
-  for (const area of state.sky.areas) {
-    if (!pointInPolygon(position, area.polygon)) continue;
-    const rank = ranks[area.density];
-    if (rank >= bestRank) {
-      bestRank = rank;
-      best = area.sideId;
-    }
-  }
-  return best;
+  return bestSkyArea(state.sky.areas, position)?.sideId ?? null;
 }
 
 function inEnemySaturatedSky(state: OperationState, sideId: string, unit: CommandUnit): boolean {
@@ -175,7 +164,7 @@ export function modernWarIndicators(state: OperationState, sideId: string): read
   values['mines-suspected'] = countMines(terrain.zones, 'SUSPECTED');
   values['mines-vehicle-losses'] = counters?.minesVehicleLosses ?? 0;
   values['crossings-lost'] = crossingsLost(working, sideId);
-  values['routes-closed'] = terrain.closedRouteIds.length;
+  values['routes-closed'] = terrain.closedRouteIds?.length ?? 0;
 
   values['nodes-lost'] = counters?.nodesLost ?? 0;
   values['counter-battery-hits'] = counters?.counterBatteryHits ?? 0;

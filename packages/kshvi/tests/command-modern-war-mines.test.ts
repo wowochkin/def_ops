@@ -46,6 +46,7 @@ it('подрыв неизвестной мины: потери техники, �
   expect(state.units.b1!.equipment.tank!.destroyed).toBe(12);
   expect(state.modernWar!.sides.blue!.counters.minesVehicleLosses).toBe(12);
   expect(state.terrain.zones[0]!.knownBySideIds).toEqual(['red', 'blue']);
+  expect(state.terrain.closedRouteIds).toEqual(['rt']);
   expect(projectSide(state, 'blue').terrain.closedRouteIds).toEqual(['rt']);
   expect(facts.filter(f => f.type === 'event' && f.payload.kind === 'MINE_BLAST')).toHaveLength(1);
 });

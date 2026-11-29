@@ -2,6 +2,7 @@ import { distanceKm } from '../operation/geo';
 import type { LonLat, OperationState, StepContext } from '../operation/types';
 import type { SkyDensity } from '../command-scenario';
 import { MODERN_WAR } from './coefficients';
+import { markOrderFired } from './orders';
 import { damageUnit, emitPhenomenon } from './phenomenon';
 import { isNightAt } from './environment';
 import { ensureModernWar } from './seed';
@@ -224,7 +225,7 @@ export function executeAirSortieOrder(
   const nightHitFactor = isNightAt(target, now) ? MODERN_WAR.aircraft.nightHitFactor : 1;
   const until = new Date(Date.parse(now) + MODERN_WAR.aircraft.raidMinutes * 60_000).toISOString();
 
-  let working = state;
+  let working = markOrderFired(state, order.decisionId);
   let raidRecorded = false;
 
   for (let i = 0; i < sorties; i += 1) {

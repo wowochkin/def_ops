@@ -96,7 +96,7 @@ it('удар по известному узлу без ПВО разрушает
   const { state, facts } = runSystem(seen, 'strikes', { rng: constantRng(0) });
   expect(state.terrain.nodes!.find(n => n.id === 'cp')!.status).toBe('DESTROYED');
   expect(state.modernWar!.sides.red!.pools.MISSILE_LAUNCHER).toMatchObject({ ready: 4, spent: 4 });
-  expect(state.sky.launches!.map(l => l.kind)).toContain('MISSILE');
+  expect(state.sky.launches!.find(l => l.kind === 'MISSILE')).toMatchObject({ unitId: 'm1' });
   const events = facts.filter(f => f.type === 'event' && f.payload.kind === 'MISSILE_STRIKE');
   expect(events).toHaveLength(1);
   expect(events[0]!.payload.details).toMatchObject({ standoff: true });

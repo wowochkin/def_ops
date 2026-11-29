@@ -5,10 +5,13 @@ import type { CommandUnit, LonLat, OperationState, OperationSystem, OperationWea
 
 const coeffs = OPERATION_COEFFICIENTS.movement;
 
+const MODERN_ZONE_SPEED = new Set(['FLOOD', 'EXCLUSION', 'CONTAMINATION', 'RESTRICTED']);
+
 function terrainSpeedFactor(state: OperationState, position: LonLat): number {
   let factor = 1;
   for (const zone of state.terrain.zones) {
     if (!pointInPolygon(position, zone.polygon)) continue;
+    if (zone.kind !== undefined && MODERN_ZONE_SPEED.has(zone.kind)) continue;
     if (zone.impassable) return 0;
     factor = Math.min(factor, zone.speedFactor);
   }

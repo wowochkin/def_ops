@@ -39,6 +39,7 @@ describe('РЭБ', () => {
     expect(state.terrain.zones[0]!.knownBySideIds).toEqual(expect.arrayContaining(['blue', 'red']));
     expect(state.modernWar!.sides.blue!.pools.EW_SYSTEM.ready).toBe(1);
     expect(facts.filter(f => f.type === 'event' && f.payload.kind === 'EW_ZONE')).toHaveLength(1);
+    expect(facts.find(f => f.type === 'event')!.payload.indicatorIds).toEqual(['ew-units-affected', 'ew-comms-area-km2', 'ew-gnss-area-km2']);
   });
   it('двоение отметок: в зоне навигации у красных появляется ложная отметка своей части, вне зоны её нет; в проекции она неотличима и без isFalse (Review Focus 3)', () => {
     const { state } = runSystem(field([jam('EW_GNSS')]), 'ew');

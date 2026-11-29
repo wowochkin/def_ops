@@ -57,13 +57,21 @@ describe('DAM_BREACH', () => {
     expect(state.units.lg!.stocks.fuelKm).toBe(120);
     expect(state.events.at(-1)).toMatchObject({ id: 'dam-1', kind: 'DAM_BREACH' });
   });
-  it('единица в зоне затопления стоит; после срока зона снята и маршрут открыт', () => {
+  it('единица в зоне затопления стоит; после срока вода открывает свой маршрут, узел не INTACT держит свой', () => {
     const { state } = runSystem(field(), 'major-events', { rng: constantRng(0) });
     expect(modernSpeedFactor(state, { ...state.units.in!, route: [[30, 50], [30, 51]], speedKmh: 10 })).toBe(0);
-    const later = { ...state, clock: { ...state.clock, now: '2030-01-03T07:00:00Z' } };
+    const later = {
+      ...state,
+      clock: { ...state.clock, now: '2030-01-03T07:00:00Z' },
+      terrain: {
+        ...state.terrain,
+        routes: [...(state.terrain.routes ?? []), { id: 'far', points: [[29.5, 50.3], [30.5, 50.3]] as const, markerId: null }],
+        closedRouteIds: [...(state.terrain.closedRouteIds ?? []), 'far'],
+      },
+    };
     const { state: after } = runSystem(later, 'major-events', { rng: constantRng(0.999) });
     expect(after.terrain.zones.filter(z => z.kind === 'FLOOD')).toEqual([]);
-    expect(after.terrain.closedRouteIds).toEqual([]);
+    expect(after.terrain.closedRouteIds).toEqual(['rt']);
   });
 });
 describe('NPP_ACCIDENT', () => {

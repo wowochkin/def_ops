@@ -59,7 +59,10 @@ describe('заготовленные тактические вводные', () 
     ['DRONE_SWARM', (s: ReturnType<typeof run>['state']) => expect(s.sky.areas[0]).toMatchObject({ density: 'SATURATED' })],
     [
       'BRIDGE_DEMOLITION',
-      (s: ReturnType<typeof run>['state']) => expect(s.terrain.nodes!.find(n => n.id === 'br')!.status).toBe('DESTROYED'),
+      (s: ReturnType<typeof run>['state']) => {
+        expect(s.terrain.nodes!.find(n => n.id === 'br')!.status).toBe('DESTROYED');
+        expect(s.terrain.closedRouteIds).toEqual(['rt']);
+      },
     ],
     [
       'MISSILE_STRIKE',

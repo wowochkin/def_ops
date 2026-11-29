@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { advanceOperation, replayOperation } from '../src/command';
-import { flowOperation } from './helpers/command-flow-fixture';
+import { flatEscalation, flowOperation } from './helpers/command-flow-fixture';
+
+const scenario = {
+  completion: { onObjectiveOutcome: false, combatIneffectivePercent: null },
+  escalation: flatEscalation(0.1),
+};
 
 describe('трое оперативных суток без единого решения', () => {
-  const run = () => advanceOperation(flowOperation({ scenario: { completion: { onObjectiveOutcome: false, combatIneffectivePercent: null } } }), '2030-01-04T06:00:00Z');
+  const run = () => advanceOperation(flowOperation({ scenario }), '2030-01-04T06:00:00Z');
   it('точки идут по расписанию, бой окончен по времени, решений в журнале нет', { timeout: 120_000 }, () => {
     const state = run();
     const checkpoints = state.journal.filter(fact => fact.type === 'checkpoint');
@@ -24,7 +29,7 @@ describe('трое оперативных суток без единого ре�
   });
   it('повтор по журналу даёт то же состояние потока', { timeout: 120_000 }, () => {
     const state = run();
-    const initial = flowOperation({ scenario: { completion: { onObjectiveOutcome: false, combatIneffectivePercent: null } } });
+    const initial = flowOperation({ scenario });
     const replayed = replayOperation(initial, state.journal);
     expect(replayed.flow).toEqual(state.flow);
     expect(replayed.events.map(item => item.id)).toEqual(state.events.map(item => item.id));

@@ -131,6 +131,34 @@ function createEwZones(state: OperationState, sideId: string, point: LonLat, dep
   ];
 }
 
+function emitEwZone(
+  state: OperationState,
+  ctx: StepContext,
+  sideId: string,
+  zones: readonly TerrainZone[],
+  phenomenonId: string,
+  details: Readonly<Record<string, string | number | boolean | null>>,
+): OperationState {
+  const commsStatus =
+    (MODERN_WAR.ew.zoneIntensity >= MODERN_WAR.ew.lostIntensity ? 'UNAVAILABLE' : 'DEGRADED') as 'DEGRADED' | 'UNAVAILABLE';
+  return ensureModernWar(
+    emitPhenomenon(state, ctx, {
+      id: phenomenonId,
+      kind: 'EW_ZONE',
+      at: state.clock.now,
+      sideIds: [sideId],
+      title: 'Подавление связи и навигации',
+      zoneIds: zones.map(zone => zone.id),
+      indicatorIds: ['ew-units-affected', 'ew-comms-area-km2', 'ew-gnss-area-km2'],
+      effects: [
+        commsEffect(zones[0]!.id, commsStatus),
+        terrainEffect(zones[1]!.id, 'RESTRICTED'),
+      ],
+      details,
+    }),
+  );
+}
+
 function executeEwSuppression(state: OperationState, ctx: StepContext, order: ModernOrder): OperationState {
   if (order.point === null) return markOrderFired(state, order.decisionId);
   const pool = state.modernWar!.sides[order.sideId]?.pools.EW_SYSTEM;
@@ -143,24 +171,9 @@ function executeEwSuppression(state: OperationState, ctx: StepContext, order: Mo
   };
   working = spendEwSystem(working, order.sideId);
   working = markOrderFired(working, order.decisionId);
-  const commsStatus =
-    (MODERN_WAR.ew.zoneIntensity >= MODERN_WAR.ew.lostIntensity ? 'UNAVAILABLE' : 'DEGRADED') as 'DEGRADED' | 'UNAVAILABLE';
-  return ensureModernWar(
-    emitPhenomenon(working, ctx, {
-      id: `ew-zone:${order.decisionId}:${working.clock.tick}`,
-      kind: 'EW_ZONE',
-      at: working.clock.now,
-      sideIds: [order.sideId],
-      title: 'Подавление связи и навигации',
-      zoneIds: zones.map(zone => zone.id),
-      indicatorIds: ['ew-units-affected', 'ew-jamming-minutes'],
-      effects: [
-        commsEffect(zones[0]!.id, commsStatus),
-        terrainEffect(zones[1]!.id, 'RESTRICTED'),
-      ],
-      details: { decisionId: order.decisionId },
-    }),
-  );
+  return emitEwZone(working, ctx, order.sideId, zones, `ew-zone:${order.decisionId}:${working.clock.tick}`, {
+    decisionId: order.decisionId,
+  });
 }
 
 function executeRelocateCommandPost(state: OperationState, order: ModernOrder): OperationState {
@@ -428,6 +441,7 @@ function processAmbientEw(state: OperationState, ctx: StepContext): OperationSta
       terrain: { ...working.terrain, zones: [...(working.terrain.zones ?? []), ...zones] },
     };
     working = spendEwSystem(working, sideId);
+    working = emitEwZone(working, ctx, sideId, zones, `ew-zone:${deployKey}`, { ambient: true });
   }
   return working;
 }

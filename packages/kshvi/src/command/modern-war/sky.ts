@@ -39,18 +39,26 @@ function prevDensity(density: SkyDensity): SkyDensity | null {
   return idx > 0 ? DENSITIES[idx - 1]! : null;
 }
 
-export function skyDensityAt(sky: SkyState, position: LonLat): SkyDensity | null {
-  let best: SkyDensity | null = null;
+export function bestSkyArea(
+  areas: readonly SkyArea[],
+  position: LonLat,
+  include: (area: SkyArea) => boolean = () => true,
+): SkyArea | null {
+  let best: SkyArea | null = null;
   let bestRank = -1;
-  for (const area of sky.areas) {
-    if (!pointInPolygon(position, area.polygon)) continue;
+  for (const area of areas) {
+    if (!include(area) || !pointInPolygon(position, area.polygon)) continue;
     const rank = densityRank(area.density);
     if (rank > bestRank) {
       bestRank = rank;
-      best = area.density;
+      best = area;
     }
   }
   return best;
+}
+
+export function skyDensityAt(sky: SkyState, position: LonLat): SkyDensity | null {
+  return bestSkyArea(sky.areas, position)?.density ?? null;
 }
 
 export function densityPer100Km2(density: SkyDensity | null): number {
@@ -68,7 +76,6 @@ export function skyTempoFactor(
 }
 
 export function modernSpeedFactor(state: OperationState, unit: CommandUnit): number {
-  if (unit.route === null) return 1;
   const density = skyDensityAt(state.sky, unit.position);
   const ownerSideId = ownerSideIdAt(state.sky, unit.position);
   let factor = skyTempoFactor(density, ownerSideId, unit.sideId);
@@ -98,17 +105,7 @@ export function modernSpeedFactor(state: OperationState, unit: CommandUnit): num
 }
 
 function ownerSideIdAt(sky: SkyState, position: LonLat): string | null {
-  let best: string | null = null;
-  let bestRank = -1;
-  for (const area of sky.areas) {
-    if (!pointInPolygon(position, area.polygon)) continue;
-    const rank = densityRank(area.density);
-    if (rank >= bestRank) {
-      bestRank = rank;
-      best = area.sideId;
-    }
-  }
-  return best;
+  return bestSkyArea(sky.areas, position)?.sideId ?? null;
 }
 
 function readyDrones(state: OperationState, sideId: string | null): number {

@@ -82,15 +82,16 @@ function buildPools(
   scenario: OperationState['scenario'],
   sideId: string,
 ): Record<AssetKey, Pool> {
+  const quantities = new Map<AssetKey, number>();
+  for (const asset of scenario.modernAssets) {
+    if (asset.sideId !== sideId || asset.kind === 'SATELLITE_PASS') continue;
+    quantities.set(asset.kind, (quantities.get(asset.kind) ?? 0) + asset.quantity);
+  }
   const pools = Object.fromEntries(ASSET_KEYS.map(key => [key, { total: 0, ready: 0, lost: 0, spent: 0, regenPerHour: 0 }])) as Record<
     AssetKey,
     Pool
   >;
-  for (const asset of scenario.modernAssets) {
-    if (asset.sideId !== sideId) continue;
-    if (asset.kind === 'SATELLITE_PASS') continue;
-    pools[asset.kind] = poolForKind(asset.kind, asset.quantity);
-  }
+  for (const [kind, quantity] of quantities) pools[kind] = poolForKind(kind, quantity);
   return pools;
 }
 

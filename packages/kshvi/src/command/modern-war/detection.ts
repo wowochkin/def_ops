@@ -4,15 +4,10 @@ import type { SkyDensity } from '../command-scenario';
 import { MODERN_WAR } from './coefficients';
 import { isNodeDestroyed } from './phenomenon';
 import { concentrationsOf } from './satellite';
+import { bestSkyArea } from './sky';
 import type { SkyArea } from './types';
 
 export type DetectionExposure = 'MOVING_COLUMN' | 'OPEN_COMMAND_POST' | 'FIRING_POSITION' | 'CONCENTRATION';
-
-const DENSITY_RANK: Record<SkyDensity, number> = { LOW: 0, HIGH: 1, SATURATED: 2 };
-
-function densityRank(density: SkyDensity): number {
-  return DENSITY_RANK[density];
-}
 
 export function detectionProbability(input: Readonly<{
   exposure: DetectionExposure;
@@ -107,18 +102,7 @@ function bestAreaForEnemy(
   areas: readonly SkyArea[],
   unit: CommandUnit,
 ): SkyArea | null {
-  let best: SkyArea | null = null;
-  let bestRank = -1;
-  for (const area of areas) {
-    if (area.sideId === null || area.sideId === unit.sideId) continue;
-    if (!pointInPolygon(unit.position, area.polygon)) continue;
-    const rank = densityRank(area.density);
-    if (rank > bestRank) {
-      bestRank = rank;
-      best = area;
-    }
-  }
-  return best;
+  return bestSkyArea(areas, unit.position, area => area.sideId !== null && area.sideId !== unit.sideId);
 }
 
 export function runSkyDetection(

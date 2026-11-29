@@ -25,7 +25,7 @@ export {
   type PhenomenonKind,
 } from './phenomenon';
 export { commsEffect, infrastructureEffect, routeClosedEffect, terrainEffect } from './effects';
-export { closedRouteIdsFromZones, closedRoutesFor, MINES_SYSTEM, zoneClosesRoutes } from './mines';
+export { closedRouteIdsFromZones, closedRoutesFor, MINES_SYSTEM, rebuildClosedRouteIds, zoneClosesRoutes } from './mines';
 export { SABOTAGE_SYSTEM } from './sabotage';
 export { circlePolygon, moveToward, polygonAreaKm2, polygonCentroid, polylineCrossesPolygon } from './geo';
 export { applyMajorEvent, MAJOR_EVENTS_SYSTEM } from './major-events';
