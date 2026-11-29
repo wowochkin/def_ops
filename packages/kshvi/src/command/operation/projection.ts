@@ -2,6 +2,7 @@ import type { CheckpointSideSummary } from '../time/types';
 import type { CommandMode, CommandScenario } from '../command-scenario';
 import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
 import { type IndicatorValue, computeIndicators } from '../indicators/compute';
+import { projectSideMorale, type SideMoraleView } from '../morale/summary';
 import { projectContacts, projectSky, projectTerrain } from '../modern-war/projection';
 import { ownScenarioView } from './hidden';
 import type {
@@ -36,6 +37,7 @@ export type SideProjection = Readonly<{
   objectives: CommandScenario['objectives'];
   directions: CommandScenario['directions'];
   checkpoint: CheckpointSideSummary | null;
+  morale: SideMoraleView;
 }>;
 
 function stripReport(report: Report): Omit<Report, 'isFalse'> {
@@ -88,6 +90,7 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     objectives: structuredClone(scenarioPart.objectives),
     directions: structuredClone(scenarioPart.directions),
     checkpoint: structuredClone(state.flow?.lastCheckpoint[sideId] ?? null),
+    morale: projectSideMorale(state, sideId),
   };
 
   return structuredClone(projection);

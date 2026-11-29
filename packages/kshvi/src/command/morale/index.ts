@@ -27,3 +27,11 @@ export {
   type UnitMoraleEffect,
 } from './effects';
 export { applyMoraleToForecast, moraleFeasibilityIssues } from './forecast';
+export {
+  moraleSummary,
+  projectSideMorale,
+  type AggregateMorale,
+  type MoraleSummary,
+  type SideMoraleView,
+  type UnitMoraleView,
+} from './summary';

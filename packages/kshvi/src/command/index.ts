@@ -18,6 +18,7 @@ export {
 } from './command-scenario';
 export { COMMAND_INDICATORS, type CommandIndicator, type CommandIndicatorGroup } from './indicator-catalog';
 export { BASE_INDICATOR_COMPUTERS, computeIndicators, type IndicatorComputeInput, type IndicatorComputer, type IndicatorValue } from './indicators';
+export { MORALE_INDICATOR_IDS } from './indicators/morale-indicators';
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
 export {
@@ -145,6 +146,8 @@ export {
   moraleFeasibilityIssues,
   moraleRefusalText,
   moraleSignals,
+  moraleSummary,
+  projectSideMorale,
   seedOperationMorale,
   truncateRoute,
   unitMoraleEffect,
@@ -158,6 +161,10 @@ export type {
   MoraleSignal,
   UnitMoraleEffect,
   UnitMoraleTrack,
+  UnitMoraleView,
+  AggregateMorale,
+  MoraleSummary,
+  SideMoraleView,
 } from './morale';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_INDICATOR_COMPUTERS, COMMAND_INDICATORS, computeIndicators, upsertContact } from '../src/command';
+import { MORALE_INDICATOR_IDS } from '../src/command/indicators/morale-indicators';
 import { MODERN_WAR_INDICATOR_IDS } from '../src/command/modern-war/indicators';
 import { AT, fixtureOperation, withUnit } from './helpers/command-operation-fixture';
 
@@ -19,7 +20,7 @@ describe('базовые показатели', () => {
     expect(modern.find(row => row.indicatorId === 'drones-ready')!.value).toBe(3);
     expect(modern.find(row => row.indicatorId === 'ad-readiness')!.value).toBe(100);
     expect(modern.find(row => row.indicatorId === 'missiles-left')!.value).toBe(24);
-    const unbound = values.filter(v => !ids.includes(v.indicatorId) && !MODERN_WAR_INDICATOR_IDS.has(v.indicatorId));
+    const unbound = values.filter(v => !ids.includes(v.indicatorId) && !MODERN_WAR_INDICATOR_IDS.has(v.indicatorId) && !MORALE_INDICATOR_IDS.has(v.indicatorId));
     expect(unbound.length).toBeGreaterThan(20);
     expect(unbound.every(v => v.value === null && v.unit.length > 0 && v.at === new Date(AT).toISOString())).toBe(true);
   });
