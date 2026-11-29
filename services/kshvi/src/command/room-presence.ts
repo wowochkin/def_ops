@@ -15,7 +15,7 @@ export class RoomPresence {
 
   constructor(private readonly sink?: RoomPresenceSink) {}
 
-  connect(sessionId: string, sideId: string, roomId: string): void {
+  async connect(sessionId: string, sideId: string, roomId: string): Promise<void> {
     const key = sideKey(sessionId, sideId);
     const bucket = this.connections.get(key) ?? new Set();
     const hadConnection = bucket.size > 0;
@@ -23,11 +23,11 @@ export class RoomPresence {
     this.connections.set(key, bucket);
     if (!hadConnection && this.wasDisconnected.has(key)) {
       this.wasDisconnected.delete(key);
-      void this.emitIfTeam(sessionId, sideId, 'RECONNECTED');
+      await this.emitIfTeam(sessionId, sideId, 'RECONNECTED');
     }
   }
 
-  disconnect(sessionId: string, sideId: string, roomId: string): void {
+  async disconnect(sessionId: string, sideId: string, roomId: string): Promise<void> {
     const key = sideKey(sessionId, sideId);
     const bucket = this.connections.get(key);
     if (!bucket) return;
@@ -35,7 +35,7 @@ export class RoomPresence {
     if (bucket.size === 0) {
       this.connections.delete(key);
       this.wasDisconnected.add(key);
-      void this.emitIfTeam(sessionId, sideId, 'DISCONNECTED');
+      await this.emitIfTeam(sessionId, sideId, 'DISCONNECTED');
     }
   }
 
@@ -45,7 +45,7 @@ export class RoomPresence {
 
   private async emitIfTeam(sessionId: string, sideId: string, state: 'DISCONNECTED' | 'RECONNECTED'): Promise<void> {
     if (!this.sink) return;
-    const mode = await this.sink.mode(sessionId);
+    const mode = await Promise.resolve(this.sink.mode(sessionId));
     if (mode !== 'TEAM_VS_TEAM') return;
     await this.sink.emit(sessionId, sideId, state);
   }

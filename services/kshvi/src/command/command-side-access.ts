@@ -62,7 +62,7 @@ export function assertDecisionCommandSide(
     if (command.bounds.sideId !== side) throw FORBIDDEN;
   }
   if (command.type === 'assemble') {
-    const draft = command.draft as { sideId?: string; assembledBy?: { userId: string } };
-    if (typeof draft.sideId === 'string' && draft.sideId !== side) throw FORBIDDEN;
+    const draftSideId = command.draft.sideId;
+    if (typeof draftSideId !== 'string' || draftSideId !== side) throw FORBIDDEN;
   }
 }

@@ -67,10 +67,9 @@ describe('отключение комнаты', () => {
     const redFrames: string[] = [];
     command.streamHub.subscribe(SESSION, 'red', (_e, d) => redFrames.push(JSON.stringify(d)), state);
     const redFramesBefore = redFrames.length;
-    command.roomPresence.connect(SESSION, 'blue', 'room-b');
-    command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
+    await command.roomPresence.connect(SESSION, 'blue', 'room-b');
+    await command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
     command.streamHub.unsubscribeAll(SESSION, 'blue');
-    await command.appendRoomFact(SESSION, 'blue', 'DISCONNECTED');
     const before = state.clock.tick;
     const after = await command.mutate(ORG, EX, SESSION, s => stepClock(s, 12));
     command.streamHub.publish(SESSION, after);
@@ -92,22 +91,23 @@ describe('отключение комнаты', () => {
     expect(after.units['b-1']!.activeDecisionId).toBeNull();
   }, 90_000);
 
-  it('агенты вторую сторону не подменяют: за два часа без комнаты синих агентских решений нет', () => {
-    const after = stepClock(commandDisconnected(tvtState()), 2);
+  it('агенты вторую сторону не подменяют: за два часа без комнаты синих агентских решений нет', async () => {
+    const { command } = await serviceWith(tvtState());
+    await command.roomPresence.connect(SESSION, 'blue', 'room-b');
+    await command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
+    const after = await command.mutate(ORG, EX, SESSION, s => stepClock(s, 2));
     expect(after.journal.some(f => f.type === 'agent.intent')).toBe(false);
   }, 90_000);
 
   it('возвращение комнаты: первый кадр содержит текущий момент и собственные решения, повторное подключение пишет RECONNECTED', async () => {
     const decisions = { d: testDecision({ id: 'd', sideId: 'blue', unitIds: ['b-1'], status: 'DRAFT' }) };
     const { command } = await serviceWith({ ...tvtState(), decisions });
-    command.roomPresence.connect(SESSION, 'blue', 'room-b');
-    command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
-    await command.appendRoomFact(SESSION, 'blue', 'DISCONNECTED');
+    await command.roomPresence.connect(SESSION, 'blue', 'room-b');
+    await command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
     const current = (await command.loadOperation(ORG, SESSION))!;
     const frames: string[] = [];
-    command.roomPresence.connect(SESSION, 'blue', 'room-b2');
+    await command.roomPresence.connect(SESSION, 'blue', 'room-b2');
     command.streamHub.subscribe(SESSION, 'blue', (_e, d) => frames.push(JSON.stringify(d)), current);
-    await command.appendRoomFact(SESSION, 'blue', 'RECONNECTED');
     expect(frames[0]).toContain(`"tick":${current.clock.tick}`);
     expect(frames[0]).toContain('"id":"d"');
     const reloaded = (await command.loadOperation(ORG, SESSION))!;
@@ -116,31 +116,13 @@ describe('отключение комнаты', () => {
 
   it('отключены обе комнаты — операция идёт до конца и завершается, разбор доступен', async () => {
     const { command } = await serviceWith(tvtState());
-    command.roomPresence.connect(SESSION, 'red', 'room-r');
-    command.roomPresence.connect(SESSION, 'blue', 'room-b');
-    command.roomPresence.disconnect(SESSION, 'red', 'room-r');
-    command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
-    await command.appendRoomFact(SESSION, 'red', 'DISCONNECTED');
-    await command.appendRoomFact(SESSION, 'blue', 'DISCONNECTED');
+    await command.roomPresence.connect(SESSION, 'red', 'room-r');
+    await command.roomPresence.connect(SESSION, 'blue', 'room-b');
+    await command.roomPresence.disconnect(SESSION, 'red', 'room-r');
+    await command.roomPresence.disconnect(SESSION, 'blue', 'room-b');
     const final = await command.mutate(ORG, EX, SESSION, state => ({ ...stepClock(state, 2), status: 'COMPLETED' }));
     expect(final.status).toBe('COMPLETED');
     expect(projectSide(final, 'red').decisions).toBeDefined();
     expect(projectSide(final, 'blue').decisions).toBeDefined();
   }, 90_000);
 });
-
-function commandDisconnected(state: OperationState): OperationState {
-  return {
-    ...state,
-    journal: [
-      ...state.journal,
-      {
-        seq: state.journal.length + 1,
-        at: state.clock.now,
-        type: 'room',
-        sideId: 'blue',
-        payload: { sideId: 'blue', state: 'DISCONNECTED' },
-      },
-    ],
-  };
-}

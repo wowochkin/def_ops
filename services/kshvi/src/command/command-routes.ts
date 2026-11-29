@@ -51,7 +51,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
     const side = resolveCommandSide(participant, state, requestedSide(ctx));
     authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
-    const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, side);
     return reply(200, projection);
   }));
 
@@ -64,7 +64,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const side = resolveCommandSide(participant, state, requestedSide(ctx));
     authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
     const roomId = `stream:${participant.userId}:${Date.now()}`;
-    command.roomPresence.connect(sessionId, side, roomId);
+    await command.roomPresence.connect(sessionId, side, roomId);
 
     ctx.res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
@@ -84,7 +84,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       if (closed) return;
       closed = true;
       unsubscribe();
-      command.roomPresence.disconnect(sessionId, side, roomId);
+      void command.roomPresence.disconnect(sessionId, side, roomId);
       if (!ctx.res.writableEnded) ctx.res.end();
     };
 
