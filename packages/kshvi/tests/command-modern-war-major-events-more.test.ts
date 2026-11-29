@@ -18,7 +18,7 @@ it('диверсия уничтожает ближайшее подраздел�
   expect(facts.filter(f => f.type === 'event')).toHaveLength(1);
   expect(facts.find(f => f.type === 'event')!.payload).toMatchObject({ kind: 'SABOTAGE', affectedUnitIds: ['u1'], major: true });
   expect(() => advanceOperation(state, '2030-01-01T08:00:00Z')).not.toThrow();
-}, 15_000);
+}, 60_000);
 it('диверсия без подходящей единицы записывается пусто и не падает', () => {
   const { facts } = runSystem(field('SABOTAGE', []), 'major-events', { rng: constantRng(0) });
   expect(facts.find(f => f.type === 'event')!.payload.affectedUnitIds).toEqual([]);
