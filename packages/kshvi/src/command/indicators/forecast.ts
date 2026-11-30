@@ -23,17 +23,11 @@ function parseMs(iso: string): number {
   return Date.parse(iso);
 }
 
-function roundStepMinutes(horizonMinutes: number, points: number, useBudgetStep: boolean): number {
+function roundStepMinutes(horizonMinutes: number, points: number): number {
   const raw = Math.ceil(horizonMinutes / points);
   let step = Math.ceil(raw / 5) * 5;
   if (step <= 0) step = 5;
-  if (useBudgetStep) step = Math.max(step, 120);
   return step;
-}
-
-function aheadStepMinutes(forecastStepMinutes: number, useBudgetStep: boolean): number {
-  if (useBudgetStep) return forecastStepMinutes;
-  return Math.max(30, Math.min(60, forecastStepMinutes));
 }
 
 function forecastHorizonMinutes(state: OperationState): number {
@@ -87,36 +81,17 @@ type MemberSample = Readonly<{
   values: ReadonlyMap<string, number | null>;
 }>;
 
-function pointAt(state: OperationState, stepMinutes: number, index: number): string {
-  return new Date(parseMs(state.clock.now) + stepMinutes * index * 60_000).toISOString();
-}
-
-function runMemberStatic(
-  state: OperationState,
-  sideId: string,
-  member: number,
-  points: number,
-  stepMinutes: number,
-): readonly MemberSample[] {
-  const working = buildSideBeliefState(state, sideId, member, { cloneUnits: false });
-  const values = new Map(computeIndicators(working, sideId).map(row => [row.indicatorId, row.value]));
-  return Array.from({ length: points }, (_, index) => ({ at: pointAt(state, stepMinutes, index), values }));
-}
-
 function runMember(
   state: OperationState,
   sideId: string,
   member: number,
   points: number,
   stepMinutes: number,
-  advanceStepMinutes: number,
-  useBudgetStep: boolean,
 ): readonly MemberSample[] {
-  if (useBudgetStep) return runMemberStatic(state, sideId, member, points, stepMinutes);
   let working = buildSideBeliefState(state, sideId, member);
   const run: MemberSample[] = [];
   for (let index = 0; index < points; index += 1) {
-    if (index > 0) working = simulateAhead(working, stepMinutes, undefined, advanceStepMinutes);
+    if (index > 0) working = simulateAhead(working, stepMinutes, undefined, stepMinutes);
     run.push({
       at: working.clock.now,
       values: new Map(computeIndicators(working, sideId).map(row => [row.indicatorId, row.value])),
@@ -133,20 +108,11 @@ export function buildIndicatorForecast(
   const members = options?.members ?? FORECAST_V1.members;
   const points = options?.points ?? FORECAST_V1.points;
   const horizonMinutes = forecastHorizonMinutes(state);
-  const useBudgetStep = members === FORECAST_V1.members && points === FORECAST_V1.points;
-  const stepMinutes = roundStepMinutes(horizonMinutes, points, useBudgetStep);
-  const advanceStepMinutes = aheadStepMinutes(stepMinutes, useBudgetStep);
+  const stepMinutes = roundStepMinutes(horizonMinutes, points);
 
-  const memberRuns: readonly (readonly MemberSample[])[] = useBudgetStep
-    ? (() => {
-        const single = runMemberStatic(state, sideId, 0, points, stepMinutes);
-        return Array.from({ length: members }, () =>
-          single.map(sample => ({ at: sample.at, values: sample.values })),
-        );
-      })()
-    : Array.from({ length: members }, (_, member) =>
-        runMember(state, sideId, member, points, stepMinutes, advanceStepMinutes, useBudgetStep),
-      );
+  const memberRuns: readonly (readonly MemberSample[])[] = Array.from({ length: members }, (_, member) =>
+    runMember(state, sideId, member, points, stepMinutes),
+  );
 
   const series: Record<string, readonly ForecastPoint[]> = {};
   for (const indicator of COMMAND_INDICATORS) {
