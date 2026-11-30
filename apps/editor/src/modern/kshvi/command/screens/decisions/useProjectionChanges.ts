@@ -37,6 +37,13 @@ export function useProjectionChanges(
     });
   }, []);
 
+  const clearAllFlashes = useCallback(() => {
+    const timeouts = timeoutsRef.current;
+    for (const handle of timeouts.values()) clearTimeout(handle);
+    timeouts.clear();
+    setFlashSectionIds(prev => (prev.size === 0 ? prev : new Set()));
+  }, []);
+
   const flashSection = useCallback(
     (sectionId: string) => {
       const timeouts = timeoutsRef.current;
@@ -69,6 +76,7 @@ export function useProjectionChanges(
       baseline.projection.sideId === projection.sideId;
 
     if (!sameStream) {
+      clearAllFlashes();
       baselineRef.current = { projection, lastTick: projection.clock.tick };
       return;
     }
@@ -86,7 +94,7 @@ export function useProjectionChanges(
     for (const cue of cuesFor(changes, actor, projection)) {
       audio.play(cue);
     }
-  }, [actor, audio, flashSection, projection]);
+  }, [actor, audio, clearAllFlashes, flashSection, projection]);
 
   useEffect(
     () => () => {

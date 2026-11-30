@@ -190,6 +190,35 @@ describe('одновременность проекции экрана 3', () =>
     expect(result.current.flashSectionIds.has('sec-urg')).toBe(true);
   });
 
+  it('смена потока сбрасывает активную вспышку без ожидания таймера', () => {
+    const play = vi.fn();
+    const initial = projectionAtTick(360);
+    const withNewSection = projectionAtTick(361, {
+      sections: [
+        ...initial.sections,
+        fixtureSection({ id: 's-flash', area: 'FIRES', title: 'Вспышка', status: 'OPEN' }),
+      ],
+    });
+    const otherSide = projectionAtTick(1, {
+      sideId: 'red',
+      sections: [fixtureSection({ id: 's-red', sideId: 'red', area: 'FIRES', status: 'OPEN' })],
+    });
+    const { result, rerender } = renderHook(
+      ({ projection }: { projection: SideProjection }) => useProjectionChanges(projection, commander, {}),
+      { initialProps: { projection: initial }, wrapper: wrapper(play) },
+    );
+    rerender({ projection: withNewSection });
+    expect(result.current.flashSectionIds.has('s-flash')).toBe(true);
+    play.mockClear();
+    rerender({ projection: otherSide });
+    expect(result.current.flashSectionIds.size).toBe(0);
+    expect(play).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(result.current.flashSectionIds.size).toBe(0);
+  });
+
   it('смена sideId проекции не считается разностью', () => {
     const play = vi.fn();
     const initial = projectionAtTick(360);
