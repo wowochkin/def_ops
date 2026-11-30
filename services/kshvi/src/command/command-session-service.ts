@@ -139,6 +139,21 @@ export class CommandSessionService {
   return this.enqueue(organizationId, sessionId, () => this.commitOperationNow(organizationId, sessionId, state, newFacts));
   }
 
+  applyClockStep(
+    organizationId: string,
+    sessionId: string,
+    step: (state: OperationState) => Promise<OperationState>,
+  ): Promise<OperationState> {
+    return this.enqueue(organizationId, sessionId, async () => {
+      const before = await this.options.operations.load(organizationId, sessionId);
+      if (!before) throw new Error('Операция сеанса не найдена');
+      const expectedSeq = before.journal.length;
+      const after = await step(before);
+      await this.commitOperationNow(organizationId, sessionId, after, after.journal.slice(expectedSeq));
+      return after;
+    });
+  }
+
   mutate(
     organizationId: string,
     exerciseId: string,

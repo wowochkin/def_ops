@@ -149,6 +149,10 @@ function applyBreakFact(state: OperationState, fact: OperationFact): OperationSt
   return { ...state, journal: [...state.journal, fact] };
 }
 
+function applyRoomFact(state: OperationState, fact: OperationFact): OperationState {
+  return { ...state, journal: [...state.journal, fact] };
+}
+
 function applyDecisionCommandFact(state: OperationState, fact: OperationFact): OperationState {
   const command = fact.payload.command as DecisionCommand;
   const actor = fact.payload.actor as DecisionActor;
@@ -172,6 +176,7 @@ function applyAgentIntentFact(state: OperationState, fact: OperationFact): Opera
 
 export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   break: applyBreakFact,
+  room: applyRoomFact,
   'decision.assembled': applyDecisionCommandFact,
   'decision.proposed': applyDecisionCommandFact,
   'decision.accepted': applyDecisionCommandFact,

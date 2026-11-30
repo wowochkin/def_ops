@@ -8,8 +8,13 @@ import { DEMONSTRATION_ACTION_TYPE_ID } from './agent-tools';
 const ACTIVE_STATUSES = new Set(['DELIVERED', 'EXECUTING', 'DONE']);
 const DECOY_SOURCES = ['RECON', 'DRONE', 'RADIO'] as const;
 
-function decoyId(decisionId: string, index: number): string {
-  return `decoy-${decisionId}-${index}`;
+function decoyToken(decisionId: string, index: number): string {
+  const n = Math.floor(unitHash('contact', decisionId, index) * 0x1_0000_0000);
+  return n.toString(16).padStart(8, '0');
+}
+
+function decoyId(observerSideId: string, decisionId: string, index: number): string {
+  return `contact:${observerSideId}:${decoyToken(decisionId, index)}`;
 }
 
 function decisionCenter(geometry: DecisionGeometry | null | undefined): LonLat | null {
@@ -26,11 +31,14 @@ function demoWindowActive(startAt: string, now: string, lifetimeMinutes: number)
   return t >= start && t < end;
 }
 
+function demonstrationDecisions(state: OperationState) {
+  return Object.values(state.decisions).filter(decision => decision.actionTypeId === DEMONSTRATION_ACTION_TYPE_ID);
+}
+
 function activeDemonstrations(state: OperationState) {
   const { lifetimeMinutes } = COMMAND_AGENTS.deception;
   const now = state.clock.now;
-  return Object.values(state.decisions).filter(decision =>
-    decision.actionTypeId === DEMONSTRATION_ACTION_TYPE_ID &&
+  return demonstrationDecisions(state).filter(decision =>
     ACTIVE_STATUSES.has(decision.status) &&
     demoWindowActive(decision.startAt, now, lifetimeMinutes) &&
     decisionCenter(decision.geometry) !== null,
@@ -62,11 +70,11 @@ function buildDecoy(
   now: string,
   center: LonLat,
 ): Contact {
-  const id = decoyId(decisionId, index);
+  const id = decoyId(observerSideId, decisionId, index);
   return {
     id,
     observerSideId,
-    unitId: id,
+    unitId: decoyToken(decisionId, index),
     position: decoyPosition(seed, decisionId, index, center),
     observedAt: now,
     confidence: decoyConfidence(seed, decisionId, index),
@@ -76,11 +84,15 @@ function buildDecoy(
   };
 }
 
-function requiredDecoyIds(decisions: readonly { id: string }[], decoysPerDecision: number): ReadonlySet<string> {
+function requiredDecoyIds(
+  observerSideId: string,
+  decisions: readonly { id: string }[],
+  decoysPerDecision: number,
+): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const decision of decisions) {
     for (let i = 0; i < decoysPerDecision; i += 1) {
-      ids.add(decoyId(decision.id, i));
+      ids.add(decoyId(observerSideId, decision.id, i));
     }
   }
   return ids;
@@ -97,14 +109,14 @@ export const DECEPTION_SYSTEM: OperationSystem = {
     const now = state.clock.now;
     const { decoysPerDecision } = COMMAND_AGENTS.deception;
     const sideIds = state.scenario.sides.map(side => side.sideId);
-    const demonstrations = activeDemonstrations(state);
+    const demonstrations = demonstrationDecisions(state);
+    const live = activeDemonstrations(state);
 
-    const demosByObserver = new Map<string, ReturnType<typeof activeDemonstrations>>();
+    const demosByObserver = new Map<string, typeof demonstrations>();
+    const liveByObserver = new Map<string, typeof live>();
     for (const sideId of sideIds) {
-      demosByObserver.set(
-        sideId,
-        demonstrations.filter(decision => decision.sideId !== sideId),
-      );
+      demosByObserver.set(sideId, demonstrations.filter(decision => decision.sideId !== sideId));
+      liveByObserver.set(sideId, live.filter(decision => decision.sideId !== sideId));
     }
 
     const nextKnowledge: Record<string, Contact[]> = Object.fromEntries(
@@ -112,18 +124,22 @@ export const DECEPTION_SYSTEM: OperationSystem = {
     );
 
     for (const observerSideId of sideIds) {
-      const observerDemos = demosByObserver.get(observerSideId) ?? [];
-      const keepIds = requiredDecoyIds(observerDemos, decoysPerDecision);
+      const owned = demosByObserver.get(observerSideId) ?? [];
+      const observerLive = liveByObserver.get(observerSideId) ?? [];
+      const ownedIds = requiredDecoyIds(observerSideId, owned, decoysPerDecision);
+      const keepIds = requiredDecoyIds(observerSideId, observerLive, decoysPerDecision);
       const kept = (nextKnowledge[observerSideId] ?? []).filter(contact => {
-        if (!contact.id.startsWith('decoy-')) return true;
+        if (!contact.isFalse || !ownedIds.has(contact.id)) return true;
         return keepIds.has(contact.id);
       });
       const byId = new Map(kept.map(contact => [contact.id, contact]));
-      for (const decision of observerDemos) {
+      for (const decision of observerLive) {
         const center = decisionCenter(decision.geometry);
         if (!center) continue;
         for (let i = 0; i < decoysPerDecision; i += 1) {
-          const id = decoyId(decision.id, i);
+          const id = decoyId(observerSideId, decision.id, i);
+          const existing = byId.get(id);
+          if (existing && !existing.isFalse) continue;
           byId.set(id, buildDecoy(seed, decision.id, observerSideId, i, now, center));
         }
       }

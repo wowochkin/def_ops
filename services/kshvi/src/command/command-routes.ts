@@ -75,11 +75,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     ctx.res.write('retry: 1000\n\n');
 
     let closed = false;
-    const unsubscribe = command.streamHub.subscribe(sessionId, side, (_event, projection) => {
-      if (closed || ctx.res.writableEnded || ctx.res.destroyed) return;
-      writeProjectionFrame(ctx, projection);
-    }, state);
-
+    let unsubscribe = () => {};
     const stop = () => {
       if (closed) return;
       closed = true;
@@ -88,6 +84,24 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       if (!ctx.res.writableEnded) ctx.res.end();
     };
 
+    const writeIfAllowed = async (projection: SideProjection) => {
+      if (closed || ctx.res.writableEnded || ctx.res.destroyed) return;
+      try {
+        const current = await routeParticipant(ctx, sessions, 'projection:read');
+        const stored = await command.loadOperation(current.organizationId, sessionId);
+        if (!stored) throw new HttpError(403, 'forbidden', '403: Действие недоступно');
+        const currentSide = resolveCommandSide(current, stored, requestedSide(ctx));
+        authorizeCommandAction(current, 'projection:read', current.organizationId, currentSide);
+        if (currentSide !== side) throw new HttpError(403, 'forbidden', '403: Действие недоступно');
+      } catch {
+        stop();
+        return;
+      }
+      if (closed || ctx.res.writableEnded || ctx.res.destroyed) return;
+      writeProjectionFrame(ctx, projection);
+    };
+
+    let chain = Promise.resolve();
     await new Promise<void>(resolve => {
       const onClose = () => {
         ctx.req.off('close', onClose);
@@ -97,6 +111,9 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       };
       ctx.req.on('close', onClose);
       ctx.res.on('close', onClose);
+      unsubscribe = command.streamHub.subscribe(sessionId, side, (_event, projection) => {
+        chain = chain.then(() => writeIfAllowed(projection));
+      }, state);
     });
   }));
 

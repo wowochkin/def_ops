@@ -44,6 +44,7 @@ export type AgentPostureKind =
 export type AgentPosture = Readonly<{
   choiceId: string;
   kind: AgentPostureKind;
+  label: string;
   inputHash: string | null;
   utilities: readonly Readonly<{ id: string; utility: number }>[];
   unknown: readonly string[];

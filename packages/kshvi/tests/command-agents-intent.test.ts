@@ -17,9 +17,20 @@ import {
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
 import { AT, testUnit } from './helpers/command-morale-fixture';
 
+const postureLabel: Record<AgentPostureKind, string> = {
+  CONTINUE_ORDER: 'Продолжить действующий приказ',
+  HOLD: 'Сохранить безопасное состояние',
+  DEFEND: 'Оборонять доступный район',
+  ADVANCE: 'Наступать по доступному маршруту',
+  WITHDRAW: 'Сократить риск и сохранить силы',
+  REQUEST_SUPPORT: 'Запросить восстановление снабжения',
+  ESCALATE: 'Запросить решение руководства',
+};
+
 const posture = (kind: AgentPostureKind) => ({
   choiceId: kind.toLowerCase(),
   kind,
+  label: postureLabel[kind],
   inputHash: 'h',
   utilities: [],
   unknown: [],

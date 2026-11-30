@@ -20,11 +20,5 @@ export function intentReasonsOf(state: OperationState, decisionId: string): read
     const row = intent.decisions.find(item => item.decisionId === decisionId);
     if (row) return row.reasons;
   }
-  for (const fact of state.journal) {
-    if (fact.type !== 'agent.intent') continue;
-    const intent = intentFromPayload(fact.payload);
-    const row = intent?.decisions.find(item => item.decisionId === decisionId);
-    if (row) return row.reasons;
-  }
   return [];
 }

@@ -56,7 +56,7 @@ function falsePositions(state: OperationState, sideId = 'blue') {
 }
 
 function realContact(view: ReturnType<typeof projectSide>) {
-  return view.contacts.find(c => !c.id.startsWith('decoy-'))!;
+  return view.contacts.find(c => c.id === 'contact:blue:b1')!;
 }
 
 describe('обман — демонстрации', () => {
@@ -80,7 +80,13 @@ describe('обман — демонстрации', () => {
     };
     const state = step(withDecision(withContacts(agentOperation(), 'blue', [real]), demo()));
     const view = projectSide(state, 'blue');
-    const fake = view.contacts.find(c => c.id.startsWith('decoy-'))!;
+    const truthFake = projectTruth(state).knowledge.blue!.find(c => c.isFalse)!;
+    const fake = view.contacts.find(c => c.id === truthFake.id)!;
+    expect(fake.id.startsWith('decoy-')).toBe(false);
+    expect(fake.id).not.toContain('d-demo');
+    expect(fake.unitId.startsWith('decoy-')).toBe(false);
+    expect(fake.unitId).not.toContain('d-demo');
+    expect(fake.id).toMatch(/^contact:blue:[0-9a-f]{8}$/);
     expect(JSON.stringify(view)).not.toContain('isFalse');
     expect(Object.keys(fake).sort()).toEqual(Object.keys(realContact(view)).sort());
   });
@@ -116,9 +122,25 @@ describe('обман — демонстрации', () => {
       source: 'DRONE' as const,
       isFalse: false,
     };
-    const expired = step(at(withDecision(withContacts(agentOperation(), 'blue', [real]), demo()), minutes(90)));
+    const otherFalse = {
+      id: 'contact:blue:stranger',
+      observerSideId: 'blue',
+      unitId: 'stranger',
+      position: [30.2, 50.2] as const,
+      observedAt: AT,
+      confidence: 0.4,
+      source: 'REPORT' as const,
+      isFalse: true,
+      observedClass: 'COMBAT' as const,
+    };
+    const live = step(withDecision(withContacts(agentOperation(), 'blue', [real, otherFalse]), demo()));
+    expect(live.knowledge.blue!.find(c => c.id === real.id)).toMatchObject({ unitId: 'b-brig-1', isFalse: false });
+    expect(live.knowledge.blue!.find(c => c.id === otherFalse.id)).toMatchObject({ isFalse: true, unitId: 'stranger' });
+    expect(live.knowledge.blue!.filter(c => c.isFalse)).toHaveLength(4);
+    const expired = step(at(withDecision(withContacts(agentOperation(), 'blue', [real, otherFalse]), demo()), minutes(90)));
     expect(expired.knowledge.blue!.find(c => c.id === real.id)).toMatchObject({ unitId: 'b-brig-1', isFalse: false });
-    expect(expired.knowledge.blue!.filter(c => c.isFalse)).toHaveLength(0);
+    expect(expired.knowledge.blue!.find(c => c.id === otherFalse.id)).toMatchObject({ isFalse: true });
+    expect(expired.knowledge.blue!.filter(c => c.isFalse)).toEqual([expect.objectContaining({ id: otherFalse.id })]);
   });
 
   it('в истине isFalse: true, decoyContacts(state, "blue") видны разбору', () => {

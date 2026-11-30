@@ -2,8 +2,9 @@ import { applyDecisionCommand } from '../decisions/apply-command';
 import type { DecisionActor } from '../decisions/types';
 import { escalationIntensityAt } from '../time/profile';
 import { appendOperationFact } from '../operation/facts';
+import { offsetKm } from '../operation/geo';
 import { projectSide, type SideProjection } from '../operation/projection';
-import type { OperationState } from '../operation/types';
+import type { LonLat, OperationState } from '../operation/types';
 import {
   AGENT_TOOLS,
   assembleAgentCommand,
@@ -73,12 +74,39 @@ function postureAllowsSlot(posture: AgentPostureKind, cost: number, pressure: nu
 }
 
 function decisionReasons(slot: AgentToolSlot, target: ScoredTarget, mainBlow: boolean, deceptive: boolean): readonly string[] {
-  const base = target.reasons.length > 0 ? [...target.reasons] : [`Цель ${target.target.kind} оценена ${target.score.toFixed(2)}`];
+  const base = target.reasons.length > 0 ? [...target.reasons] : [`Оценка цели ${target.score.toFixed(2)}`];
   if (slot === 'RECON_SKY') return ['Разведка неба перед ударом по цели без спутникового подтверждения'];
   if (slot === 'EW_SUPPRESS') return ['Подавление РЭБ сопровождает удар по узлу'];
-  if (deceptive) return [`Ложная демонстрация: отвлечение от цели ${target.target.id}`];
+  if (deceptive) return ['Ложная демонстрация: отвлечение от цели', ...target.reasons];
   if (mainBlow) return [...base, 'Главный удар по выбранной цели'];
   return base;
+}
+
+function ownCenter(units: SideProjection['ownUnits']): LonLat | null {
+  if (units.length === 0) return null;
+  let lon = 0;
+  let lat = 0;
+  for (const unit of units) {
+    lon += unit.position[0];
+    lat += unit.position[1];
+  }
+  return [lon / units.length, lat / units.length];
+}
+
+function bearingRad(from: LonLat, to: LonLat): number {
+  const lat1 = (from[1] * Math.PI) / 180;
+  const lat2 = (to[1] * Math.PI) / 180;
+  const dLon = ((to[0] - from[0]) * Math.PI) / 180;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return Math.atan2(y, x);
+}
+
+function falseDemonstration(view: SideProjection, target: ScoredTarget): ScoredTarget {
+  const origin = ownCenter(view.ownUnits) ?? target.target.position;
+  const bearing = bearingRad(origin, target.target.position) + Math.PI / 2;
+  const position = offsetKm(target.target.position, bearing, COMMAND_AGENTS.deception.feintOffsetKm);
+  return { ...target, target: { ...target.target, position } };
 }
 
 function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIntent['decisions']; skipped: readonly string[] }>): string {
@@ -86,7 +114,7 @@ function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIn
     if (intent.skipped.some(s => s.includes('давление ниже порога'))) {
       return 'Цикл ожидания: давление ниже порога главного удара';
     }
-    return `Позиция «${intent.posture.kind}»: решений в этом цикле нет`;
+    return `Позиция «${intent.posture.label}»: решений в этом цикле нет`;
   }
   const blows = intent.decisions.filter(d => d.cost === COMMAND_AGENTS.budget.cost.MAIN_BLOW).length;
   if (blows > 0) return `Нанесено решений: ${intent.decisions.length}, главных ударов: ${blows}`;
@@ -249,8 +277,9 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       mainBlowTarget &&
       unitHash(seed, sideId, cycleIndex, 'deception') < COMMAND_AGENTS.deception.share[memory.boldness]
     ) {
-      const feint = targets.find(t => t.target.id !== mainBlowTarget!.target.id);
-      if (feint) tryPlan('DEMONSTRATE', feint, false, true, true, true);
+      const other = targets.find(t => t.target.id !== mainBlowTarget!.target.id);
+      const feint = other ?? falseDemonstration(view, mainBlowTarget);
+      tryPlan('DEMONSTRATE', feint, false, true, true, true);
     }
   }
 

@@ -23,6 +23,8 @@ export function operationalNowAt(input: Readonly<{
 export type ClockTimers = Readonly<{ setInterval(handler: () => void, ms: number): unknown; clearInterval(handle: unknown): void }>;
 export type CommandClockPort = Readonly<{
   commit(input: Readonly<{ state: OperationState; newFacts: readonly OperationFact[]; snapshot: boolean }>): Promise<void>;
+  /** Шаг в очереди сеанса: читает сохранённую операцию, продвигает её и записывает. */
+  join?(step: (stored: OperationState) => Promise<OperationState>): Promise<OperationState>;
 }>;
 export type CommandClockOptions = Readonly<{
   port: CommandClockPort;
@@ -153,36 +155,54 @@ export class CommandClock {
     }
   }
 
+  private async produceStep(stored: OperationState, realNow: number, realStartedAt: number): Promise<OperationState> {
+    let working = stored;
+    const realGapMs = realNow - this.lastTickRealMs;
+    if (realGapMs > this.maxCatchUpRealMs) {
+      working = appendFact(working, {
+        at: working.clock.now,
+        type: 'break',
+        sideId: null,
+        payload: { reason: 'STALL', phase: 'END', realGapMs },
+      });
+    }
+    const untilAt = operationalNowAt({
+      startAt: working.clock.startAt,
+      realStartedAt,
+      realNow,
+      tempo: working.clock.tempo,
+      endAt: working.clock.endAt,
+    });
+    const sampler = this.prepare ? await this.prepare(working, untilAt) : undefined;
+    return this.advance(working, untilAt, sampler);
+  }
+
   async tickOnce(): Promise<void> {
     if (this.ticking || this.paused || this.stopped || this.operation.status === 'COMPLETED') return;
     this.ticking = true;
+    const saved = this.operation;
+    let savedOk = false;
     try {
       const realNow = this.realNow();
-      const journalLen = this.operation.journal.length;
       const realGapMs = realNow - this.lastTickRealMs;
-      if (realGapMs > this.maxCatchUpRealMs) {
-        this.operation = appendFact(this.operation, {
-          at: this.operation.clock.now,
-          type: 'break',
-          sideId: null,
-          payload: { reason: 'STALL', phase: 'END', realGapMs },
-        });
-        this.realStartedAt += realGapMs - this.maxCatchUpRealMs;
+      const realStartedAt = realGapMs > this.maxCatchUpRealMs
+        ? this.realStartedAt + realGapMs - this.maxCatchUpRealMs
+        : this.realStartedAt;
+      const beforeLen = saved.journal.length;
+      const step = (stored: OperationState) => this.produceStep(stored, realNow, realStartedAt);
+      const next = this.port.join
+        ? await this.port.join(step)
+        : await step(saved);
+      if (!this.port.join) {
+        const nextCount = this.tickCount + 1;
+        const snapshot = nextCount % this.persistEveryTicks === 0 || next.status === 'COMPLETED';
+        await this.port.commit({ state: next, newFacts: next.journal.slice(beforeLen), snapshot });
       }
-      const untilAt = operationalNowAt({
-        startAt: this.operation.clock.startAt,
-        realStartedAt: this.realStartedAt,
-        realNow,
-        tempo: this.operation.clock.tempo,
-        endAt: this.operation.clock.endAt,
-      });
-      const sampler = this.prepare ? await this.prepare(this.operation, untilAt) : undefined;
-      this.operation = this.advance(this.operation, untilAt, sampler);
+      this.operation = next;
+      this.realStartedAt = realStartedAt;
       this.lastTickRealMs = realNow;
       this.tickCount += 1;
-      const newFacts = this.operation.journal.slice(journalLen);
-      const snapshot = this.tickCount % this.persistEveryTicks === 0 || this.operation.status === 'COMPLETED';
-      await this.port.commit({ state: this.operation, newFacts, snapshot });
+      savedOk = true;
       this.onStep?.();
       if (this.operation.status === 'COMPLETED') {
         if (this.timerHandle !== null) {
@@ -195,6 +215,7 @@ export class CommandClock {
         }
       }
     } catch (error) {
+      if (!savedOk) this.operation = saved;
       this.onError?.(error);
     } finally {
       this.ticking = false;

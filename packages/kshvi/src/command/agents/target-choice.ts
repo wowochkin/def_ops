@@ -34,6 +34,8 @@ function reasonsFor(target: AgentTarget): readonly string[] {
       return [`Склад/подвоз в тылу на ${km} км от своих`];
     case 'REAR':
       return [`Глубокий тыл: слабое прикрытие, дальность ${km} км`];
+    case 'FRONT':
+      return [`Передний край в ${km} км от своих`];
     default:
       return [];
   }

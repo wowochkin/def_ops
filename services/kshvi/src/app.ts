@@ -87,6 +87,11 @@ export function createCommandSessionLifecycle(
         if (!meta) return;
         await command.commitOperation(meta.organizationId, sessionId, state, newFacts);
       },
+      join: step => {
+        const meta = lifecycleRef.sessionContext(sessionId);
+        if (!meta) return Promise.reject(new Error('Сеанс не зарегистрирован'));
+        return command.applyClockStep(meta.organizationId, sessionId, step);
+      },
     }),
     completeSession: async sessionId => {
       const meta = lifecycleRef.sessionContext(sessionId);

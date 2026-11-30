@@ -36,6 +36,7 @@ function postureFromEvaluation(evaluation: AgentEvaluation): AgentPosture {
   return {
     choiceId: evaluation.selected.id,
     kind: evaluation.selected.kind,
+    label: evaluation.selected.label,
     inputHash: typeof evaluation.trace.inputHash === 'string' ? evaluation.trace.inputHash : null,
     utilities: evaluation.options,
     unknown: evaluation.unknown,
@@ -46,6 +47,7 @@ function holdPostureEngineDown(): AgentPosture {
   return {
     choiceId: 'hold',
     kind: 'HOLD',
+    label: 'Сохранить безопасное состояние',
     inputHash: null,
     utilities: [],
     unknown: ['движок агентов недоступен'],
@@ -111,6 +113,7 @@ export class CommandAgentRunner {
     if (!memory) return null;
     const cycleIndex = memory.cycleIndex + 1;
 
+    let result: Awaited<ReturnType<AgentProcess['runOpponentCycle']>>;
     try {
       const view = projectSide(state, sideId);
       const request = createEvaluationRequest({
@@ -122,8 +125,24 @@ export class CommandAgentRunner {
           revision: state.journal.length,
         }),
       });
-      const result = await process.runOpponentCycle(request);
-      const posture = postureFromEvaluation(result.evaluation);
+      result = await process.runOpponentCycle(request);
+    } catch (error) {
+      this.deps.onError?.(sessionId, error);
+      try {
+        await this.deps.sessions.update(sessionId, current => {
+          if (!this.isDue(current, sideId)) return current;
+          if ((current.agents?.[sideId]?.cycleIndex ?? 0) >= cycleIndex) return current;
+          return applyAgentPlan(current, planAgentCycle(current, sideId, holdPostureEngineDown()));
+        });
+      } catch (updateError) {
+        this.deps.onError?.(sessionId, updateError);
+        return null;
+      }
+      return { sessionId, sideId, cycleIndex, status: 'ENGINE_FAILED', decisions: 0 };
+    }
+
+    const posture = postureFromEvaluation(result.evaluation);
+    try {
       let decisions = 0;
       await this.deps.sessions.update(sessionId, current => {
         if (!this.isDue(current, sideId)) return current;
@@ -135,13 +154,7 @@ export class CommandAgentRunner {
       return { sessionId, sideId, cycleIndex, status: result.status, decisions };
     } catch (error) {
       this.deps.onError?.(sessionId, error);
-      await this.deps.sessions.update(sessionId, current => {
-        if (!this.isDue(current, sideId)) return current;
-        if ((current.agents?.[sideId]?.cycleIndex ?? 0) >= cycleIndex) return current;
-        const plan = planAgentCycle(current, sideId, holdPostureEngineDown());
-        return applyAgentPlan(current, plan);
-      });
-      return { sessionId, sideId, cycleIndex, status: 'ENGINE_FAILED', decisions: 0 };
+      return null;
     }
   }
 

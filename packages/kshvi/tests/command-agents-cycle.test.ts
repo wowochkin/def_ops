@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMAND_AGENTS,
   applyAgentPlan,
+  centroid,
+  distanceKm,
+  intentReasonsOf,
   nextAgentCycleAt,
   nextPressure,
   planAgentCycle,
@@ -14,9 +17,20 @@ import {
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
 import { AT, testUnit } from './helpers/command-morale-fixture';
 
+const postureLabel: Record<AgentPostureKind, string> = {
+  CONTINUE_ORDER: 'Продолжить действующий приказ',
+  HOLD: 'Сохранить безопасное состояние',
+  DEFEND: 'Оборонять доступный район',
+  ADVANCE: 'Наступать по доступному маршруту',
+  WITHDRAW: 'Сократить риск и сохранить силы',
+  REQUEST_SUPPORT: 'Запросить восстановление снабжения',
+  ESCALATE: 'Запросить решение руководства',
+};
+
 const posture = (kind: AgentPostureKind): AgentPosture => ({
   choiceId: kind.toLowerCase(),
   kind,
+  label: postureLabel[kind],
   inputHash: 'h',
   utilities: [],
   unknown: [],
@@ -150,11 +164,56 @@ describe('цикл агента', () => {
     expect(cautious === -1 || cautious > firstBlow('BOLD')).toBe(true);
   });
 
+  it('одна цель даёт демонстрацию в стороне на feintOffsetKm', () => {
+    const targetPos = [30.4, 50] as const;
+    const base = withContacts(
+      agentOperation({
+        seed: 'feint-base',
+        units: [
+          testUnit({ id: 'r1', sideId: 'red', position: [30, 50] }),
+          testUnit({ id: 'r-msl', sideId: 'red', service: 'MISSILE', stocks: { fuelKm: 300, ammoSalvos: 10 } }),
+          testUnit({ id: 'r-drn', sideId: 'red', service: 'DRONES', stocks: { fuelKm: 300, ammoSalvos: 10 } }),
+          testUnit({ id: 'r-ew', sideId: 'red', service: 'EW' }),
+        ],
+      }),
+      'red',
+      [contact({ id: 'only', position: targetPos, observedClass: 'COMBAT' })],
+    );
+    const pressured = withBoldness(base, 'RECKLESS');
+    const ready = {
+      ...pressured,
+      agents: { ...pressured.agents, red: { ...pressured.agents!.red!, pressure: 0.95 } },
+    };
+    let coordinates: readonly (readonly [number, number])[] | undefined;
+    for (let n = 0; n < 40 && !coordinates; n += 1) {
+      const seeded = { ...ready, rng: { ...ready.rng, seed: `feint-${n}` } };
+      const plan = planAgentCycle(advanceForCycle(seeded, 'red'), 'red', posture('ADVANCE'));
+      if (!plan.decisions.some(row => row.cost === COMMAND_AGENTS.budget.cost.MAIN_BLOW)) continue;
+      const geometry = plan.decisions.find(row => row.slot === 'DEMONSTRATE')?.command.draft.geometry;
+      if (geometry) coordinates = geometry.coordinates;
+    }
+    expect(coordinates?.length).toBeGreaterThan(0);
+    const center = centroid(coordinates!);
+    expect(center).not.toBeNull();
+    expect(Math.abs(distanceKm(center!, targetPos) - COMMAND_AGENTS.deception.feintOffsetKm)).toBeLessThan(1);
+  });
+
+  it('причины решения не читаются до завершения боя', () => {
+    const state = advanceForCycle(armedOperation(), 'red');
+    const plan = planAgentCycle(state, 'red', posture('ADVANCE'));
+    const applied = applyAgentPlan(state, plan);
+    const decisionId = plan.decisions[0]?.command.draft.id;
+    expect(decisionId).toBeDefined();
+    expect(intentReasonsOf(applied, decisionId!)).toEqual([]);
+    expect(intentReasonsOf({ ...applied, status: 'COMPLETED' }, decisionId!).length).toBeGreaterThan(0);
+  });
+
   it('позиция ограничивает средства: в обороне ударов нет, при HOLD решений нет', () => {
     const defend = planSeries(armedOperation(), 8, posture('DEFEND'));
     expect(defend.some(p => p.decisions.some(d => d.cost > 1))).toBe(false);
     const hold = planSeries(armedOperation(), 3, posture('HOLD'));
     expect(hold.every(p => p.decisions.length === 0)).toBe(true);
+    expect(hold.every(p => !p.intent.summary.includes('HOLD') && !p.intent.summary.includes('FRONT'))).toBe(true);
   });
 
   it('перед ударом по цели без неба сначала проба RECON_SKY; с узлом — парный EW_SUPPRESS при наличии РЭБ', () => {

@@ -71,6 +71,23 @@ describe('ход операции', () => {
     const broken = live.journal.map(f => f.seq === 2 ? { ...f, payload: { ...f.payload, dtMinutes: 4 } } : f);
     expect(() => replayOperation(initial, broken)).toThrow('Журнал расходится с расчётом');
   });
+  it('факт комнаты повторяется и больше ничего не меняет', () => {
+    const initial = fixtureOperation();
+    const fact: OperationFact = {
+      seq: initial.journal.length + 1,
+      at: initial.clock.now,
+      type: 'room',
+      sideId: 'blue',
+      payload: { sideId: 'blue', state: 'DISCONNECTED' },
+    };
+    const replayed = replayOperation(initial, [fact]);
+    expect(replayed.journal.slice(0, -1)).toEqual([...initial.journal]);
+    expect(replayed.journal.at(-1)).toEqual(fact);
+    expect(replayed.units).toEqual(initial.units);
+    expect(replayed.decisions).toEqual(initial.decisions);
+    expect(replayed.rng).toEqual(initial.rng);
+    expect(replayed.agents).toEqual(initial.agents);
+  });
   it('перерыв вне группы тика повторяется без сдвига часов', () => {
     const initial = fixtureOperation();
     const stepped = advanceOperation(initial, minutes(10));
