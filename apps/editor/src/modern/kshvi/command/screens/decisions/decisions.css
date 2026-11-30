@@ -1,0 +1,264 @@
+.kshvi-command-decisions {
+  box-sizing: border-box;
+  color: #e8f0eb;
+  font-size: 20px;
+  background: #0d1c21;
+}
+
+.kshvi-command-decisions *,
+.kshvi-command-decisions *::before,
+.kshvi-command-decisions *::after {
+  box-sizing: border-box;
+}
+
+.kshvi-command-decisions :is(button, input[type='range']) {
+  min-height: 48px;
+  font-size: 20px;
+}
+
+.kshvi-command-decisions button:focus-visible,
+.kshvi-command-decisions input[type='range']:focus-visible {
+  outline: 2px solid #f4c87d;
+  outline-offset: 3px;
+}
+
+.kshvi-dec-area-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kshvi-dec-area-card {
+  min-width: min(100%, 160px);
+  flex: 1 1 140px;
+  padding: 10px 12px;
+  border: 1px solid #385157;
+  border-radius: 6px;
+  background: #182b31;
+  color: #e8f0eb;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kshvi-dec-area-card[aria-current='true'] {
+  border-color: #b4dcce;
+}
+
+.kshvi-dec-area-own {
+  color: #b4dcce;
+  font-size: 16px;
+}
+
+.kshvi-dec-section-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kshvi-dec-section-item {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #385157;
+  border-radius: 6px;
+  background: #182b31;
+  color: #e8f0eb;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kshvi-dec-section-item[aria-current='true'] {
+  border-color: #b4dcce;
+}
+
+.kshvi-dec-section-item--dead {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.kshvi-dec-section-item[data-flash='new'] {
+  animation: kshvi-dec-flash 1.2s ease-in-out 2;
+  border-color: #f4c87d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kshvi-dec-section-item[data-flash='new'] {
+    animation: none;
+    border: 2px solid #f4c87d;
+  }
+}
+
+@keyframes kshvi-dec-flash {
+  0%,
+  100% {
+    border-color: #385157;
+  }
+  50% {
+    border-color: #f4c87d;
+  }
+}
+
+.kshvi-dec-section-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 4px;
+  color: #c8d8d3;
+  font-size: 18px;
+}
+
+.kshvi-dec-section-warn {
+  color: #f4c87d;
+}
+
+.kshvi-dec-detail {
+  padding: 12px;
+  border: 1px solid #385157;
+  border-radius: 6px;
+  background: #182b31;
+}
+
+.kshvi-dec-detail h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.kshvi-dec-detail-block {
+  margin: 10px 0;
+}
+
+.kshvi-dec-variant {
+  padding: 8px 0;
+  border-top: 1px solid #385157;
+}
+
+.kshvi-dec-primary {
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: 1px solid #536b70;
+  border-radius: 5px;
+  background: #b4dcce;
+  color: #102a2b;
+  cursor: pointer;
+}
+
+.kshvi-dec-muted {
+  margin-top: 10px;
+  color: #a7bbb8;
+}
+
+.kshvi-dec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kshvi-dec-chip {
+  padding: 8px 12px;
+  border: 1px solid #536b70;
+  border-radius: 5px;
+  background: #21373d;
+  color: #e8f0eb;
+  cursor: pointer;
+}
+
+.kshvi-dec-chip[aria-pressed='true'] {
+  border-color: #b4dcce;
+  background: #29453f;
+}
+
+.kshvi-dec-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kshvi-dec-range {
+  margin: 8px 0;
+}
+
+.kshvi-dec-range-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #c8d8d3;
+}
+
+.kshvi-dec-range input[type='range'] {
+  width: 100%;
+}
+
+.kshvi-dec-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kshvi-dec-stepper output {
+  min-width: 3ch;
+  text-align: center;
+}
+
+.kshvi-dec-bar {
+  margin: 8px 0;
+}
+
+.kshvi-dec-bar-track {
+  margin-top: 6px;
+  height: 10px;
+  border-radius: 4px;
+  background: #12262c;
+  overflow: hidden;
+}
+
+.kshvi-dec-bar-fill {
+  height: 100%;
+  background: #658780;
+}
+
+.kshvi-dec-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+.kshvi-dec-badge--new {
+  border: 1px solid #f4c87d;
+  color: #f4c87d;
+}
+
+.kshvi-dec-badge--urgent {
+  border: 1px solid #e6ac79;
+  color: #e6ac79;
+}
+
+.kshvi-dec-badge--dead {
+  border: 1px solid #9a6858;
+  color: #efc4ae;
+}
+
+.kshvi-dec-badge--info {
+  border: 1px solid #658780;
+  color: #b4dcce;
+}
+
+.kshvi-dec-typical {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.kshvi-dec-typical button {
+  padding: 8px 12px;
+  border: 1px solid #536b70;
+  border-radius: 5px;
+  background: #21373d;
+  color: #e8f0eb;
+  cursor: pointer;
+}
