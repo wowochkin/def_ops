@@ -564,7 +564,11 @@ export function OperationMapScreen(props: Readonly<{
       }
       onMouseMove={onContainerMove}
     >
-      <div className="kshvi-opmap__status" aria-live="polite">
+      <div
+        className="kshvi-opmap__status"
+        aria-live="polite"
+        data-testid={mapReady && showMap ? 'operation-map-ready' : undefined}
+      >
         {props.projection && <span className="kshvi-opmap__badge">{formatCommandClock(props.projection)}</span>}
         {props.projection && (
           <span className="kshvi-opmap__badge">темп {props.projection.clock.tempo} мин за минуту</span>
@@ -579,7 +583,7 @@ export function OperationMapScreen(props: Readonly<{
           </span>
         )}
         {mapReady && showMap && (
-          <span className="kshvi-opmap__sr-only" data-testid="operation-map-ready">Карта готова</span>
+          <span className="kshvi-opmap__sr-only">Карта готова</span>
         )}
       </div>
 

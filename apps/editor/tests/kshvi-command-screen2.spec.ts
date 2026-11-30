@@ -13,7 +13,14 @@ function rectsOverlap(
     && left.y + left.height > right.y;
 }
 
-test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+test.use({
+  viewport: { width: 1440, height: 900 },
+  colorScheme: 'dark',
+  launchOptions: {
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  },
+});
 
 test('экран 2: слои, движение, старение и указание на карте без внешних запросов', async ({ page }) => {
   test.setTimeout(120_000);
@@ -24,7 +31,7 @@ test('экран 2: слои, движение, старение и указан
     return route.continue();
   });
   await page.goto(`${base}/tests/fixtures/kshvi-command-screen2.html`);
-  await expect(page.getByTestId('operation-map-ready')).toBeAttached({ timeout: 60_000 });
+  await expect(page.getByTestId('operation-map-ready')).toBeVisible({ timeout: 60_000 });
 
   const first = await page.evaluate(() => window.__unitScreenPosition('column-1'));
   await page.evaluate(() => window.__advance(1));
