@@ -23,7 +23,7 @@ export function CommandScreenWindow(props: Readonly<{
   bus?: CommandBus;
   feed?: Partial<ProjectionFeedDeps>;
 }>): JSX.Element {
-  const bus = props.bus ?? commandBus();
+  const bus = useMemo(() => props.bus ?? commandBus(), [props.bus]);
   const feedDeps = useMemo(
     (): Partial<ProjectionFeedDeps> | undefined =>
       props.feed ??
@@ -86,18 +86,21 @@ export function CommandScreenWindow(props: Readonly<{
     setSignals((state) => ({ ...state, focusedArea: next.focusedArea }));
   }, [projection, props.windowRef.sessionId, props.windowRef.sideId]);
 
+  const beatMetaRef = useRef({ tick: null as number | null, link });
+  beatMetaRef.current = { tick: projection?.clock.tick ?? null, link };
   useEffect(() => {
     const id = setInterval(() => {
+      const { tick, link: beatLink } = beatMetaRef.current;
       bus.send({
         type: 'beat',
         screen: props.windowRef.screen,
         at: Date.now(),
-        tick: projection?.clock.tick ?? null,
-        link,
+        tick,
+        link: beatLink,
       });
     }, BEAT_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [bus, link, projection, props.windowRef.screen]);
+  }, [bus, props.windowRef.screen]);
 
   useEffect(() => {
     const enterFullscreen = () => {

@@ -71,7 +71,7 @@ export interface CommandWindows {
 export function browserCommandWindows(w: Window = window): CommandWindows {
   const tabs = new Map<2 | 3, Window>();
   return {
-    async open(screens, ref) {
+    open(screens, ref) {
       const base = w.location.href;
       for (const screen of screens) {
         if (tabs.has(screen) && !tabs.get(screen)!.closed) continue;
@@ -79,6 +79,7 @@ export function browserCommandWindows(w: Window = window): CommandWindows {
         const t = w.open(url, `${COMMAND_PREFIX}${screen}`, POPUP);
         if (t) tabs.set(screen, t);
       }
+      return Promise.resolve();
     },
     isOpen(screen) {
       const t = tabs.get(screen);

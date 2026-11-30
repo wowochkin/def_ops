@@ -39,8 +39,8 @@ export function CommandRoom(
     children?: ReactNode;
   }>,
 ): JSX.Element {
-  const bus = props.bus ?? commandBus();
-  const windows = props.windows ?? commandWindows();
+  const bus = useMemo(() => props.bus ?? commandBus(), [props.bus]);
+  const windows = useMemo(() => props.windows ?? commandWindows(), [props.windows]);
   const feedDeps = useMemo(
     (): Partial<ProjectionFeedDeps> | undefined =>
       props.feed ??
@@ -148,18 +148,21 @@ export function CommandRoom(
     signals.selectedUnitId,
   ]);
 
+  const beatMetaRef = useRef({ tick: null as number | null, link });
+  beatMetaRef.current = { tick: projection?.clock.tick ?? null, link };
   useEffect(() => {
     const id = setInterval(() => {
+      const { tick, link: beatLink } = beatMetaRef.current;
       send({
         type: 'beat',
         screen: 1,
         at: Date.now(),
-        tick: projection?.clock.tick ?? null,
-        link,
+        tick,
+        link: beatLink,
       });
     }, BEAT_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [link, projection, send]);
+  }, [send]);
 
   const refreshSync = useCallback(() => {
     const sync = roomSync(windowsRef.current, Date.now());
