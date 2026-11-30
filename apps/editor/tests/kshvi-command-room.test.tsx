@@ -1,0 +1,373 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { AssembledDecision, SideProjection, StaffAreaId } from '@def-ops/kshvi/command';
+import { STAFF_AREAS } from '@def-ops/kshvi/command';
+import { COMMAND_AREA } from '../../../services/kshvi/src/auth/command-roles';
+import { memoryCommandBus } from '../src/modern/kshvi/command/command-bus';
+import { CommandRoom } from '../src/modern/kshvi/command/CommandRoom';
+import { BEAT_LOST_MS } from '../src/modern/kshvi/command/command-windows';
+import { parseRoomHotkey } from '../src/modern/kshvi/command/hotkeys';
+import { useCommandRoom } from '../src/modern/kshvi/command/room-context';
+import type { ProjectionFeedDeps } from '../src/modern/kshvi/command/projection-feed';
+import type { CommandWindows } from '../src/modern/kshvi/command/command-windows';
+import type { ProjectionLink } from '../src/modern/kshvi/command/room-types';
+import { KshviHttpError, type ExerciseSession, type KshviClient } from '../src/modern/kshvi/kshvi-api';
+import { DEFAULT_KSHVI_API, saveSessionCsrf } from '../src/modern/kshvi/session-csrf';
+import { sideProjection } from './kshvi-command-fixtures';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  sessionStorage.clear();
+});
+
+const session: ExerciseSession = {
+  id: 's1',
+  exerciseId: 'e1',
+  scenarioRevisionId: 'r1',
+  revision: 1,
+  state: 'ACTIVE',
+  mode: 'NETWORK',
+  authority: 'SERVER',
+  confirmedRevision: 1,
+  createdBy: 'u1',
+  createdAt: '2030-01-01T00:00:00Z',
+  commandMode: 'TEAM_VS_COMPUTER',
+};
+
+function noopSource(): ProjectionFeedDeps['open'] extends () => infer R ? R : never {
+  return { addEventListener: () => {}, close: () => {} } as ReturnType<ProjectionFeedDeps['open']>;
+}
+
+function liveFeed(projection: SideProjection, link: ProjectionLink = 'LIVE'): Partial<ProjectionFeedDeps> {
+  return {
+    expectedSessionId: projection.sessionId,
+    load: async () => {
+      if (link === 'DENIED') throw new KshviHttpError(403, 'Нет доступа');
+      return projection;
+    },
+    open: () => noopSource(),
+  };
+}
+
+function fakeClient(over: Partial<KshviClient> = {}): KshviClient {
+  return {
+    me: async () => ({
+      userId: 'u1',
+      activeRole: 'COMMANDER',
+      organizationId: 'o1',
+      authorities: ['command:decide'],
+    }),
+    getParticipantRoster: async () => ({ revision: 1, items: [], candidates: [] }),
+    commandDecision: async () => ({ ok: true, session: null, decision: null } as never),
+    commandProjection: async () => sideProjection(),
+    commandStreamUrl: () => 'http://test/stream',
+    ...over,
+  } as KshviClient;
+}
+
+function fakeWindows() {
+  return {
+    open: vi.fn(async () => {}),
+    isOpen: () => false,
+    focus: vi.fn(async () => {}),
+    closeAll: vi.fn(async () => {}),
+  } satisfies CommandWindows;
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+function altKeydown(code: string, extra: Record<string, boolean> = {}) {
+  fireEvent.keyDown(window, {
+    code,
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...extra,
+  });
+}
+
+const withDraft = (area: StaffAreaId, id = 'd1', actionTypeId = 'missile-strike') =>
+  sideProjection(3, {
+    decisions: [
+      {
+        id,
+        sideId: 'blue',
+        sectionId: 'sec1',
+        actionTypeId,
+        unitIds: [],
+        geometry: null,
+        startAt: '2030-01-01T01:00:00Z',
+        resourceAmount: null,
+        assembledBy: { userId: 'u2', role: 'STAFF_OFFICER', area },
+        status: 'DRAFT',
+        forecast: null,
+        feasibility: [],
+        conflictsWith: [],
+        escalationReasons: [],
+        acceptedBy: null,
+      } as AssembledDecision,
+    ],
+  });
+
+function roomProps(over: Partial<Parameters<typeof CommandRoom>[0]> = {}) {
+  const [mainBus] = memoryCommandBus();
+  return {
+    client: fakeClient(),
+    exerciseId: 'e1',
+    session,
+    sideId: 'blue',
+    userId: 'u1',
+    role: 'COMMANDER',
+    authorities: ['command:decide'],
+    bus: mainBus,
+    feed: liveFeed(sideProjection(4)),
+    windows: fakeWindows(),
+    ...over,
+  };
+}
+
+it('parseRoomHotkey: области, командующий, экраны; прочее игнорируется', () => {
+  const key = (code: string, extra = {}) =>
+    parseRoomHotkey({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code, ...extra });
+  expect(key('Digit1')).toEqual({ kind: 'area', area: STAFF_AREAS[0] });
+  expect(key('Digit8')).toEqual({ kind: 'area', area: STAFF_AREAS[7] });
+  expect(key('Digit0')).toEqual({ kind: 'area', area: 'COMMANDER' });
+  expect(key('F2')).toEqual({ kind: 'screen', screen: 2 });
+  expect(key('Digit9')).toBeNull();
+  expect(key('F4')).toBeNull();
+  expect(key('Digit1', { ctrlKey: true })).toBeNull();
+  expect(key('Digit1', { altKey: false })).toBeNull();
+});
+
+it('Alt+3 переводит область всем окнам и фокус на экран 3', async () => {
+  const [mainBus, sideBus] = memoryCommandBus();
+  const focusArea = vi.fn();
+  const focusScreen = vi.fn();
+  sideBus.on((m) => {
+    if (m.type === 'focusArea') focusArea(m);
+    if (m.type === 'focusScreen') focusScreen(m);
+  });
+  render(<CommandRoom {...roomProps({ bus: mainBus })} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  focusArea.mockClear();
+  focusScreen.mockClear();
+  altKeydown('Digit3');
+  expect(focusArea).toHaveBeenCalledWith({ type: 'focusArea', area: STAFF_AREAS[2] });
+  expect(focusScreen).toHaveBeenCalledWith({ type: 'focusScreen', screen: 3 });
+  expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
+});
+
+it('Alt+0 — панель командующего; Alt+F2 — фокус экрана 2; Alt+F1 — фокус главного окна', async () => {
+  const focus = vi.spyOn(window, 'focus').mockImplementation(() => window);
+  const windows = fakeWindows();
+  const [mainBus, sideBus] = memoryCommandBus();
+  const focusScreen = vi.fn();
+  sideBus.on((m) => m.type === 'focusScreen' && focusScreen(m));
+  render(<CommandRoom {...roomProps({ bus: mainBus, windows })} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+
+  altKeydown('Digit0');
+  expect(document.querySelector('[data-focused-area="COMMANDER"]')).toBeTruthy();
+
+  focusScreen.mockClear();
+  windows.focus.mockClear();
+  altKeydown('F2');
+  expect(windows.focus).toHaveBeenCalledWith(2);
+  expect(focusScreen).toHaveBeenCalledWith({ type: 'focusScreen', screen: 2 });
+
+  focus.mockClear();
+  altKeydown('F1');
+  expect(windows.focus).toHaveBeenCalledWith(1);
+  expect(focus).toHaveBeenCalled();
+  focus.mockRestore();
+});
+
+it('hello окна получает контекст', async () => {
+  saveSessionCsrf(DEFAULT_KSHVI_API, 'csrf-room');
+  const [mainBus, sideBus] = memoryCommandBus();
+  const gotContext = vi.fn();
+  const gotAssignment = vi.fn();
+  sideBus.on((m) => {
+    if (m.type === 'context') gotContext(m);
+    if (m.type === 'assignment') gotAssignment(m);
+  });
+  render(<CommandRoom {...roomProps({ bus: mainBus })} />);
+  await flush();
+  sideBus.send({ type: 'hello', screen: 2 });
+  await flush();
+  expect(gotContext).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'context',
+      context: expect.objectContaining({ csrfToken: 'csrf-room', assignment: expect.any(Object) }),
+    }),
+  );
+  expect(gotAssignment).toHaveBeenCalled();
+});
+
+it('состояние окон: нет, на связи, отстаёт, потеряно; кнопка повторного открытия', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  vi.setSystemTime(now);
+  const [mainBus, sideBus] = memoryCommandBus();
+  const windows = fakeWindows();
+  render(<CommandRoom {...roomProps({ bus: mainBus, windows })} />);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByTestId('command-screen-1')).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText(/Экран 2: Не подключено/)).toBeTruthy();
+
+  await act(async () => {
+    sideBus.send({
+      type: 'beat',
+      screen: 2,
+      at: now,
+      tick: 10,
+      link: 'LIVE',
+    });
+    sideBus.send({
+      type: 'beat',
+      screen: 3,
+      at: now,
+      tick: 10,
+      link: 'LIVE',
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText(/Экран 2: На связи/)).toBeTruthy();
+  expect(screen.getByText(/Экран 3: На связи/)).toBeTruthy();
+
+  await act(async () => {
+    sideBus.send({
+      type: 'beat',
+      screen: 2,
+      at: now + 100,
+      tick: 5,
+      link: 'LIVE',
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText(/Экран 2: Отстаёт/)).toBeTruthy();
+
+  vi.setSystemTime(now + BEAT_LOST_MS + 100);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText(/Экран 3: Потеряно/)).toBeTruthy();
+
+  const openBtn = screen.getByRole('button', { name: 'Открыть экран 3 снова' });
+  fireEvent.click(openBtn);
+  expect(windows.open).toHaveBeenCalledWith(
+    [3],
+    expect.objectContaining({ exerciseId: 'e1', sessionId: 's1', sideId: 'blue' }),
+  );
+});
+
+it('«Раскрыть экраны 2 и 3» открывает оба окна своей стороны и сеанса', async () => {
+  const windows = fakeWindows();
+  render(<CommandRoom {...roomProps({ windows })} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Раскрыть экраны 2 и 3' }));
+  expect(windows.open).toHaveBeenCalledWith(
+    [2, 3],
+    expect.objectContaining({ exerciseId: 'e1', sessionId: 's1', sideId: 'blue' }),
+  );
+});
+
+it('перезагрузка главного окна возвращает выбранную область и открытый черновик', async () => {
+  const projection = withDraft('FIRES');
+  const props = roomProps({ feed: liveFeed(projection) });
+  const first = render(<CommandRoom {...props} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  altKeydown('Digit3');
+  await flush();
+  expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
+  expect(document.querySelector('[data-open-draft="d1"]')).toBeTruthy();
+  first.unmount();
+  render(<CommandRoom {...props} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
+  expect(document.querySelector('[data-open-draft="d1"]')).toBeTruthy();
+});
+
+function SubmitProbe() {
+  const room = useCommandRoom();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void room.submit(
+          {
+            type: 'assemble',
+            draft: {
+              sideId: 'blue',
+              sectionId: 's',
+              actionTypeId: 'x',
+              unitIds: [],
+              geometry: null,
+              startAt: '2030-01-01T00:00:00Z',
+              resourceAmount: null,
+              assembledBy: { userId: 'u2', role: 'STAFF_OFFICER', area: 'FIRES' },
+              escalationReasons: [],
+            },
+          },
+          'FIRES',
+        )
+      }
+    >
+      Отправить черновик
+    </button>
+  );
+}
+
+it('офицер без назначения: панели только для просмотра, submit не уходит на сервер', async () => {
+  const commandDecision = vi.fn();
+  render(
+    <CommandRoom
+      {...roomProps({
+        client: fakeClient({
+          me: async () => ({
+            userId: 'u2',
+            activeRole: 'STAFF_OFFICER',
+            organizationId: 'o1',
+            authorities: [COMMAND_AREA],
+          }),
+          commandDecision,
+        }),
+        userId: 'u2',
+        role: 'STAFF_OFFICER',
+        authorities: [COMMAND_AREA],
+      })}
+    >
+      <SubmitProbe />
+    </CommandRoom>,
+  );
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Отправить черновик' }));
+  await flush();
+  expect(commandDecision).not.toHaveBeenCalled();
+});
+
+it('в комнате нет паузы, скорости и скачка', async () => {
+  render(<CommandRoom {...roomProps()} />);
+  await flush();
+  expect(screen.queryByRole('button', { name: /пауза|скорость|скачок/i })).toBeNull();
+});

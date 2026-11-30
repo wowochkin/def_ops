@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import type { KshviClient } from '../kshvi-api';
 import { DEFAULT_KSHVI_API, saveSessionCsrf } from '../session-csrf';
 import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
-import { BEAT_INTERVAL_MS } from './command-windows';
+import { BEAT_INTERVAL_MS, commandWindows } from './command-windows';
+import { applyRoomHotkey, useRoomHotkeys } from './hotkeys';
 import './command-room.css';
 import { commandActorOf } from './room-access';
 import { CommandRoomProvider, useCommandRoomView } from './room-context';
@@ -121,6 +122,19 @@ export function CommandScreenWindow(props: Readonly<{
     },
     [bus],
   );
+
+  const windows = useMemo(() => commandWindows(), []);
+
+  const onHotkey = useCallback(
+    (hotkey: Parameters<typeof applyRoomHotkey>[0]) => {
+      applyRoomHotkey(hotkey, send, (screen) => {
+        void windows.focus(screen);
+      });
+    },
+    [send, windows],
+  );
+
+  useRoomHotkeys(onHotkey);
 
   const mode: CommandMode = projection?.mode ?? 'TEAM_VS_COMPUTER';
   const view = useCommandRoomView(props.windowRef, mode, actor, assignment, bus, props.client);
