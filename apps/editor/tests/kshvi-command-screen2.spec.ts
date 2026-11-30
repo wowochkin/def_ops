@@ -24,7 +24,7 @@ test('экран 2: слои, движение, старение и указан
     return route.continue();
   });
   await page.goto(`${base}/tests/fixtures/kshvi-command-screen2.html`);
-  await expect(page.getByTestId('operation-map-ready')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('operation-map-ready')).toBeAttached({ timeout: 60_000 });
 
   const first = await page.evaluate(() => window.__unitScreenPosition('column-1'));
   await page.evaluate(() => window.__advance(1));
@@ -43,6 +43,8 @@ test('экран 2: слои, движение, старение и указан
   await page.evaluate(() => window.__bus.send({ type: 'focusArea', area: 'FIRES' }));
   await page.evaluate(() => window.__bus.send({ type: 'pickOnMap', requestId: 'shot', kind: 'AREA' }));
   await expect(page.getByTestId('operation-map-pick-banner')).toContainText('Огонь');
+  await page.evaluate(() => window.__frameDenseMarks?.());
+  await page.waitForTimeout(400);
 
   await page.screenshot({
     path: resolve('docs/img/kshvi-command-screen2.jpg'),

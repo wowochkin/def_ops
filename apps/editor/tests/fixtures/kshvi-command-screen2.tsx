@@ -17,11 +17,14 @@ const BOUNDS = [30, 50, 32, 52] as const;
 const SNAPSHOT_ID = 'c'.repeat(64);
 const MANIFEST_SHA = 'd'.repeat(64);
 
+const DENSE_VIEW: [[number, number], [number, number]] = [[29.95, 49.95], [31.3, 50.85]];
+
 declare global {
   interface Window {
     __advance?: (ticks: number) => void;
     __bus: CommandBus;
     __unitScreenPosition?: (unitId: string) => { x: number; y: number };
+    __frameDenseMarks?: () => void;
   }
 }
 
@@ -177,6 +180,16 @@ function Stand() {
 
   const registerMap = useCallback((map: MapLibreMap) => {
     mapRef.current = map;
+    const frameDenseMarks = () => {
+      map.resize();
+      map.fitBounds(DENSE_VIEW, {
+        padding: { top: 120, bottom: 96, left: 220, right: 320 },
+        duration: 0,
+      });
+    };
+    window.__frameDenseMarks = frameDenseMarks;
+    if (map.isStyleLoaded()) frameDenseMarks();
+    else map.once('load', frameDenseMarks);
   }, []);
 
   useEffect(() => {

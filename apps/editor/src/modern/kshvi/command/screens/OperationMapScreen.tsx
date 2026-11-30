@@ -77,7 +77,7 @@ import {
 import { buildWeatherRasters } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
-import { formatCommandClock, pickLabel } from './screen-common';
+import { formatCommandClock } from './screen-common';
 import './operation-map.css';
 
 const bootedRoomSelection = new Set<string>();
@@ -426,6 +426,9 @@ export function OperationMapScreen(props: Readonly<{
       applyTickLayers(props.projection);
     }
     props.registerMap?.(canvas);
+    requestAnimationFrame(() => {
+      canvas.resize();
+    });
     setMapReady(true);
 
     return () => {
@@ -575,11 +578,8 @@ export function OperationMapScreen(props: Readonly<{
             Область: {STAFF_AREA_LABELS[ui.focusArea]}
           </span>
         )}
-        {ui.pick && ui.focusArea && (
-          <p className="kshvi-opmap-pick-line kshvi-opmap__badge">{pickLabel(ui.focusArea, ui.pick.kind)}</p>
-        )}
         {mapReady && showMap && (
-          <span className="kshvi-opmap__badge" data-testid="operation-map-ready">Карта готова</span>
+          <span className="kshvi-opmap__sr-only" data-testid="operation-map-ready">Карта готова</span>
         )}
       </div>
 
