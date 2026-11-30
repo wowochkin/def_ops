@@ -255,6 +255,7 @@ describe('прогноз и сравнение', () => {
     );
     const column = screen.getByTestId('compare-col-d-null');
     expect(within(column).getAllByText('неизвестно').length).toBeGreaterThan(0);
+    expect(within(column).queryByText('Препятствий нет')).toBeNull();
     expect(container.textContent).not.toMatch(/\b0\s*(%|чел|мин)/);
   });
 });

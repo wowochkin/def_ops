@@ -405,7 +405,8 @@
 }
 
 .kshvi-dec-compare-pick input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
 }

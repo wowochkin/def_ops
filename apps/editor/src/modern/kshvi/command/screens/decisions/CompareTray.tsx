@@ -141,9 +141,9 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : column.forecast !== null ? (
                 <p className="kshvi-dec-muted">Препятствий нет</p>
-              )}
+              ) : null}
 
               <button type="button" className="kshvi-dec-primary" onClick={() => props.onOpen(column.decisionId)}>
                 Открыть вариант
