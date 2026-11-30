@@ -52,6 +52,32 @@ function pickContact(contacts: readonly LayerContact[]): LayerContact[] {
   return [...best.values()];
 }
 
+const COMMS_RING_KM = 0.55;
+const UNCONFIRMED_RING_KM = 0.48;
+
+function closeRing(ring: readonly LonLat[]): LonLat[] {
+  if (ring.length === 0) return [];
+  const first = ring[0]!;
+  const last = ring[ring.length - 1]!;
+  if (first[0] === last[0] && first[1] === last[1]) return ring.map(c => [...c]);
+  return [...ring.map(c => [...c]), [...first]];
+}
+
+function ringLineString(center: LonLat, radiusKm: number, segments = 36): LonLat[] {
+  const lat = center[1];
+  const kmPerDegLat = 111.32;
+  const kmPerDegLon = kmPerDegLat * Math.cos((lat * Math.PI) / 180);
+  const out: LonLat[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const angle = (i / segments) * 2 * Math.PI;
+    out.push([
+      center[0] + (radiusKm / kmPerDegLon) * Math.cos(angle),
+      center[1] + (radiusKm / kmPerDegLat) * Math.sin(angle),
+    ]);
+  }
+  return closeRing(out);
+}
+
 function lineMidpoint(coords: readonly LonLat[]): LonLat {
   const len = coords.length;
   if (len === 0) return [0, 0];
@@ -81,7 +107,7 @@ export function buildUnitFeatures(input: Readonly<{
   sheet: SheetIndex;
   selectedUnitId: string | null;
 }>): FC {
-  const features: GeoJSON.Feature[] = input.units.map(unit => {
+  const features = input.units.flatMap(unit => {
     const position = input.positions[unit.id] ?? unit.position;
     const symbol = input.sheet.symbolFor(unit.id);
     const properties: Record<string, unknown> = {
@@ -92,11 +118,19 @@ export function buildUnitFeatures(input: Readonly<{
       echelon: unit.echelon,
     };
     if (symbol) properties.image = markerImageId(symbol);
-    return {
+    const unitFeatures: GeoJSON.Feature[] = [{
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [...position] },
       properties,
-    };
+    }];
+    if (unit.comms !== 'CONNECTED') {
+      unitFeatures.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: ringLineString(position, COMMS_RING_KM) },
+        properties: { id: `${unit.id}:comms-ring`, role: 'comms-ring', comms: unit.comms },
+      });
+    }
+    return unitFeatures;
   });
   return { type: 'FeatureCollection', features };
 }
@@ -107,7 +141,7 @@ export function buildContactFeatures(input: Readonly<{
   sheet: SheetIndex;
 }>): FC {
   const picked = pickContact(input.contacts);
-  const features: GeoJSON.Feature[] = picked.map(contact => {
+  const features = picked.flatMap(contact => {
     const minutes = ageMinutes(contact.observedAt, input.nowIso);
     const conf = confidenceClass(contact.confidence);
     const pct = Math.round(contact.confidence * 100);
@@ -124,11 +158,24 @@ export function buildContactFeatures(input: Readonly<{
       layer: 'ENEMY',
     };
     if (symbol) properties.image = markerImageId(symbol);
-    return {
+    const contactFeatures: GeoJSON.Feature[] = [{
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [...contact.position] },
       properties,
-    };
+    }];
+    if (conf === 'UNCONFIRMED') {
+      contactFeatures.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: ringLineString(contact.position, UNCONFIRMED_RING_KM) },
+        properties: {
+          id: `${contact.id}:unconfirmed-ring`,
+          role: 'unconfirmed-ring',
+          confidence: conf,
+          layer: 'ENEMY',
+        },
+      });
+    }
+    return contactFeatures;
   });
   return { type: 'FeatureCollection', features };
 }

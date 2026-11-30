@@ -179,7 +179,8 @@ describe('построители слоёв живой карты', () => {
   it('контакт: один на единицу, подписан возрастом и достоверностью, тускнеет', () => {
     const fc = buildContactFeatures({ contacts: projection.contacts, nowIso: FIXTURE_NOW, sheet: buildSheetIndex(null) });
     const ids = fc.features.map(f => f.properties!.id);
-    expect(new Set(projection.contacts.map(c => c.unitId)).size).toBe(fc.features.length);
+    expect(new Set(projection.contacts.map(c => c.unitId)).size)
+      .toBe(fc.features.filter(f => f.geometry.type === 'Point').length);
     const old = fc.features.find(f => f.properties!.confidence === 'UNCONFIRMED')!;
     expect(old.properties!.caption).toMatch(/\d+ (мин|ч|сут\.).*назад · \d+ %/);
     expect(old.properties!.opacity).toBeLessThan(1);

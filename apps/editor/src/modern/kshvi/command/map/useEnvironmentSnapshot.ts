@@ -89,6 +89,7 @@ const sheetInflight = new Map<string, Promise<InitialSituationMap>>();
 
 export function useCommandSheet(
   client: KshviClient,
+  exerciseId: string,
   sessionId: string,
   sideId: string,
   key: string | null,
@@ -102,7 +103,7 @@ export function useCommandSheet(
       activeKey.current = null;
       return;
     }
-    const cacheKey = `${sessionId}:${sideId}:${key}`;
+    const cacheKey = `${exerciseId}:${sessionId}:${sideId}:${key}`;
     if (activeKey.current === cacheKey) return;
     const cached = sheetCache.get(cacheKey);
     if (cached) {
@@ -111,7 +112,7 @@ export function useCommandSheet(
       return;
     }
     let active = true;
-    const load = sheetInflight.get(cacheKey) ?? client.getCommandSheet(sessionId, sessionId, sideId)
+    const load = sheetInflight.get(cacheKey) ?? client.getCommandSheet(exerciseId, sessionId, sideId)
       .then(value => {
         sheetCache.set(cacheKey, value);
         return value;
@@ -126,7 +127,7 @@ export function useCommandSheet(
       () => { if (active) { activeKey.current = cacheKey; setSheet('error'); } },
     );
     return () => { active = false; };
-  }, [client, sessionId, sideId, key]);
+  }, [client, exerciseId, sessionId, sideId, key]);
 
   return sheet;
 }
