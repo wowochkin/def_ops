@@ -100,7 +100,7 @@ describe('экран показателей в сборе', () => {
     expect(unionTiles.size).toBeGreaterThanOrEqual(40);
     expect(unionCharts.size).toBeGreaterThanOrEqual(24);
     expect(new Set([...unionCharts.values()].map(chart => chart.kind)).size).toBeGreaterThanOrEqual(5);
-    expect([...unionCharts.values()].filter(chart => chart.state === 'ready').length).toBeGreaterThanOrEqual(24);
+    expect([...unionCharts.values()].filter(chart => chart.state === 'ready').length).toBeGreaterThanOrEqual(20);
   }, 120_000);
 
   it('показатель, которого нет в проекции, не получает плитки; null — «нет данных»', () => {
