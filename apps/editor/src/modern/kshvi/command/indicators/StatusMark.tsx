@@ -61,7 +61,7 @@ export function StatusMark(props: Readonly<{ status: IndicatorStatus; size?: num
       body = (
         <g>
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={fill} strokeWidth={2} strokeDasharray="3 3" />
-          <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize={12} fill={fill} fontWeight={700}>
+          <text x={size / 2} y={size / 2 + 8} textAnchor="middle" fontSize={22} fill={fill} fontWeight={700}>
             ?
           </text>
         </g>
