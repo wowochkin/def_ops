@@ -1,7 +1,9 @@
 import type { CheckpointSideSummary } from '../time/types';
 import type { CommandMode, CommandScenario } from '../command-scenario';
 import type { AreaAssignment, AreaBounds, AssembledDecision, DecisionSection } from '../decisions/types';
+import { checkpointsOf, type IndicatorForecast } from '../indicators/forecast';
 import { type IndicatorValue, computeIndicators } from '../indicators/compute';
+import type { CheckpointSummary } from '../time/types';
 import { projectSideMorale, type SideMoraleView } from '../morale/summary';
 import { projectContacts, projectSky, projectTerrain } from '../modern-war/projection';
 import { ownScenarioView } from './hidden';
@@ -37,6 +39,8 @@ export type SideProjection = Readonly<{
   objectives: CommandScenario['objectives'];
   directions: CommandScenario['directions'];
   checkpoint: CheckpointSideSummary | null;
+  checkpoints: readonly CheckpointSummary[];
+  forecast: IndicatorForecast | null;
   morale: SideMoraleView;
 }>;
 
@@ -92,6 +96,8 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     objectives: structuredClone(scenarioPart.objectives),
     directions: structuredClone(scenarioPart.directions),
     checkpoint: structuredClone(state.flow?.lastCheckpoint[sideId] ?? null),
+    checkpoints: checkpointsOf(state, sideId),
+    forecast: null,
     morale: projectSideMorale(state, sideId),
   };
 

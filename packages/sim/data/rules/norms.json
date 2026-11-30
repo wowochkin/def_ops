@@ -4929,6 +4929,19 @@
       "limitations": "Только отображение; на ход модели не влияет"
     },
     {
+      "id": "kshvi-forecast-belief",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/indicators/forecast.ts",
+      "title": "Прогноз показателей по сведениям стороны КШВИ (учебное допущение)",
+      "description": "Ансамбль прогонов simulateAhead от состояния по сведениям; сила противника по контакту — среднее своего эшелона.",
+      "source": "Учебное допущение IND-FORECAST-V1",
+      "parameters": {
+        "members": 5,
+        "points": 12
+      },
+      "limitations": "Только отображение; на ход модели не влияет"
+    },
+    {
       "id": "kshvi-modern-weather",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",

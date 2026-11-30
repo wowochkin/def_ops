@@ -25,6 +25,14 @@ export {
   type PlanPoint,
 } from './indicators/polarity';
 export { classifyIndicator, INDICATOR_STATUS_V1, type IndicatorStatus } from './indicators/status';
+export { buildSideBeliefState } from './indicators/belief-state';
+export {
+  buildIndicatorForecast,
+  checkpointsOf,
+  FORECAST_V1,
+  type ForecastPoint,
+  type IndicatorForecast,
+} from './indicators/forecast';
 export { MORALE_INDICATOR_IDS } from './indicators/morale-indicators';
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';

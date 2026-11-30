@@ -19,6 +19,7 @@ export function simulateAheadSample(
   minutes: number,
   sampleIndex: number,
   overrides?: readonly AssembledDecision[],
+  stepMinutes = 5,
 ): OperationState {
   const journal: readonly OperationFact[] = state.journal;
   const rng = state.rng;
@@ -34,6 +35,7 @@ export function simulateAheadSample(
       decisions: mergeDecisions(working.decisions, overrides),
     },
     new Date(Math.min(Date.parse(working.clock.endAt), Date.parse(working.clock.now) + minutes * 60_000)).toISOString(),
+    stepMinutes,
   );
   return { ...advanced, journal, rng };
 }
@@ -42,6 +44,7 @@ export function simulateAhead(
   state: OperationState,
   minutes: number,
   overrides?: readonly AssembledDecision[],
+  stepMinutes = 5,
 ): OperationState {
-  return simulateAheadSample(state, minutes, 0, overrides);
+  return simulateAheadSample(state, minutes, 0, overrides, stepMinutes);
 }
