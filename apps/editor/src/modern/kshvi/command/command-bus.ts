@@ -19,7 +19,8 @@ export type CommandBusMsg =
   | { type: 'beat'; screen: ScreenNumber; at: number; tick: number | null; link: ProjectionLink }
   | { type: 'focusScreen'; screen: ScreenNumber }
   | { type: 'assignment'; assignment: RoomAreaAssignment }
-  | { type: 'cancelPick'; requestId: string };
+  | { type: 'cancelPick'; requestId: string }
+  | { type: 'pickCancelled'; requestId: string };
 
 export interface CommandBus {
   send(m: CommandBusMsg): void;
