@@ -1,4 +1,5 @@
 import type {
+  ActionType,
   AreaBounds,
   AssembledDecision,
   DecisionCommand,
@@ -32,6 +33,46 @@ const ALREADY_ACCEPTED = new Set<AssembledDecision['status']>([
 ]);
 
 export const HIGH_LOSSES_SHARE = 0.05;
+
+export const ESCALATION_REASON_ORDER: readonly EscalationReason[] = [
+  'DEADLINE',
+  'CONFLICT',
+  'OUT_OF_BOUNDS',
+  'HIGH_LOSSES',
+  'JUNCTION_THREAT',
+];
+
+export function validateBounds(bounds: AreaBounds, _actionTypes: readonly ActionType[]): readonly string[] {
+  const errors: string[] = [];
+  if (bounds.allowedActionTypeIds.length === 0) {
+    errors.push('Выберите хотя бы одно действие');
+  }
+  if (bounds.maxUnitShare < 0.05 || bounds.maxUnitShare > 1) {
+    errors.push('Доля сил — от 5 до 100 %');
+  }
+  if (bounds.maxResourceShare < 0.05 || bounds.maxResourceShare > 1) {
+    errors.push('Доля ресурса — от 5 до 100 %');
+  }
+  if (bounds.maxHorizonMinutes < 15 || bounds.maxHorizonMinutes > 720) {
+    errors.push('Горизонт — от 15 до 720 мин');
+  }
+  return errors;
+}
+
+export function defaultBounds(
+  sideId: string,
+  area: StaffAreaId,
+  actionTypes: readonly ActionType[],
+): AreaBounds {
+  return {
+    sideId,
+    area,
+    maxUnitShare: 0.5,
+    maxResourceShare: 0.5,
+    allowedActionTypeIds: actionTypes.filter(item => item.area === area).map(item => item.id),
+    maxHorizonMinutes: 360,
+  };
+}
 
 export type ScreenActor = Readonly<{
   userId: string;

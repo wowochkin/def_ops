@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { StaffAreaId } from '@def-ops/kshvi/command';
 import { ESCALATION_REASON_LABELS } from '../src/modern/kshvi/command/screens/decisions/model/labels';
+import { ACTION_TYPES } from '@def-ops/kshvi/command';
 import {
   HIGH_LOSSES_SHARE,
   acceptVariantCommands,
   acceptVerdict,
   canEditArea,
   copyForEditCommand,
+  defaultBounds,
   forcedReasons,
   proposeCommand,
   rejectCommand,
   resolveConflictCommands,
   suggestedReasons,
+  validateBounds,
 } from '../src/modern/kshvi/command/screens/decisions/model/decision-actions';
 import { fixtureClock, fixtureDecision, fixtureSection } from '../src/modern/kshvi/command/screens/decisions/fixtures';
 
@@ -242,6 +245,20 @@ describe('права и действия решений', () => {
     expect(resolveConflictCommands(keepAccepted, drop)).toEqual([
       { type: 'reject', decisionId: 'drop', reason: 'CONFLICT' },
     ]);
+  });
+
+  it('валидация границ и границы по умолчанию', () => {
+    const base = defaultBounds('blue', 'FIRES', ACTION_TYPES);
+    expect(base.maxUnitShare).toBe(0.5);
+    expect(base.maxResourceShare).toBe(0.5);
+    expect(base.maxHorizonMinutes).toBe(360);
+    expect(base.allowedActionTypeIds.length).toBeGreaterThan(0);
+    expect(validateBounds({ ...base, allowedActionTypeIds: [] }, ACTION_TYPES)).toContain(
+      'Выберите хотя бы одно действие',
+    );
+    expect(validateBounds({ ...base, maxUnitShare: 0.04 }, ACTION_TYPES)).toContain('Доля сил — от 5 до 100 %');
+    expect(validateBounds({ ...base, maxResourceShare: 1.1 }, ACTION_TYPES)).toContain('Доля ресурса — от 5 до 100 %');
+    expect(validateBounds({ ...base, maxHorizonMinutes: 10 }, ACTION_TYPES)).toContain('Горизонт — от 15 до 720 мин');
   });
 
   it('предупреждение UNIT_BUSY: офицер только передаёт, командующий может принять', () => {
