@@ -49,6 +49,7 @@ export type OperationClock = Readonly<{
   nextCheckpointAt: string; checkpointIndex: number;
 }>;
 
+import type { Bounds, InitialSituationMap } from '../../scenario/initial-map';
 import type { CommandMoraleState } from '../morale/types';
 import type { ModernWarState, SkyState, TerrainOverlay } from '../modern-war/types';
 export type {
@@ -100,7 +101,8 @@ export type OperationState = Readonly<{
   rng: Readonly<{ seed: string; counter: number }>;
   journal: readonly OperationFact[];
   weather: OperationWeather | null;
-  environment: Readonly<{ snapshotId: string | null; center: LonLat }>;
+  environment?: Readonly<{ snapshotId: string; manifestSha256: string; bounds: Bounds }> | null;
+  initialMap?: InitialSituationMap | null;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;

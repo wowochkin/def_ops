@@ -27,7 +27,16 @@ function unitsInPolygon(state: OperationState, polygon: readonly LonLat[]): Comm
 
 function eventZoneCenter(state: OperationState, site: ReturnType<typeof siteForEvent>): LonLat {
   if (site) return site.center;
-  return state.environment.center;
+  const bounds = state.environment?.bounds;
+  if (bounds && bounds.length === 4) {
+    const [minLon, minLat, maxLon, maxLat] = bounds;
+    return [(minLon + maxLon) / 2, (minLat + maxLat) / 2];
+  }
+  const positions = Object.values(state.units).map(unit => unit.position);
+  if (positions.length === 0) return [0, 0];
+  const lon = positions.reduce((sum, point) => sum + point[0], 0) / positions.length;
+  const lat = positions.reduce((sum, point) => sum + point[1], 0) / positions.length;
+  return [lon, lat];
 }
 
 function sabotageTarget(

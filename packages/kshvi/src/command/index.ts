@@ -249,6 +249,8 @@ export {
   pointInPolygon,
   projectSide,
   projectTruth,
+  commandSheet,
+  sheetForSide,
   OPERATION_FACT_APPLIERS,
   OPERATION_SYSTEMS,
   advanceOperation,

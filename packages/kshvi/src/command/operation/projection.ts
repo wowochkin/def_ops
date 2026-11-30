@@ -23,6 +23,7 @@ export type SideProjection = Readonly<{
   sideId: string;
   mode: CommandMode;
   status: OperationState['status'];
+  environment: OperationState['environment'];
   clock: OperationClock;
   ownUnits: readonly CommandUnit[];
   contacts: readonly Omit<Contact, 'isFalse'>[];
@@ -64,6 +65,7 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     sideId,
     mode: state.mode,
     status: state.status,
+    environment: state.environment ?? null,
     clock: structuredClone(state.clock),
     ownUnits: Object.values(state.units)
       .filter(unit => unit.sideId === sideId)
