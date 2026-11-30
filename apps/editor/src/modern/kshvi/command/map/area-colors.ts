@@ -25,7 +25,7 @@ export const SEMANTIC_COLORS = {
   soon: '#ffb020',
 } as const;
 
-export function areaColor(area: StaffAreaId | null): string {
-  if (area === null) return COMMANDER_COLOR;
+export function areaColor(area: StaffAreaId | 'COMMANDER' | null): string {
+  if (area === null || area === 'COMMANDER') return COMMANDER_COLOR;
   return AREA_COLORS[area];
 }

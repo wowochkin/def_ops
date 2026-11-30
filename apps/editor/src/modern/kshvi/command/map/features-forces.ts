@@ -10,7 +10,7 @@ type LayerContact = Readonly<{
   source: Contact['source'];
   observedClass?: ContactClass;
 }>;
-import { markerImageId } from '../../preparation/initial-map-symbol';
+import { liveSymbolImageId } from '../../preparation/initial-map-symbol';
 import {
   ageLabel,
   ageMinutes,
@@ -92,13 +92,29 @@ function lineMidpoint(coords: readonly LonLat[]): LonLat {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
-function deadlineHm(deadlineAt: string): string {
-  const ms = Date.parse(deadlineAt);
+export function formatOperationalStamp(iso: string, timeZone: string): string {
+  const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '—:—';
-  const d = new Date(ms);
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(ms));
+  } catch {
+    return '—:—';
+  }
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? '';
+  const day = value('day');
+  const month = value('month');
+  const hour = value('hour');
+  const minute = value('minute');
+  if (!day || !month || !hour || !minute) return '—:—';
+  return `${day}.${month} ${hour}:${minute}`;
 }
 
 export function buildUnitFeatures(input: Readonly<{
@@ -117,7 +133,7 @@ export function buildUnitFeatures(input: Readonly<{
       comms: unit.comms,
       echelon: unit.echelon,
     };
-    if (symbol) properties.image = markerImageId(symbol);
+    if (symbol) properties.image = liveSymbolImageId(symbol, input.sheet.isBlue(symbol.sideId));
     const unitFeatures: GeoJSON.Feature[] = [{
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [...position] },
@@ -157,7 +173,7 @@ export function buildContactFeatures(input: Readonly<{
       isNew: minutes <= NEW_HIGHLIGHT_MINUTES,
       layer: 'ENEMY',
     };
-    if (symbol) properties.image = markerImageId(symbol);
+    if (symbol) properties.image = liveSymbolImageId(symbol, input.sheet.isBlue(symbol.sideId));
     const contactFeatures: GeoJSON.Feature[] = [{
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [...contact.position] },
@@ -209,6 +225,7 @@ export function buildObjectiveFeatures(input: Readonly<{
   objectives: SideProjection['objectives'];
   nowIso: string;
   sheet: SheetIndex;
+  timeZone?: string;
 }>): FC {
   const features: GeoJSON.Feature[] = [];
   for (const objective of input.objectives) {
@@ -223,7 +240,7 @@ export function buildObjectiveFeatures(input: Readonly<{
         id: objective.id,
         status,
         layer: 'OBJECTIVES',
-        caption: `${objective.title} · срок ${deadlineHm(objective.deadlineAt)}`,
+        caption: `${objective.title} · срок ${input.timeZone ? formatOperationalStamp(objective.deadlineAt, input.timeZone) : '—:—'}`,
       },
     });
   }

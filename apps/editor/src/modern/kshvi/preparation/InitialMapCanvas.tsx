@@ -14,6 +14,7 @@ import { defaultMapReferenceZoom } from './map-forces-sync';
 import type { WeatherRaster } from '../../weather-layer';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+export { liveSymbolImageId } from './initial-map-symbol';
 export { defaultMapReferenceZoom };
 
 /** Рисунок знака сохраняет пропорции источника: широкий линейный знак и крупная схема не искажаются. */
@@ -1149,10 +1150,6 @@ function prepareHiDpiSvg(svg: string, fallbackWidth?: number): { svg: string; lo
     return { svg: hiSvg, logicalWidth };
   }
   return { svg, logicalWidth };
-}
-
-export function liveSymbolImageId(symbol: import('../../../../../../packages/kshvi/src/scenario/initial-map').MapSymbolUse, blue: boolean): string {
-  return `${markerImageId(symbol)}:${blue ? 'blue' : 'orig'}`;
 }
 
 export type MapReadyTools = Readonly<{ fitSheet(): void; lib: typeof import('maplibre-gl'); font: string[] | null }>;

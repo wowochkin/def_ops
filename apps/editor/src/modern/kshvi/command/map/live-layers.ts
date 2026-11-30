@@ -80,6 +80,20 @@ const orderWidth: ExpressionSpecification = [
 
 const orderOpacity: ExpressionSpecification = ['case', ['==', ['get', 'superseded'], true], 0.35, 1];
 
+function layerIs(layer: string): ExpressionSpecification {
+  return ['==', ['get', 'layer'], layer];
+}
+
+function zonePair(idPrefix: string, owner: OperationLayerId, layer: string): LiveLayerSpec[] {
+  const filter: ExpressionSpecification = ['all', ['==', ['geometry-type'], 'Polygon'], layerIs(layer)];
+  return [
+    { owner, spec: { id: `${idPrefix}-fill`, type: 'fill', source: 'kshvi-live-zones', filter,
+      paint: { 'fill-color': zoneFill, 'fill-opacity': 0.25 } } },
+    { owner, spec: { id: `${idPrefix}-outline`, type: 'line', source: 'kshvi-live-zones', filter,
+      paint: { 'line-color': zoneOutline, 'line-width': zoneWidth } } },
+  ];
+}
+
 function labelLayout(font: string[] | null): LayerSpecification['layout'] {
   return font ? {
     'text-font': font,
@@ -96,11 +110,17 @@ function labelLayout(font: string[] | null): LayerSpecification['layout'] {
 export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] {
   return [
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-circles', type: 'circle', source: 'kshvi-live-units',
-      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']]], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], layerIs('OWN_FORCES')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-icons', type: 'symbol', source: 'kshvi-live-units',
-      filter: ['has', 'image'], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
+      filter: ['all', ['has', 'image'], layerIs('OWN_FORCES')], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-labels', type: 'symbol', source: 'kshvi-live-units',
-      filter: ['has', 'caption'], layout: labelLayout(font), paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+      filter: ['all', ['has', 'caption'], layerIs('OWN_FORCES')], layout: labelLayout(font), paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-circles', type: 'circle', source: 'kshvi-live-units',
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], layerIs('SUPPLY')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
+    { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-icons', type: 'symbol', source: 'kshvi-live-units',
+      filter: ['all', ['has', 'image'], layerIs('SUPPLY')], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
+    { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-labels', type: 'symbol', source: 'kshvi-live-units',
+      filter: ['all', ['has', 'caption'], layerIs('SUPPLY')], layout: labelLayout(font), paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
     { owner: 'COMMS', spec: { id: 'kshvi-live-comms-ring', type: 'line', source: 'kshvi-live-units',
       filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'role'], 'comms-ring']],
       paint: {
@@ -110,7 +130,10 @@ export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] 
         'line-dasharray': [3, 2],
       } } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-selected', type: 'circle', source: 'kshvi-live-units',
-      filter: ['==', ['get', 'id'], ''],
+      filter: ['all', layerIs('OWN_FORCES'), ['==', ['get', 'id'], '']],
+      paint: { 'circle-radius': 18, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 4, 'circle-stroke-color': '#ffffff' } } },
+    { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-selected', type: 'circle', source: 'kshvi-live-units',
+      filter: ['all', layerIs('SUPPLY'), ['==', ['get', 'id'], '']],
       paint: { 'circle-radius': 18, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 4, 'circle-stroke-color': '#ffffff' } } },
     { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-icons', type: 'symbol', source: 'kshvi-live-contacts',
       filter: ['has', 'image'],
@@ -139,16 +162,18 @@ export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] 
         'circle-stroke-color': SEMANTIC_COLORS.enemy,
       } } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-routes', type: 'line', source: 'kshvi-live-routes',
+      filter: layerIs('OWN_FORCES'),
       paint: { 'line-color': SEMANTIC_COLORS.own, 'line-width': LIVE_MIN_LINE_PX, 'line-opacity': 0.85 } } },
-    { owner: 'MINES', spec: { id: 'kshvi-live-zones-fill', type: 'fill', source: 'kshvi-live-zones',
-      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['in', ['get', 'kind'], ['literal', ['COVER', 'GAP']]]]],
-      paint: { 'fill-color': zoneFill, 'fill-opacity': 0.25 } } },
+    { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-routes', type: 'line', source: 'kshvi-live-routes',
+      filter: layerIs('SUPPLY'),
+      paint: { 'line-color': SEMANTIC_COLORS.own, 'line-width': LIVE_MIN_LINE_PX, 'line-opacity': 0.85 } } },
+    ...zonePair('kshvi-live-zones', 'MINES', 'MINES'),
     { owner: 'MINES', spec: { id: 'kshvi-live-zones-mines-hatch', type: 'circle', source: 'kshvi-live-zones',
-      filter: ['in', ['get', 'kind'], ['literal', ['MINEFIELD_KNOWN', 'MINEFIELD_SUSPECTED', 'MINEFIELD_REVEALED']]],
+      filter: ['all', layerIs('MINES'), ['in', ['get', 'kind'], ['literal', ['MINEFIELD_KNOWN', 'MINEFIELD_SUSPECTED', 'MINEFIELD_REVEALED']]]],
       paint: { 'circle-radius': 2, 'circle-color': '#e03131', 'circle-opacity': 0.6, 'circle-pitch-alignment': 'map' } } },
-    { owner: 'MINES', spec: { id: 'kshvi-live-zones-outline', type: 'line', source: 'kshvi-live-zones',
-      filter: ['==', ['geometry-type'], 'Polygon'],
-      paint: { 'line-color': zoneOutline, 'line-width': zoneWidth } } },
+    ...zonePair('kshvi-live-flood', 'FLOOD', 'FLOOD'),
+    ...zonePair('kshvi-live-exclusion', 'EXCLUSION', 'EXCLUSION'),
+    ...zonePair('kshvi-live-infrastructure', 'INFRASTRUCTURE', 'INFRASTRUCTURE'),
     { owner: 'AIR_DEFENSE', spec: { id: 'kshvi-live-ad-cover', type: 'fill', source: 'kshvi-live-zones',
       filter: ['==', ['get', 'kind'], 'COVER'],
       paint: { 'fill-color': 'rgba(80, 200, 120, 0.25)' } } },
@@ -205,6 +230,12 @@ export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] 
     { owner: 'OBJECTIVES', spec: { id: 'kshvi-live-objectives-labels', type: 'symbol', source: 'kshvi-live-objectives',
       filter: ['has', 'caption'], layout: labelLayout(font),
       paint: { 'text-color': objectiveColor, 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: null, spec: { id: 'kshvi-live-pick-fill', type: 'fill', source: 'kshvi-live-pick',
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.25 } } },
+    { owner: null, spec: { id: 'kshvi-live-pick-outline', type: 'line', source: 'kshvi-live-pick',
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'line-color': ['get', 'color'], 'line-width': LIVE_MIN_LINE_PX } } },
     { owner: null, spec: { id: 'kshvi-live-pick-line', type: 'line', source: 'kshvi-live-pick',
       filter: ['any', ['==', ['get', 'kind'], 'line'], ['==', ['get', 'kind'], 'rubber-band'], ['==', ['geometry-type'], 'LineString']],
       paint: { 'line-color': ['get', 'color'], 'line-width': LIVE_MIN_LINE_PX } } },
@@ -265,7 +296,9 @@ export function installLiveLayers(canvas: MapLibreMap, font: string[] | null): L
   }
 
   function setSelected(unitId: string | null): void {
-    canvas.setFilter('kshvi-live-selected', ['==', ['get', 'id'], unitId ?? '']);
+    const id = unitId ?? '';
+    canvas.setFilter('kshvi-live-selected', ['all', ['==', ['get', 'layer'], 'OWN_FORCES'], ['==', ['get', 'id'], id]]);
+    canvas.setFilter('kshvi-live-supply-selected', ['all', ['==', ['get', 'layer'], 'SUPPLY'], ['==', ['get', 'id'], id]]);
   }
 
   function setPulse(radiusPx: number): void {

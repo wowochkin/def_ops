@@ -1,4 +1,4 @@
-import type { LonLat, SideProjection, StaffAreaId } from '@def-ops/kshvi/command';
+import type { LonLat, SideProjection } from '@def-ops/kshvi/command';
 import { STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import {
@@ -19,21 +19,14 @@ import {
   type MapReadyTools,
 } from '../../preparation/InitialMapCanvas';
 import type { CommandBus, CommandBusMsg } from '../command-bus';
-import { areaColor, AREA_COLORS } from '../map/area-colors';
-
-function hexToCssRgb(hex: string): string {
-  if (hex.startsWith('rgb')) return hex;
-  const raw = hex.replace('#', '');
-  const r = Number.parseInt(raw.slice(0, 2), 16);
-  const g = Number.parseInt(raw.slice(2, 4), 16);
-  const b = Number.parseInt(raw.slice(4, 6), 16);
-  return `rgb(${r}, ${g}, ${b})`;
-}
+import { areaColor } from '../map/area-colors';
+import type { RoomArea } from '../room-types';
 import {
   buildContactFeatures,
   buildObjectiveFeatures,
   buildRouteFeatures,
   buildUnitFeatures,
+  formatOperationalStamp,
 } from '../map/features-forces';
 import {
   buildMovingAreaFeatures,
@@ -77,11 +70,30 @@ import {
 import { buildWeatherRasters } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
-import { formatCommandClock } from './screen-common';
 import './operation-map.css';
 
+function hexToCssRgb(hex: string): string {
+  if (hex.startsWith('rgb')) return hex;
+  const raw = hex.replace('#', '');
+  const r = Number.parseInt(raw.slice(0, 2), 16);
+  const g = Number.parseInt(raw.slice(2, 4), 16);
+  const b = Number.parseInt(raw.slice(4, 6), 16);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function ghostBorder(area: RoomArea | null): string | null {
+  if (!area) return null;
+  const hex = areaColor(area);
+  if (!hex) return null;
+  return hexToCssRgb(hex);
+}
+
+function focusLabel(area: RoomArea): string {
+  return area === 'COMMANDER' ? 'Командир' : STAFF_AREA_LABELS[area];
+}
+
 const bootedRoomSelection = new Set<string>();
-const sessionFocusArea = new Map<string, StaffAreaId>();
+const sessionFocusArea = new Map<string, RoomArea>();
 
 export function resetOperationMapBootForTests(): void {
   bootedRoomSelection.clear();
@@ -117,7 +129,7 @@ export function OperationMapScreen(props: Readonly<{
     pick: null as PickState | null,
     selectedUnitId: null as string | null,
     openDraftId: null as string | null,
-    focusArea: null as StaffAreaId | null,
+    focusArea: null as RoomArea | null,
     bounds: [0, 0, 0, 0] as [number, number, number, number],
     sheetIndex: buildSheetIndex(null),
     pickCursor: null as LonLat | null,
@@ -129,14 +141,14 @@ export function OperationMapScreen(props: Readonly<{
       weatherField: MapWeatherField;
       selectedUnitId: string | null;
       openDraftId: string | null;
-      focusArea: StaffAreaId | null;
+      focusArea: RoomArea | null;
       pick: PickState | null;
     }>, action:
       | { type: 'toggle'; id: Parameters<typeof toggleLayer>[1] }
       | { type: 'weather'; field: MapWeatherField }
       | { type: 'select'; unitId: string | null }
       | { type: 'draft'; id: string | null }
-      | { type: 'focus'; area: StaffAreaId }
+      | { type: 'focus'; area: RoomArea }
       | { type: 'pick'; pick: PickState | null }) => {
       switch (action.type) {
         case 'toggle':
@@ -225,19 +237,19 @@ export function OperationMapScreen(props: Readonly<{
 
   const openDraftRef = useRef(ui.openDraftId);
   openDraftRef.current = ui.openDraftId;
+  const timeZone = snapshotState.status === 'ready' ? snapshotState.snapshot.operationalTime?.timeZone : undefined;
 
   const applyTickLayers = useCallback((projection: SideProjection) => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    const nowMs = Date.parse(projection.clock.now.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
-    tickWallMsRef.current = performance.now();
-    runtime.motionBook = retarget(runtime.motionBook, projection.ownUnits, nowMs);
+    const wallMs = performance.now();
+    runtime.motionBook = retarget(runtime.motionBook, projection.ownUnits, wallMs);
     const data = readMapLayerData(projection);
     const areaInputs = [
       ...data.skyAreas.map(a => ({ id: a.id, ring: a.ring })),
       ...data.ew.map(a => ({ id: a.id, ring: a.ring })),
     ];
-    runtime.areaBook = retargetAreas(runtime.areaBook, areaInputs, nowMs);
+    runtime.areaBook = retargetAreas(runtime.areaBook, areaInputs, wallMs);
     const { handle } = runtime;
     const sheetIndex = liveState.current.sheetIndex;
     handle.setData('contacts', buildContactFeatures({
@@ -256,9 +268,10 @@ export function OperationMapScreen(props: Readonly<{
       objectives: projection.objectives,
       nowIso: projection.clock.now,
       sheet: sheetIndex,
+      timeZone,
     }));
     handle.raise();
-  }, []);
+  }, [timeZone]);
 
   useEffect(() => {
     if (!props.projection || !runtimeRef.current) return;
@@ -269,7 +282,6 @@ export function OperationMapScreen(props: Readonly<{
   }, [ui.openDraftId, props.projection?.decisions, props.projection]);
 
   const lastTickRef = useRef<number | null>(null);
-  const tickWallMsRef = useRef(0);
   useEffect(() => {
     if (!props.projection || snapshotState.status !== 'ready') return;
     const tick = props.projection.clock.tick;
@@ -300,8 +312,9 @@ export function OperationMapScreen(props: Readonly<{
     }
   }, [props.bus]);
 
-  const cancelPickSession = useCallback((requestId: string) => {
-    props.bus.send({ type: 'pickCancelled', requestId });
+  const leavePick = useCallback((requestId: string) => {
+    const pick = liveState.current.pick;
+    if (!pick || pick.requestId !== requestId) return;
     liveState.current.pick = null;
     dispatch({ type: 'pick', pick: null });
     const runtime = runtimeRef.current;
@@ -310,7 +323,12 @@ export function OperationMapScreen(props: Readonly<{
       runtime.doubleClickZoomDisabled = false;
       runtime.map.getCanvas().style.cursor = '';
     }
-  }, [props.bus]);
+  }, []);
+
+  const cancelPickSession = useCallback((requestId: string) => {
+    props.bus.send({ type: 'pickCancelled', requestId });
+    leavePick(requestId);
+  }, [leavePick, props.bus]);
 
   const onMapReadyImpl = useCallback((canvas: MapLibreMap, tools: MapReadyTools) => {
     canvas.dragRotate.disable();
@@ -336,7 +354,12 @@ export function OperationMapScreen(props: Readonly<{
         return;
       }
       const features = canvas.queryRenderedFeatures([event.point.x, event.point.y], {
-        layers: ['kshvi-live-units-circles', 'kshvi-live-units-icons'],
+        layers: [
+          'kshvi-live-units-circles',
+          'kshvi-live-units-icons',
+          'kshvi-live-supply-circles',
+          'kshvi-live-supply-icons',
+        ],
       });
       const hit = features.find(f => typeof f.properties?.id === 'string');
       if (!hit) return;
@@ -377,10 +400,9 @@ export function OperationMapScreen(props: Readonly<{
         const projection = state.projection;
         const runtime = runtimeRef.current;
         if (!projection || !runtime) return;
-        const tickBase = Date.parse(projection.clock.now.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
-        const motionNow = tickBase + Math.max(0, performance.now() - tickWallMsRef.current);
-        const positions = sampleBook(runtime.motionBook, motionNow);
-        const rings = sampleAreas(runtime.areaBook, motionNow);
+        const wallMs = performance.now();
+        const positions = sampleBook(runtime.motionBook, wallMs);
+        const rings = sampleAreas(runtime.areaBook, wallMs);
         const data = readMapLayerData(projection);
         runtime.handle.setData('units', buildUnitFeatures({
           units: projection.ownUnits,
@@ -426,12 +448,13 @@ export function OperationMapScreen(props: Readonly<{
       applyTickLayers(props.projection);
     }
     props.registerMap?.(canvas);
-    requestAnimationFrame(() => {
-      canvas.resize();
+    const resizeFrame = requestAnimationFrame(() => {
+      if (typeof canvas.resize === 'function') canvas.resize();
     });
     setMapReady(true);
 
     return () => {
+      cancelAnimationFrame(resizeFrame);
       setMapReady(false);
       canvas.off('click', mapClick);
       canvas.off('dblclick', mapDblClick);
@@ -453,7 +476,7 @@ export function OperationMapScreen(props: Readonly<{
     if (bootedRoomSelection.has(bootKey)) return;
     bootedRoomSelection.add(bootKey);
     const selection = readRoomSelection(props.projection.sessionId, props.projection.sideId);
-    const area = selection.focusedArea as StaffAreaId;
+    const area = selection.focusedArea;
     sessionFocusArea.set(focusStoreKey(props.projection.sessionId, props.projection.sideId), area);
     liveState.current.focusArea = area;
     dispatch({ type: 'focus', area });
@@ -461,6 +484,10 @@ export function OperationMapScreen(props: Readonly<{
 
   useEffect(() => {
     return props.bus.on((msg: CommandBusMsg) => {
+      if (msg.type === 'cancelPick') {
+        leavePick(msg.requestId);
+        return;
+      }
       if (msg.type === 'pickOnMap') {
         const pick = startPick(msg.requestId, msg.kind);
         liveState.current.pick = pick;
@@ -497,7 +524,7 @@ export function OperationMapScreen(props: Readonly<{
         dispatch({ type: 'draft', id: msg.decisionId });
       }
     });
-  }, [props.bus]);
+  }, [leavePick, props.bus]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -538,17 +565,18 @@ export function OperationMapScreen(props: Readonly<{
   }, [cancelPickSession, finishPickSession]);
 
   useEffect(() => {
-    if (!ui.pick || !ghostRef.current || !ui.focusArea) return;
-    ghostRef.current.style.borderColor = hexToCssRgb(AREA_COLORS[ui.focusArea]);
+    if (!ui.pick || !ghostRef.current) return;
+    const border = ghostBorder(ui.focusArea);
+    if (!border) return;
+    ghostRef.current.style.borderColor = border;
   }, [ui.pick, ui.focusArea]);
 
   const onContainerMove = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (!ui.pick || !ghostRef.current) return;
     const el = ghostRef.current;
     el.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
-    if (ui.focusArea) {
-      el.style.borderColor = hexToCssRgb(AREA_COLORS[ui.focusArea]);
-    }
+    const border = ghostBorder(ui.focusArea);
+    if (border) el.style.borderColor = border;
   }, [ui.pick, ui.focusArea]);
 
   const showMap = snapshotState.status === 'ready' && strippedSheet && fullSheet !== 'error';
@@ -569,7 +597,9 @@ export function OperationMapScreen(props: Readonly<{
         aria-live="polite"
         data-testid={mapReady && showMap ? 'operation-map-ready' : undefined}
       >
-        {props.projection && <span className="kshvi-opmap__badge">{formatCommandClock(props.projection)}</span>}
+        {props.projection && timeZone && (
+          <span className="kshvi-opmap__badge">{`Оперативное время: ${formatOperationalStamp(props.projection.clock.now, timeZone)}`}</span>
+        )}
         {props.projection && (
           <span className="kshvi-opmap__badge">темп {props.projection.clock.tempo} мин за минуту</span>
         )}
@@ -579,7 +609,7 @@ export function OperationMapScreen(props: Readonly<{
             className="kshvi-opmap__badge"
             style={{ borderColor: areaColor(ui.focusArea), color: areaColor(ui.focusArea) }}
           >
-            Область: {STAFF_AREA_LABELS[ui.focusArea]}
+            Область: {focusLabel(ui.focusArea)}
           </span>
         )}
         {mapReady && showMap && (

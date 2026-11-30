@@ -122,7 +122,11 @@ export function pickPreviewFeatures(state: PickState | null, cursor: LonLat | nu
   return { type: 'FeatureCollection', features };
 }
 
-export function pickHint(state: PickState, area: StaffAreaId | null): string {
+function focusName(area: StaffAreaId | 'COMMANDER'): string {
+  return area === 'COMMANDER' ? 'Командир' : STAFF_AREA_LABELS[area];
+}
+
+export function pickHint(state: PickState, area: StaffAreaId | 'COMMANDER' | null): string {
   if (state.kind === 'POINT') {
     return 'Отметьте точку. Esc — отмена';
   }
@@ -131,6 +135,6 @@ export function pickHint(state: PickState, area: StaffAreaId | null): string {
   const keys = 'Enter — завершить, Backspace — убрать точку, Esc — отмена';
   const progress = `${state.points.length} из ${min} точек минимум`;
   const action = `отметьте ${verb} — ${progress}. ${keys}`;
-  if (area) return `${STAFF_AREA_LABELS[area]}: ${action}`;
+  if (area) return `${focusName(area)}: ${action}`;
   return action.charAt(0).toUpperCase() + action.slice(1);
 }

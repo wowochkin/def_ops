@@ -19,3 +19,8 @@ export function editedSymbol(definition: SymbolDefinition, usage: MapSymbolUse, 
 export function markerImageId(usage: MapSymbolUse): string {
   return `kshvi-symbol:${usage.id}:${hashCanonical({ version: usage.version, labels: usage.labels ?? {}, styles: usage.inscriptionStyles ?? {} })}`;
 }
+
+/** Тот же ключ, под которым `ensureSymbolImages` кладёт образ в карту. */
+export function liveSymbolImageId(symbol: MapSymbolUse, blue: boolean): string {
+  return `${markerImageId(symbol)}:${blue ? 'blue' : 'orig'}`;
+}

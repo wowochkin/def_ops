@@ -340,7 +340,11 @@ describe('экран 2: живая карта', () => {
     await waitFor(() => expect(canvasStub.readyCalls).toBe(1));
     const map = fakeCanvas();
     room.send({ type: 'selectUnit', unitId: 'u2' });
-    await waitFor(() => expect(map.filterOf('kshvi-live-selected')).toEqual(['==', ['get', 'id'], 'u2']));
+    await waitFor(() => expect(map.filterOf('kshvi-live-selected')).toEqual([
+      'all',
+      ['==', ['get', 'layer'], 'OWN_FORCES'],
+      ['==', ['get', 'id'], 'u2'],
+    ]));
     expect(map.flyTo ?? map.jumpTo ?? map.easeTo).toBeUndefined();
   });
 

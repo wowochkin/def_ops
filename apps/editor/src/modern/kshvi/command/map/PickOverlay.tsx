@@ -1,10 +1,10 @@
-import type { StaffAreaId } from '@def-ops/kshvi/command';
 import type { JSX, RefObject } from 'react';
+import type { RoomArea } from '../room-types';
 import { pickHint, type PickState } from './pick-session';
 
 export function PickOverlay(props: Readonly<{
   state: PickState | null;
-  area: StaffAreaId | null;
+  area: RoomArea | null;
   ghostRef: RefObject<HTMLDivElement | null>;
 }>): JSX.Element | null {
   if (!props.state) return null;
