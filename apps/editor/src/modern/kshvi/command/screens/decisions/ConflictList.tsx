@@ -17,7 +17,7 @@ function kindLabel(kind: ConflictKind): string {
 
 function shortForecast(decision: AssembledDecision): string {
   const forecast = decision.forecast;
-  if (!forecast) return 'прогноз неизвестен';
+  if (!forecast) return 'неизвестно';
   return `${Math.round(forecast.successProbability * 100)} % · ${forecast.lossesPersonnel} чел. · ${forecast.durationMinutes} мин`;
 }
 
