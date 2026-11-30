@@ -6,7 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { CommandMode } from '@def-ops/kshvi/command';
+import type { AssembledDecision, CommandMode, DecisionCommand, SideProjection } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -24,6 +24,13 @@ import { clearSessionCsrf, readSessionCsrf, saveSessionCsrf } from './session-cs
 export type ExercisePurpose = 'planned' | 'special' | 'inspection' | 'research' | 'exposition' | 'custom';
 export type ExerciseScale = 'tactical' | 'operational' | 'strategic' | 'custom';
 export type ExerciseState = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'SEALED' | 'CANCELLED' | 'ARCHIVED';
+export type CommandDecisionResult = Readonly<{
+  decisionId: string | null;
+  status: AssembledDecision['status'] | null;
+  seq: number;
+  idempotent: boolean;
+}>;
+
 export type ExerciseValidation = 'NOT_RUN' | 'OK' | 'WARNING' | 'ERROR';
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -212,6 +219,9 @@ export interface KshviClient {
   createSession(exerciseId: string, input: { revision: number; commandMode?: CommandMode }): Promise<ExerciseSession>;
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
+  commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection>;
+  commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
+  commandDecision(exerciseId: string, sessionId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord>;
   approveAssessment(exerciseId: string, sessionId: string, input: { finalAssessment: string; comment: string; idempotencyKey: string }): Promise<AssessmentRecord>;
@@ -257,9 +267,10 @@ export class ExerciseClient implements KshviClient {
     this.extraHeaders = options.headers ?? (() => ({}));
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown, extraHeaders: Readonly<Record<string, string>> = {}): Promise<T> {
     const headers: Record<string, string> = {
       ...this.extraHeaders(),
+      ...extraHeaders,
       'X-Source-System': 'kshvi-editor',
       'X-CSRF-Token': this.sessionCsrfToken || this.csrfToken(),
     };
@@ -412,6 +423,19 @@ export class ExerciseClient implements KshviClient {
   projection(exerciseId: string, sessionId: string, perspective: 'PARTICIPANT' | 'TRUTH' = 'PARTICIPANT'): Promise<SessionProjectionDto> {
     const query = new URLSearchParams({ perspective });
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/projection?${query}`);
+  }
+  commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection> {
+    const query = new URLSearchParams({ side: sideId });
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/projection?${query}`);
+  }
+  commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string {
+    const query = new URLSearchParams({ side: sideId });
+    return `${this.baseUrl}/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/stream?${query}`;
+  }
+  commandDecision(exerciseId: string, sessionId: string, command: DecisionCommand): Promise<CommandDecisionResult> {
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/decisions`, command, {
+      'Idempotency-Key': crypto.randomUUID(),
+    });
   }
   replay(exerciseId: string, sessionId: string, input: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' } = {}): Promise<ReplayFrame> {
     const query = new URLSearchParams({ cursor: String(input.cursor ?? 0), perspective: input.perspective ?? 'PARTICIPANT' });
