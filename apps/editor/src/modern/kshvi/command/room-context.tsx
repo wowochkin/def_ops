@@ -42,10 +42,10 @@ export function useCommandRoomView(
   const queue = useMemo(
     () =>
       createDecisionQueue(
-        (command) => client.commandDecision(ref.exerciseId, ref.sessionId, command),
+        (command) => client.commandDecision(ref.exerciseId, ref.sessionId, ref.sideId, command),
         setPendingSaves,
       ),
-    [client, ref.exerciseId, ref.sessionId],
+    [client, ref.exerciseId, ref.sessionId, ref.sideId],
   );
 
   return useMemo(

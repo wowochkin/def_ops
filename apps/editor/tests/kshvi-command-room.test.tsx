@@ -366,6 +366,61 @@ it('офицер без назначения: панели только для �
   expect(commandDecision).not.toHaveBeenCalled();
 });
 
+it('заголовок показывает название стороны', async () => {
+  render(<CommandRoom {...roomProps({ sideTitle: 'Синие' })} />);
+  await flush();
+  expect(screen.getByText(/сторона Синие/)).toBeTruthy();
+  expect(screen.queryByText(/сторона blue/)).toBeNull();
+});
+
+it('focusScreen с бокового окна фокусирует окно в главном', async () => {
+  const windows = fakeWindows();
+  const [mainBus, sideBus] = memoryCommandBus();
+  render(<CommandRoom {...roomProps({ bus: mainBus, windows })} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  windows.focus.mockClear();
+  sideBus.send({ type: 'focusScreen', screen: 2 });
+  sideBus.send({ type: 'focusScreen', screen: 3 });
+  sideBus.send({ type: 'focusScreen', screen: 1 });
+  expect(windows.focus).toHaveBeenCalledWith(2);
+  expect(windows.focus).toHaveBeenCalledWith(3);
+  expect(windows.focus).toHaveBeenCalledWith(1);
+});
+
+it('нет доступа до первой проекции заменяет экран', async () => {
+  render(<CommandRoom {...roomProps({ feed: liveFeed(sideProjection(1), 'DENIED') })} />);
+  await flush();
+  expect(screen.getByText('Нет доступа к стороне.')).toBeTruthy();
+  expect(screen.queryByText(/Подключение к операции/)).toBeNull();
+  expect(screen.queryByTestId('command-screen-1')).toBeNull();
+});
+
+it('нет доступа после кадра очищает проекцию', async () => {
+  vi.useFakeTimers();
+  let calls = 0;
+  const feed: Partial<ProjectionFeedDeps> = {
+    expectedSessionId: 's1',
+    load: async () => {
+      calls += 1;
+      if (calls > 1) throw new KshviHttpError(403, 'Нет доступа');
+      return sideProjection(4);
+    },
+    open: () => noopSource(),
+  };
+  render(<CommandRoom {...roomProps({ feed })} />);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByTestId('command-screen-1')).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000);
+  });
+  expect(screen.getByText('Нет доступа к стороне.')).toBeTruthy();
+  expect(screen.queryByTestId('command-screen-1')).toBeNull();
+});
+
 it('в комнате нет паузы, скорости и скачка', async () => {
   render(<CommandRoom {...roomProps()} />);
   await flush();

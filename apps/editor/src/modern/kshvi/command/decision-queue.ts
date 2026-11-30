@@ -39,7 +39,7 @@ export function createDecisionQueue(
     lanes.set(key, step.catch(() => {}));
 
     tracked.add(step);
-    void step.finally(() => tracked.delete(step));
+    void step.catch(() => {}).finally(() => tracked.delete(step));
     return step;
   };
 

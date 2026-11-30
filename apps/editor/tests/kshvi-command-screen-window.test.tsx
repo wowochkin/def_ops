@@ -112,6 +112,43 @@ it('сигнал области от соседнего окна виден в �
   expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
 });
 
+it('кадр проекции не заменяет область, которую уже задала шина', async () => {
+  const [mainBus, windowBus] = memoryCommandBus();
+  const view = render(
+    <CommandScreenWindow windowRef={ref(2)} client={fakeClient()} bus={windowBus} feed={liveFeed(sideProjection(1))} />,
+  );
+  await flush();
+  mainBus.send({ type: 'focusArea', area: 'FIRES' });
+  await flush();
+  await screen.findByTestId('command-screen-2');
+  expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
+  view.rerender(
+    <CommandScreenWindow windowRef={ref(2)} client={fakeClient()} bus={windowBus} feed={liveFeed(sideProjection(2))} />,
+  );
+  await flush();
+  expect(document.querySelector('[data-focused-area="FIRES"]')).toBeTruthy();
+});
+
+it('зеркало области читается один раз: следующий кадр его не перечитывает', async () => {
+  sessionStorage.setItem(
+    'def_ops.command.selection:s1:blue',
+    JSON.stringify({ focusedArea: 'LOGISTICS', draftByArea: {}, selectedUnitId: null }),
+  );
+  const [, windowBus] = memoryCommandBus();
+  const view = render(
+    <CommandScreenWindow windowRef={ref(2)} client={fakeClient()} bus={windowBus} feed={liveFeed(sideProjection(1))} />,
+  );
+  await flush();
+  await screen.findByTestId('command-screen-2');
+  expect(document.querySelector('[data-focused-area="LOGISTICS"]')).toBeTruthy();
+  sessionStorage.clear();
+  view.rerender(
+    <CommandScreenWindow windowRef={ref(2)} client={fakeClient()} bus={windowBus} feed={liveFeed(sideProjection(2))} />,
+  );
+  await flush();
+  expect(document.querySelector('[data-focused-area="LOGISTICS"]')).toBeTruthy();
+});
+
 it('focusScreen для своего экрана вызывает window.focus, для чужого — нет', async () => {
   const focus = vi.spyOn(window, 'focus').mockImplementation(() => window);
   const [mainBus, windowBus] = memoryCommandBus();

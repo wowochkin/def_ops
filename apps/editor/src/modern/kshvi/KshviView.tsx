@@ -783,11 +783,13 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
             </section>;
           }
           if (route === 'COMMAND_ROOM' && roomSideId) {
+            const sideTitle = commandPlayableSides(selectedExercise).find(side => side.sideId === roomSideId)?.title ?? roomSideId;
             return <CommandRoom
               client={client}
               exerciseId={selectedExercise.id}
               session={session}
               sideId={roomSideId}
+              sideTitle={sideTitle}
               userId={serverUserId}
               role={role}
               authorities={authorities}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeAll, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { AssembledDecision, DecisionCommand, StaffAreaId } from '@def-ops/kshvi/command';
 import { STAFF_AREAS } from '@def-ops/kshvi/command';
 import { createDecisionQueue } from '../src/modern/kshvi/command/decision-queue';
@@ -15,10 +15,6 @@ import {
   type RoomSignals,
 } from '../src/modern/kshvi/command/room-signals';
 import { sideProjection } from './kshvi-command-fixtures';
-
-beforeAll(() => {
-  process.on('unhandledRejection', () => {});
-});
 
 const withDraft = (area: StaffAreaId, id = 'd1', status: AssembledDecision['status'] = 'DRAFT') =>
   sideProjection(3, {
@@ -65,6 +61,29 @@ it('сервер больше не держит черновик — зерка�
   const next = reconcileSelection(stale, withDraft('FIRES', 'd1', 'PROPOSED'));
   expect(next.draftByArea.FIRES).toBeUndefined();
   expect(next.selectedUnitId).toBeNull();
+});
+
+it('запись черновика одной области не стирает черновики остальных', () => {
+  writeRoomSelection('s1', 'blue', { focusedArea: 'FIRES', draftByArea: { FIRES: 'd1' }, selectedUnitId: null });
+  writeRoomSelection('s1', 'blue', {
+    focusedArea: 'LOGISTICS',
+    draftByArea: { LOGISTICS: 'd2' },
+    selectedUnitId: 'u9',
+  });
+  const back = readRoomSelection('s1', 'blue');
+  expect(back.focusedArea).toBe('LOGISTICS');
+  expect(back.draftByArea.FIRES).toBe('d1');
+  expect(back.draftByArea.LOGISTICS).toBe('d2');
+  expect(back.selectedUnitId).toBe('u9');
+});
+
+it('сверка отбрасывает id, собранный другой областью, и оставляет свой', () => {
+  const next = reconcileSelection(
+    { focusedArea: 'LOGISTICS', draftByArea: { FIRES: 'd1', LOGISTICS: 'd1' }, selectedUnitId: null },
+    withDraft('FIRES', 'd1'),
+  );
+  expect(next.draftByArea.FIRES).toBe('d1');
+  expect(next.draftByArea.LOGISTICS).toBeUndefined();
 });
 
 it('битая запись в sessionStorage — выбор по умолчанию', () => {

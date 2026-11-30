@@ -196,7 +196,7 @@ export function createProjectionFeed(deps: ProjectionFeedDeps): ProjectionFeed {
       if (isAccessDenied(err)) {
         closeSource();
         clearAllTimers();
-        patch({ link: 'DENIED' });
+        patch({ link: 'DENIED', projection: null });
         return false;
       }
       patch({ link: 'RECONNECTING' });

@@ -30,6 +30,7 @@ export function CommandRoom(
     exerciseId: string;
     session: ExerciseSession;
     sideId: string;
+    sideTitle?: string;
     userId: string;
     role: string;
     authorities: readonly string[];
@@ -102,13 +103,13 @@ export function CommandRoom(
         bus.send({ type: 'assignment', assignment });
         return;
       }
-      if (msg.type === 'focusScreen' && msg.screen === 1) {
-        window.focus();
+      if (msg.type === 'focusScreen') {
+        void windows.focus(msg.screen);
       }
       if (msg.type === 'assignment') setAssignment(msg.assignment);
       setSignals((state) => roomSignalsReducer(state, msg));
     });
-  }, [assignment, bus]);
+  }, [assignment, bus, windows]);
 
   useEffect(() => {
     if (!projection) return;
@@ -236,11 +237,13 @@ export function CommandRoom(
         <header className="command-room__header">
           <h1>Командная комната</h1>
           <p className="command-room__meta">
-            {COMMAND_MODE_LABELS[mode]} · сторона {props.sideId}
+            {COMMAND_MODE_LABELS[mode]} · сторона {props.sideTitle ?? props.sideId}
           </p>
         </header>
         <main className="command-room__main">
-          {screenProps ? (
+          {link === 'DENIED' ? (
+            <p className="command-room__connecting">Нет доступа к стороне.</p>
+          ) : screenProps ? (
             <IndicatorsScreen {...screenProps} />
           ) : (
             <p className="command-room__connecting">Подключение к операции…</p>

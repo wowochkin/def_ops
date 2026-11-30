@@ -16,14 +16,17 @@ async function mount(full = false) {
   const { commandWindowRef } = await import('./modern/kshvi/command/command-windows');
   const commandRef = commandWindowRef(location.search);
   if (commandRef) {
-    const [{ CommandScreenWindow }, { ExerciseClient }] = await Promise.all([
+    const [{ CommandScreenWindow }, { ExerciseClient }, { readSessionCsrf }] = await Promise.all([
       import('./modern/kshvi/command/CommandScreenWindow'),
       import('./modern/kshvi/kshvi-api'),
+      import('./modern/kshvi/session-csrf'),
     ]);
     let firstRun = false;
     try { firstRun = IN_APP && localStorage.getItem(PORTABLE_SETUP_KEY) !== '1'; } catch { firstRun = IN_APP; }
     const wrap = (view: import('react').ReactNode) => <PortableGate firstRun={firstRun} startupError={stressWarning}>{view}</PortableGate>;
-    root.render(wrap(<CommandScreenWindow windowRef={commandRef} client={new ExerciseClient()} />));
+    root.render(wrap(
+      <CommandScreenWindow windowRef={commandRef} client={new ExerciseClient({ csrfToken: () => readSessionCsrf() })} />,
+    ));
     return;
   }
   const primary = (expoWindowIndex(location.search) ?? 0) === 0;

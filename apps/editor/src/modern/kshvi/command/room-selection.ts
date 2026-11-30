@@ -53,7 +53,13 @@ export function readRoomSelection(sessionId: string, sideId: string): RoomSelect
 
 export function writeRoomSelection(sessionId: string, sideId: string, selection: RoomSelection): void {
   try {
-    sessionStorage.setItem(selectionKey(sessionId, sideId), JSON.stringify(selection));
+    const previous = readRoomSelection(sessionId, sideId);
+    const stored: RoomSelection = {
+      focusedArea: selection.focusedArea,
+      draftByArea: { ...previous.draftByArea, ...selection.draftByArea },
+      selectedUnitId: selection.selectedUnitId,
+    };
+    sessionStorage.setItem(selectionKey(sessionId, sideId), JSON.stringify(stored));
   } catch { /* зеркало остаётся только в памяти текущего окна */ }
 }
 
@@ -62,7 +68,7 @@ export function reconcileSelection(selection: RoomSelection, projection: SidePro
   const draftByArea: Partial<Record<StaffAreaId, string>> = {};
   for (const [area, id] of Object.entries(selection.draftByArea) as [StaffAreaId, string][]) {
     const decision = projection.decisions.find((d) => d.id === id);
-    if (decision?.status === 'DRAFT') draftByArea[area] = id;
+    if (decision && draftMatchesArea(decision, area)) draftByArea[area] = id;
   }
   const selectedUnitId =
     selection.selectedUnitId && ownIds.has(selection.selectedUnitId) ? selection.selectedUnitId : null;

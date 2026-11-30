@@ -11,7 +11,7 @@ import { CommandRoomProvider, useCommandRoomView } from './room-context';
 import type { ProjectionFeedDeps } from './projection-feed';
 import { sideProjectionFeedDeps } from './projection-feed';
 import { initialRoomSignals, roomSignalsReducer, type RoomSignals } from './room-signals';
-import { readRoomSelection, reconcileSelection } from './room-selection';
+import { readRoomSelection } from './room-selection';
 import type { CommandActor, CommandWindowRef, RoomAreaAssignment } from './room-types';
 import { useSideProjection } from './useSideProjection';
 import { OperationMapScreen } from './screens/OperationMapScreen';
@@ -78,13 +78,6 @@ export function CommandScreenWindow(props: Readonly<{
       setSignals((state) => roomSignalsReducer(state, msg));
     });
   }, [bus, props.windowRef.screen]);
-
-  useEffect(() => {
-    if (!projection) return;
-    const selection = readRoomSelection(props.windowRef.sessionId, props.windowRef.sideId);
-    const next = reconcileSelection(selection, projection);
-    setSignals((state) => ({ ...state, focusedArea: next.focusedArea }));
-  }, [projection, props.windowRef.sessionId, props.windowRef.sideId]);
 
   const beatMetaRef = useRef({ tick: null as number | null, link });
   beatMetaRef.current = { tick: projection?.clock.tick ?? null, link };

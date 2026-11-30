@@ -15,12 +15,14 @@ describe('клиент проведения: проекция, поток и р�
       .toBe('/api/kshvi/exercises/e1/sessions/s1/command/stream?side=blue');
   });
 
-  it('commandDecision отправляет команду POST с CSRF', async () => {
+  it('commandDecision отправляет команду POST со стороной и CSRF на момент запроса', async () => {
     const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => jsonResponse({}));
-    const client = new ExerciseClient({ fetch, baseUrl: '/api/kshvi', csrfToken: () => 'csrf-1' });
-    await client.commandDecision('e1', 's1', { type: 'accept', decisionId: 'd1' });
+    let token = '';
+    const client = new ExerciseClient({ fetch, baseUrl: '/api/kshvi', csrfToken: () => token });
+    token = 'csrf-1';
+    await client.commandDecision('e1', 's1', 'blue', { type: 'accept', decisionId: 'd1' });
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe('/api/kshvi/exercises/e1/sessions/s1/command/decisions');
+    expect(url).toBe('/api/kshvi/exercises/e1/sessions/s1/command/decisions?side=blue');
     expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ type: 'accept', decisionId: 'd1' }) });
     expect((init!.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-1');
   });

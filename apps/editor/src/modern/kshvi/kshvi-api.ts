@@ -221,7 +221,7 @@ export interface KshviClient {
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
-  commandDecision(exerciseId: string, sessionId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
+  commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord>;
   approveAssessment(exerciseId: string, sessionId: string, input: { finalAssessment: string; comment: string; idempotencyKey: string }): Promise<AssessmentRecord>;
@@ -432,8 +432,9 @@ export class ExerciseClient implements KshviClient {
     const query = new URLSearchParams({ side: sideId });
     return `${this.baseUrl}/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/stream?${query}`;
   }
-  commandDecision(exerciseId: string, sessionId: string, command: DecisionCommand): Promise<CommandDecisionResult> {
-    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/decisions`, command, {
+  commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult> {
+    const query = new URLSearchParams({ side: sideId });
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/decisions?${query}`, command, {
       'Idempotency-Key': crypto.randomUUID(),
     });
   }
