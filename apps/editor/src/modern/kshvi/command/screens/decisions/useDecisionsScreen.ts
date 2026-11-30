@@ -93,6 +93,88 @@ function poolFromProjection(
   }
 }
 
+function buildDraftView(input: Readonly<{
+  projection: SideProjection;
+  actor: ScreenActor;
+  section: DecisionSection;
+  decision: AssembledDecision;
+  stored: ConstructorState | undefined;
+}>): Readonly<{
+  boundsIssues: ReturnType<typeof reviewBoundsIssues>;
+  verdict: ReturnType<typeof acceptVerdict>;
+  suggested: ReturnType<typeof suggestedReasons>;
+  forced: ReturnType<typeof forcedReasons>;
+}> {
+  const state =
+    input.stored
+    ?? stateFromDecision(input.decision, input.section, input.projection.clock, 'SERVER_DRAFT');
+  const actionType = state.actionTypeId
+    ? ACTION_TYPES.find(item => item.id === state.actionTypeId) ?? null
+    : null;
+  const bounds =
+    input.projection.areaBounds.find(
+      item => item.sideId === input.projection.sideId && item.area === input.section.area,
+    ) ?? null;
+  const areaUnits = unitsForArea(input.projection.ownUnits, input.section.area);
+  const boundsIssues = [...reviewBoundsIssues({
+    bounds,
+    actionType,
+    state,
+    areaUnits,
+    resourcePool:
+      actionType?.resource !== null && actionType?.resource !== undefined
+        ? poolFromProjection(input.projection, actionType.resource)
+        : null,
+    clock: input.projection.clock,
+  })];
+  if (
+    bounds
+    && input.decision.forecast
+    && input.decision.forecast.durationMinutes > bounds.maxHorizonMinutes
+    && !boundsIssues.some(item => item.code === 'HORIZON')
+  ) {
+    boundsIssues.push({
+      code: 'HORIZON',
+      text: 'Горизонт решения превышает допустимый предел области',
+    });
+  }
+  if (
+    bounds
+    && areaUnits.length > 0
+    && state.unitIds.length / areaUnits.length > bounds.maxUnitShare
+    && !boundsIssues.some(item => item.code === 'UNIT_SHARE')
+  ) {
+    boundsIssues.push({
+      code: 'UNIT_SHARE',
+      text: 'Доля сил превышает допустимый предел области',
+    });
+  }
+  const selectedStrength = areaUnits
+    .filter(unit => state.unitIds.includes(unit.id))
+    .reduce((sum, unit) => sum + unit.personnel.strength, 0);
+  const sections = input.projection.sections;
+  return {
+    boundsIssues,
+    verdict: acceptVerdict({
+      actor: input.actor,
+      decision: input.decision,
+      section: input.section,
+      boundsIssues,
+      selectedStrength,
+      sections,
+    }),
+    suggested: suggestedReasons({
+      decision: input.decision,
+      section: input.section,
+      clock: input.projection.clock,
+      boundsIssues,
+      selectedStrength,
+      sections,
+    }),
+    forced: forcedReasons(input.decision, boundsIssues),
+  };
+}
+
 function updateConstructor(
   map: ConstructorMap,
   sectionId: string,
@@ -414,6 +496,68 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     [deps.bus, sections],
   );
 
+  const openCopiedDraft = useCallback(
+    (cmd: Extract<DecisionCommand, { type: 'assemble' }>) => {
+      if (!projection || !cmd.draft.id) return;
+      const section = projection.sections.find(item => item.id === cmd.draft.sectionId);
+      if (!section) return;
+      const draftId = cmd.draft.id;
+      const decision: AssembledDecision = {
+        ...cmd.draft,
+        id: draftId,
+        status: 'DRAFT',
+        forecast: null,
+        feasibility: [],
+        conflictsWith: [],
+        acceptedBy: null,
+      };
+      openConstructor(section);
+      setConstructors(prev => ({
+        ...prev,
+        [section.id]: stateFromDecision(decision, section, projection.clock, 'COPY', draftId),
+      }));
+    },
+    [openConstructor, projection],
+  );
+
+  const acceptCurrent = useCallback(() => {
+    if (!projection || !actor || !selectedSection || !activeDraft || readOnlyWorkspace) return;
+    if (deps.connection === 'RECONNECTING') return;
+    const view = buildDraftView({
+      projection,
+      actor,
+      section: selectedSection,
+      decision: activeDraft,
+      stored: constructors[selectedSection.id],
+    });
+    if (!view.verdict.canAccept) return;
+    if (actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
+      const sectionId = selectedSection.id;
+      const chosen = activeDraft;
+      const siblings = decisions;
+      void (async () => {
+        if (deps.connection === 'RECONNECTING') return;
+        const ok = await flushDraft(sectionId);
+        if (!ok) return;
+        await sendCommands(acceptVariantCommands(chosen, siblings));
+      })();
+      return;
+    }
+    void flushAndSend(selectedSection.id, { type: 'accept', decisionId: activeDraft.id });
+  }, [
+    activeDraft,
+    actor,
+    constructors,
+    decisions,
+    deps.connection,
+    flushAndSend,
+    flushDraft,
+    projection,
+    readOnlyWorkspace,
+    selectedSection,
+    sendCommands,
+  ]);
+
   const runShortcut = useCallback(
     (shortcut: ReturnType<typeof resolveShortcut>) => {
       if (!shortcut || !projection || !actor) return;
@@ -443,51 +587,20 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       if (readOnlyWorkspace) return;
       if (!selectedSection || !activeDraft) return;
 
-      const state = constructors[selectedSection.id];
-      const bounds =
-        projection.areaBounds.find(
-          item => item.sideId === projection.sideId && item.area === selectedSection.area,
-        ) ?? null;
-      const issues = state
-        ? reviewBoundsIssues({
-            bounds,
-            actionType: ACTION_TYPES.find(item => item.id === state.actionTypeId) ?? null,
-            state,
-            areaUnits: unitsForArea(projection.ownUnits, selectedSection.area),
-            resourcePool:
-              state.actionTypeId
-                ? (() => {
-                    const resource = ACTION_TYPES.find(t => t.id === state.actionTypeId)?.resource;
-                    return resource ? poolFromProjection(projection, resource) : null;
-                  })()
-                : null,
-            clock: projection.clock,
-          })
-        : [];
-
-      const verdict = acceptVerdict({
+      const view = buildDraftView({
+        projection,
         actor,
-        decision: activeDraft,
         section: selectedSection,
-        boundsIssues: issues,
+        decision: activeDraft,
+        stored: constructors[selectedSection.id],
       });
 
       if (shortcut === 'accept') {
-        if (!verdict.canAccept || deps.connection === 'RECONNECTING') return;
-        if (actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
-          void (async () => {
-            if (deps.connection === 'RECONNECTING') return;
-            const ok = await flushDraft(selectedSection.id);
-            if (!ok) return;
-            await sendCommands(acceptVariantCommands(activeDraft, decisions));
-          })();
-        } else {
-          void flushAndSend(selectedSection.id, { type: 'accept', decisionId: activeDraft.id });
-        }
+        acceptCurrent();
         return;
       }
       if (shortcut === 'propose') {
-        if (!verdict.mustPropose || deps.connection === 'RECONNECTING') return;
+        if (!view.verdict.mustPropose || deps.connection === 'RECONNECTING') return;
         setMenu({ kind: 'propose', sectionId: selectedSection.id });
         return;
       }
@@ -496,34 +609,22 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       }
       if (shortcut === 'edit' && actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
         const cmd = copyForEditCommand(activeDraft, deps.newDraftId(), actor, projection.clock.now);
-        openConstructor(selectedSection);
-        setConstructors(prev => ({
-          ...prev,
-          [selectedSection.id]: stateFromDecision(
-            { ...activeDraft, ...cmd.draft, id: cmd.draft.id! },
-            selectedSection,
-            projection.clock,
-            'COPY',
-            cmd.draft.id,
-          ),
-        }));
+        openCopiedDraft(cmd);
       }
     },
     [
+      acceptCurrent,
       activeDraft,
       actor,
       constructors,
-      decisions,
       deps.connection,
       deps.newDraftId,
-      flushAndSend,
-      flushDraft,
       openConstructor,
+      openCopiedDraft,
       projection,
       readOnlyWorkspace,
       selectSection,
       selectedSection,
-      sendCommands,
       setPanel,
       visibleSections,
     ],
@@ -581,6 +682,17 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     return best;
   }, [projection, sections]);
 
+  const draftView = useMemo(() => {
+    if (!projection || !actor || !selectedSection || !activeDraft) return null;
+    return buildDraftView({
+      projection,
+      actor,
+      section: selectedSection,
+      decision: activeDraft,
+      stored: constructors[selectedSection.id],
+    });
+  }, [activeDraft, actor, constructors, projection, selectedSection]);
+
   return {
     activePanel,
     setPanel,
@@ -621,6 +733,9 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     forcedReasons,
     suggestedReasons,
     acceptVerdict,
+    acceptCurrent,
+    openCopiedDraft,
+    draftView,
     actor,
     projection: projection!,
     nearestDeadline,

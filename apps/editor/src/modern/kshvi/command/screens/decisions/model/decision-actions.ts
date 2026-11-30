@@ -98,9 +98,29 @@ export function forcedReasons(
   boundsIssues: readonly BoundsIssue[],
 ): readonly EscalationReason[] {
   const reasons: EscalationReason[] = [];
-  if (boundsIssues.length > 0) reasons.push('OUT_OF_BOUNDS');
+  if (boundsIssues.length > 0 || decision.feasibility.some(item => item.code === 'OUT_OF_BOUNDS')) {
+    reasons.push('OUT_OF_BOUNDS');
+  }
   if (decision.conflictsWith.length > 0) reasons.push('CONFLICT');
   return reasons;
+}
+
+function forecastLossesHigh(decision: AssembledDecision, selectedStrength: number | undefined): boolean {
+  if (selectedStrength === undefined || decision.forecast === null) return false;
+  return decision.forecast.lossesPersonnel > HIGH_LOSSES_SHARE * selectedStrength;
+}
+
+function openJunctionSharesDirection(
+  section: DecisionSection,
+  sections: readonly DecisionSection[] | undefined,
+): boolean {
+  if (section.directionId === null || sections === undefined) return false;
+  return sections.some(
+    item =>
+      item.kind === 'JUNCTION'
+      && item.status === 'OPEN'
+      && item.directionId === section.directionId,
+  );
 }
 
 function uniqueReasons(reasons: readonly EscalationReason[]): readonly EscalationReason[] {
@@ -113,16 +133,17 @@ export function suggestedReasons(input: Readonly<{
   clock: OperationClock;
   boundsIssues: readonly BoundsIssue[];
   selectedStrength: number;
+  sections?: readonly DecisionSection[];
 }>): readonly EscalationReason[] {
   const reasons: EscalationReason[] = [...forcedReasons(input.decision, input.boundsIssues)];
   if (sectionCountdown(input.section, input.clock).level === 'URGENT') {
     reasons.push('DEADLINE');
   }
-  const forecast = input.decision.forecast;
-  if (forecast !== null && input.selectedStrength > 0) {
-    if (forecast.lossesPersonnel / input.selectedStrength >= HIGH_LOSSES_SHARE) {
-      reasons.push('HIGH_LOSSES');
-    }
+  if (forecastLossesHigh(input.decision, input.selectedStrength)) {
+    reasons.push('HIGH_LOSSES');
+  }
+  if (openJunctionSharesDirection(input.section, input.sections)) {
+    reasons.push('JUNCTION_THREAT');
   }
   return uniqueReasons(reasons);
 }
@@ -159,6 +180,8 @@ export function acceptVerdict(input: Readonly<{
   decision: AssembledDecision;
   section: DecisionSection;
   boundsIssues: readonly BoundsIssue[];
+  selectedStrength?: number;
+  sections?: readonly DecisionSection[];
 }>): AcceptVerdict {
   const { actor, decision, section, boundsIssues } = input;
 
@@ -196,7 +219,11 @@ export function acceptVerdict(input: Readonly<{
 
   const forced = forcedReasons(decision, boundsIssues);
   const mustEscalate =
-    forced.length > 0 || section.decider === 'COMMANDER' || warningList.length > 0;
+    forced.length > 0
+    || section.decider === 'COMMANDER'
+    || warningList.length > 0
+    || forecastLossesHigh(decision, input.selectedStrength)
+    || openJunctionSharesDirection(section, input.sections);
 
   if (mustEscalate) {
     return { canAccept: false, mustPropose: true, readOnly, blockers: [], warnings: warningList };

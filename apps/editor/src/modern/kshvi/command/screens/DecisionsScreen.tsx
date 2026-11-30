@@ -22,7 +22,6 @@ import { ProposeMenu } from './decisions/ProposeMenu';
 import { RejectMenu } from './decisions/RejectMenu';
 import { SectionDetail } from './decisions/SectionDetail';
 import { SectionList } from './decisions/SectionList';
-import { reviewBoundsIssues } from './decisions/steps/ReviewStep';
 import { unitsForArea } from './decisions/model/availability';
 import { stateFromDecision } from './decisions/model/constructor-state';
 import { rejectCommand } from './decisions/model/decision-actions';
@@ -88,45 +87,9 @@ export function DecisionsScreenView(props: Readonly<{
       : null;
   const areaUnits = selected ? unitsForArea(projection.ownUnits, selected.area) : [];
 
-  const boundsIssues = constructorState
-    ? reviewBoundsIssues({
-        bounds,
-        actionType,
-        state: constructorState,
-        areaUnits,
-        resourcePool:
-          actionType?.resource !== null && actionType?.resource !== undefined
-            ? screen.resourcePoolFor(actionType.resource)
-            : null,
-        clock: projection.clock,
-      })
-    : [];
-
-  const verdict = selected && screen.activeDraft
-    ? screen.acceptVerdict({
-        actor,
-        decision: screen.activeDraft,
-        section: selected,
-        boundsIssues,
-      })
-    : null;
-
-  const selectedStrength = constructorState
-    ? areaUnits
-        .filter(unit => constructorState.unitIds.includes(unit.id))
-        .reduce((sum, unit) => sum + unit.personnel.strength, 0)
-    : 0;
-
-  const suggest = selected && screen.activeDraft
-    ? screen.suggestedReasons({
-        decision: screen.activeDraft,
-        section: selected,
-        clock: projection.clock,
-        boundsIssues,
-        selectedStrength,
-      })
-    : [];
-  const forced = screen.activeDraft ? screen.forcedReasons(screen.activeDraft, boundsIssues) : [];
+  const verdict = screen.draftView?.verdict ?? null;
+  const suggest = screen.draftView?.suggested ?? [];
+  const forced = screen.draftView?.forced ?? [];
 
   const proposals = projection.decisions.filter(item => item.status === 'PROPOSED');
   const showConstructor = Boolean(
@@ -214,13 +177,7 @@ export function DecisionsScreenView(props: Readonly<{
               sectionTitles={screen.sectionTitles}
               newDraftId={props.deps.newDraftId}
               onCommands={commands => void screen.sendCommands(commands)}
-              onOpenDraft={cmd => {
-                const section = projection.sections.find(item => item.id === cmd.draft.sectionId);
-                if (!section) return;
-                screen.setPanel(section.area);
-                screen.openConstructor(section);
-                screen.dispatchConstructor(section.id, { type: 'chooseAction', actionType: ACTION_TYPES.find(t => t.id === cmd.draft.actionTypeId)! });
-              }}
+              onOpenDraft={cmd => screen.openCopiedDraft(cmd)}
               onPropose={id => screen.setCompareIds([id])}
             />
           ) : (
@@ -302,12 +259,7 @@ export function DecisionsScreenView(props: Readonly<{
                           type="button"
                           className="kshvi-dec-primary"
                           aria-keyshortcuts="Alt+A"
-                          onClick={() =>
-                            void screen.flushAndSend(selected.id, {
-                              type: 'accept',
-                              decisionId: screen.activeDraft!.id,
-                            })
-                          }
+                          onClick={() => screen.acceptCurrent()}
                         >
                           Принять (Alt+A)
                         </button>

@@ -51,6 +51,17 @@ describe('права и действия решений', () => {
       canAccept: true,
       mustPropose: false,
     });
+    const serverBounds = fixtureDecision({
+      id: 'd-server-bounds',
+      sectionId: 'sec-open',
+      status: 'DRAFT',
+      forecast,
+      feasibility: [{ code: 'OUT_OF_BOUNDS', text: 'Доля сил превышает допустимый предел области' }],
+    });
+    expect(
+      acceptVerdict({ actor: officer('FIRES'), decision: serverBounds, section: open, boundsIssues: [] }),
+    ).toMatchObject({ canAccept: false, mustPropose: true });
+    expect(forcedReasons(serverBounds, [])).toEqual(['OUT_OF_BOUNDS']);
   });
 
   it('офицер вне границ — принять нельзя, обязательно передать, основание «Выход за границы»', () => {
@@ -126,10 +137,17 @@ describe('права и действия решений', () => {
       sectionId: 'sec-open',
       status: 'PROPOSED',
       forecast,
+      feasibility: [{ code: 'OUT_OF_BOUNDS', text: 'Горизонт решения превышает допустимый предел области' }],
     });
-  const boundsIssue = [{ code: 'HORIZON' as const, text: 'дальний горизонт' }];
+    const boundsIssue = [{ code: 'HORIZON' as const, text: 'дальний горизонт' }];
     expect(
-      acceptVerdict({ actor: commander(), decision: proposed, section: open, boundsIssues: boundsIssue }),
+      acceptVerdict({
+        actor: commander(),
+        decision: proposed,
+        section: open,
+        boundsIssues: boundsIssue,
+        selectedStrength: 100,
+      }),
     ).toMatchObject({ canAccept: true, mustPropose: false });
 
     const noResource = fixtureDecision({
@@ -166,6 +184,15 @@ describe('права и действия решений', () => {
       }),
     ).toEqual(expect.arrayContaining(['DEADLINE', 'HIGH_LOSSES']));
     expect(HIGH_LOSSES_SHARE).toBe(0.05);
+    expect(
+      acceptVerdict({
+        actor: officer('FIRES'),
+        decision: lossDecision,
+        section: urgentSection,
+        boundsIssues: [],
+        selectedStrength: 10_000,
+      }),
+    ).toMatchObject({ canAccept: false, mustPropose: true });
 
     const conflictDecision = fixtureDecision({
       id: 'conf',
