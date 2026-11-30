@@ -37,6 +37,7 @@
     "allow-expo-close-all",
     "allow-expo-set-guard",
     "allow-expo-focus-main",
+    "allow-expo-focus-window",
     "allow-expo-log",
     "allow-expo-stats-add",
     "allow-expo-stats-today",

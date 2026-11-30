@@ -216,6 +216,10 @@ fn editor_url(app: &AppHandle) -> Result<tauri::Url, String> {
     ready.ok_or_else(|| format!("{NOT_READY}: главное окно ещё на странице запуска"))
 }
 
+fn window_label(index: u32) -> String {
+    if index == 0 { "main".into() } else { format!("{PREFIX}{index}") }
+}
+
 /// Адрес окна вида: адрес редактора с прежними параметрами, `expo` задан или заменён на номер окна.
 fn view_url(editor: &tauri::Url, index: u32) -> tauri::Url {
     let mut u = editor.clone();
@@ -227,7 +231,7 @@ fn view_url(editor: &tauri::Url, index: u32) -> tauri::Url {
 
 /// Открыть окно вида на мониторе или переставить уже открытое.
 fn place(app: &AppHandle, editor: &tauri::Url, index: u32, target: Option<&Monitor>) -> Result<(), String> {
-    let label = if index == 0 { "main".to_string() } else { format!("{PREFIX}{index}") };
+    let label = window_label(index);
     if let Some(w) = app.get_webview_window(&label) { fit(&w, target)?; return w.show().map_err(|e| e.to_string()); }
     if index == 0 { return Err("нет главного окна".into()); }
     // Builder принимает logical px: чтобы не вычислить чужой DPI при создании, сначала скрытое окно,
@@ -310,10 +314,20 @@ pub async fn expo_close_all(app: AppHandle) -> Result<(), String> {
 /// Меню оператора открывается в host: из любого экрана возвращаем туда клавиатурный фокус.
 #[tauri::command]
 pub async fn expo_focus_main(app: AppHandle) -> Result<(), String> {
-    let main = app.get_webview_window("main").ok_or("нет главного окна")?;
-    main.unminimize().map_err(|e| e.to_string())?;
-    main.show().map_err(|e| e.to_string())?;
-    main.set_focus().map_err(|e| e.to_string())
+    focus_window(&app, "main")
+}
+
+/// Перевести клавиатуру на окно экрана по индексу плана (`main`, `expo-1`, `expo-2`).
+#[tauri::command]
+pub async fn expo_focus_window(app: AppHandle, index: u32) -> Result<(), String> {
+    focus_window(&app, &window_label(index))
+}
+
+fn focus_window(app: &AppHandle, label: &str) -> Result<(), String> {
+    let w = app.get_webview_window(label).ok_or_else(|| format!("нет окна {label}"))?;
+    w.unminimize().map_err(|e| e.to_string())?;
+    w.show().map_err(|e| e.to_string())?;
+    w.set_focus().map_err(|e| e.to_string())
 }
 
 /// Включить или снять охрану окон; пока она включена — опрос мониторов.
@@ -544,6 +558,12 @@ mod tests {
         let error = result.unwrap_err();
         assert!(error.contains("не полностью восстановлен прежний план"));
         assert!(error.contains("недоступен A") && error.contains("недоступен B"));
+    }
+
+    #[test]
+    fn window_label_maps_indices() {
+        assert_eq!(window_label(0), "main");
+        assert_eq!(window_label(2), "expo-2");
     }
 
     #[test]
