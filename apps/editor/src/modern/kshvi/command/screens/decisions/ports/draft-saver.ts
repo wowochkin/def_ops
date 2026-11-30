@@ -145,7 +145,8 @@ export function createDraftSaver(
           flushWaiters.add({ sectionId, seq: slot.inFlightSeq, resolve });
         });
       }
-      return slot.failed === null && slot.inFlightSeq > 0;
+      if (slot.failed !== null) return false;
+      return true;
     }
 
     const waitSeq = slot.sendSeq + 1;

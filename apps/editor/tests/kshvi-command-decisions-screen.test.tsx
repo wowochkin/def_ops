@@ -259,6 +259,29 @@ describe('экран 3 в сборе', () => {
     });
     expect(port.send).toHaveBeenCalledWith({ type: 'accept', decisionId: 'd-chosen' });
     expect(port.send).toHaveBeenCalledWith({ type: 'reject', decisionId: 'd-sib', reason: 'SUPERSEDED' });
+
+    port.send.mockImplementation(async (cmd: DecisionCommand) => {
+      if (cmd.type === 'assemble') throw new KshviHttpError(500, 'save failed');
+    });
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.keyDown(window, { code: 'KeyE', altKey: true });
+      await Promise.resolve();
+    });
+    const constructor = screen.getByTestId('decision-constructor');
+    fireEvent.click(within(constructor).getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TIMING }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const acceptCalls = port.send.mock.calls.filter(call => call[0].type === 'accept').length;
+    await act(async () => {
+      fireEvent.keyDown(window, { code: 'KeyA', altKey: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(port.send.mock.calls.filter(call => call[0].type === 'accept').length).toBe(acceptCalls);
+    expect(screen.getByRole('button', { name: 'Не сохранено — повторить' })).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it('сборка от начала до передачи без мыши по карте: тип → силы → цель из запасного списка → срок → ресурс → передача', async () => {

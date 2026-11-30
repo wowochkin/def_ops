@@ -311,17 +311,24 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     [deps.connection, deps.port, projection],
   );
 
+  const flushDraft = useCallback(async (sectionId: string): Promise<boolean> => {
+    if (!saverRef.current) return true;
+    return saverRef.current.flush(sectionId);
+  }, []);
+
   const flushAndSend = useCallback(
     async (sectionId: string, command: DecisionCommand) => {
       if (deps.connection === 'RECONNECTING') return false;
-      if (command.type === 'assemble' && saverRef.current) {
-        const ok = await saverRef.current.flush(sectionId);
+      const needsFlush =
+        command.type === 'assemble' || command.type === 'accept' || command.type === 'propose';
+      if (needsFlush) {
+        const ok = await flushDraft(sectionId);
         if (!ok) return false;
       }
       await sendCommands([command]);
       return true;
     },
-    [deps.connection, sendCommands],
+    [deps.connection, flushDraft, sendCommands],
   );
 
   const activeDraft = useMemo((): AssembledDecision | null => {
@@ -468,7 +475,12 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       if (shortcut === 'accept') {
         if (!verdict.canAccept || deps.connection === 'RECONNECTING') return;
         if (actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
-          void sendCommands(acceptVariantCommands(activeDraft, decisions));
+          void (async () => {
+            if (deps.connection === 'RECONNECTING') return;
+            const ok = await flushDraft(selectedSection.id);
+            if (!ok) return;
+            await sendCommands(acceptVariantCommands(activeDraft, decisions));
+          })();
         } else {
           void flushAndSend(selectedSection.id, { type: 'accept', decisionId: activeDraft.id });
         }
@@ -505,6 +517,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       deps.connection,
       deps.newDraftId,
       flushAndSend,
+      flushDraft,
       openConstructor,
       projection,
       readOnlyWorkspace,
