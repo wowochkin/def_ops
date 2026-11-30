@@ -136,6 +136,7 @@ function assembleCommand(state: OperationState, command: Extract<DecisionCommand
     conflictsWith: [],
     escalationReasons: [],
     acceptedBy: null,
+    ...(draft.options !== undefined ? { options: draft.options } : {}),
   };
 
   assembled = evaluateDecision(state, assembled);
@@ -253,7 +254,17 @@ function rejectCommand(state: OperationState, command: Extract<DecisionCommand, 
 
   const updated = { ...decision, status: 'REJECTED' as const };
   const decisions = { ...state.decisions, [decision.id]: updated };
-  return finish({ ...state, decisions }, command, actor, 'decision.rejected', { decisionId: decision.id }, meta);
+  return finish(
+    { ...state, decisions },
+    command,
+    actor,
+    'decision.rejected',
+    {
+      decisionId: decision.id,
+      ...(command.reason === undefined ? {} : { reason: command.reason }),
+    },
+    meta,
+  );
 }
 
 function returnCommand(state: OperationState, command: Extract<DecisionCommand, { type: 'return' }>, actor: DecisionActor, meta?: Readonly<{ requestId?: string; commandHash?: string }>): OperationState {

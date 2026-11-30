@@ -1,5 +1,6 @@
 import { STAFF_AREAS, type StaffAreaId } from '../command-scenario';
 import { ACTION_TYPES, actionTypeById } from './action-types';
+import type { DecisionOptions, RejectReason, RiskLevel } from './decision-options';
 import type { AreaBounds, DecisionCommand, DecisionGeometry, EscalationReason } from './types';
 
 const ID_RE = /^[\p{L}\p{N}:_.\-]{1,96}$/u;
@@ -9,6 +10,8 @@ const ACTION_ID_SET = new Set(ACTION_TYPES.map(item => item.id));
 const STAFF_AREA_SET = new Set<string>(STAFF_AREAS);
 const GEOMETRY_KINDS = new Set(['POINT', 'AREA', 'ROUTE', 'LINE']);
 const ROLES = new Set(['COMMANDER', 'STAFF_OFFICER', 'AGENT']);
+const RISK_LEVELS = new Set<RiskLevel>(['CAUTIOUS', 'NORMAL', 'BOLD']);
+const REJECT_REASONS = new Set<RejectReason>(['OUT_OF_INTENT', 'CONFLICT', 'TOO_RISKY', 'TOO_LATE', 'SUPERSEDED']);
 
 function unknownField(name: string): never {
   throw new Error(`Неизвестное поле «${name}» в команде решения`);
@@ -58,6 +61,30 @@ function lonLat(value: unknown): readonly [number, number] {
   if (typeof lon !== 'number' || typeof lat !== 'number' || !Number.isFinite(lon) || !Number.isFinite(lat)) invalid();
   if (lon < -180 || lon > 180 || lat < -90 || lat > 90) invalid();
   return [lon, lat];
+}
+
+function parseOptions(value: unknown): DecisionOptions {
+  const row = record(value);
+  strictObject(row, { durationMinutes: true, riskLevel: true });
+  let durationMinutes: number | null;
+  if (row.durationMinutes === null) durationMinutes = null;
+  else if (typeof row.durationMinutes === 'number' && Number.isFinite(row.durationMinutes) && row.durationMinutes >= 0) {
+    durationMinutes = row.durationMinutes;
+  } else {
+    throw new Error('Недопустимый срок исполнения решения');
+  }
+  const riskLevel = row.riskLevel;
+  if (typeof riskLevel !== 'string' || !RISK_LEVELS.has(riskLevel as RiskLevel)) {
+    throw new Error('Недопустимый уровень риска');
+  }
+  return { durationMinutes, riskLevel: riskLevel as RiskLevel };
+}
+
+function parseRejectReason(value: unknown): RejectReason {
+  if (typeof value !== 'string' || !REJECT_REASONS.has(value as RejectReason)) {
+    throw new Error('Недопустимая причина отклонения');
+  }
+  return value as RejectReason;
 }
 
 function parseGeometry(value: unknown): DecisionGeometry | null {
@@ -118,6 +145,7 @@ function parseDraft(value: unknown): DecisionCommand & { type: 'assemble' } exte
     assembledBy: true,
     escalationReasons: true,
     id: true,
+    options: true,
   };
   strictObject(row, fields);
   const actionTypeId = identifier(row.actionTypeId);
@@ -132,8 +160,12 @@ function parseDraft(value: unknown): DecisionCommand & { type: 'assemble' } exte
   }
   let resourceAmount: number | null = null;
   if (row.resourceAmount !== null) resourceAmount = finiteNonNegative(row.resourceAmount);
+  const sectionId = identifier(row.sectionId);
+  const derivedSideId = sectionId.match(/^sec:([^:]+):/)?.[1];
+  if (!derivedSideId) invalid();
   const draft = {
-    sectionId: identifier(row.sectionId),
+    sideId: derivedSideId,
+    sectionId,
     actionTypeId,
     unitIds: parsedUnitIds,
     geometry: parseGeometry(row.geometry),
@@ -142,6 +174,7 @@ function parseDraft(value: unknown): DecisionCommand & { type: 'assemble' } exte
     assembledBy: parseAssembledBy(row.assembledBy),
     escalationReasons: escalationReasons as EscalationReason[],
     ...(row.id !== undefined ? { id: identifier(row.id) } : {}),
+    ...(row.options !== undefined ? { options: parseOptions(row.options) } : {}),
   };
   return draft as never;
 }
@@ -173,10 +206,17 @@ export function parseDecisionCommand(body: unknown): DecisionCommand {
       });
       return { type: 'propose', decisionId: identifier(row.decisionId), reasons: parsed };
     }
-    case 'accept':
-    case 'reject': {
+    case 'accept': {
       strictObject(row, { type: true, decisionId: true });
-      return { type, decisionId: identifier(row.decisionId) } as DecisionCommand;
+      return { type: 'accept', decisionId: identifier(row.decisionId) };
+    }
+    case 'reject': {
+      strictObject(row, { type: true, decisionId: true, reason: true });
+      return {
+        type: 'reject',
+        decisionId: identifier(row.decisionId),
+        ...(row.reason !== undefined ? { reason: parseRejectReason(row.reason) } : {}),
+      };
     }
     case 'return': {
       strictObject(row, { type: true, decisionId: true, bounds: true });

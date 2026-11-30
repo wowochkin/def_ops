@@ -1,4 +1,7 @@
 import type { StaffAreaId } from '../command-scenario';
+import type { DecisionOptions, RejectReason } from './decision-options';
+
+export type { DecisionOptions, RejectReason, RiskLevel } from './decision-options';
 import type { DecisionMoraleEffect } from '../morale/effects';
 import type { LonLat } from '../operation/types';
 
@@ -70,6 +73,7 @@ export type AssembledDecision = Readonly<{
   conflictKinds?: Readonly<Record<string, readonly ConflictKind[]>>;
   moraleApplied?: DecisionMoraleEffect | null;
   failure?: DecisionFailure | null;
+  options?: DecisionOptions;
 }>;
 
 export type DecisionSection = Readonly<{
@@ -125,7 +129,7 @@ export type DecisionCommand =
     }>
   | Readonly<{ type: 'propose'; decisionId: string; reasons: readonly EscalationReason[] }>
   | Readonly<{ type: 'accept'; decisionId: string }>
-  | Readonly<{ type: 'reject'; decisionId: string }>
+  | Readonly<{ type: 'reject'; decisionId: string; reason?: RejectReason }>
   | Readonly<{ type: 'return'; decisionId: string; bounds: AreaBounds }>
   | Readonly<{ type: 'setBounds'; bounds: AreaBounds }>
   | Readonly<{ type: 'assignAreas'; userId: string; areas: readonly StaffAreaId[] }>;

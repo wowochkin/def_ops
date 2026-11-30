@@ -4942,6 +4942,20 @@
       "limitations": "Только отображение; на ход модели не влияет"
     },
     {
+      "id": "kshvi-decision-risk",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/decision-options.ts",
+      "title": "Уровень риска решения КШВИ (учебное допущение)",
+      "description": "Коэффициенты влияния уровня риска на прогноз решения: вероятность успеха, потери и срок.",
+      "source": "Учебное допущение DECISION-RISK-V1",
+      "parameters": {
+        "CAUTIOUS": { "success": 0.9, "losses": 0.7, "duration": 1.3 },
+        "NORMAL": { "success": 1, "losses": 1, "duration": 1 },
+        "BOLD": { "success": 1.1, "losses": 1.4, "duration": 0.8 }
+      },
+      "limitations": "Условные числа сценария проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-modern-weather",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",

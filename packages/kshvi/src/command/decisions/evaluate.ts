@@ -3,6 +3,7 @@ import { decisionMoraleEffect } from '../morale/effects';
 import { applyMoraleToForecast, moraleFeasibilityIssues } from '../morale/forecast';
 import { detectConflicts } from './conflicts';
 import { decisionFeasibility } from './feasibility';
+import { applyDecisionOptions } from './decision-options';
 import { forecastDecision } from './forecast';
 import { sectionUrgency } from './sections-system';
 import type { AssembledDecision } from './types';
@@ -19,7 +20,10 @@ export function evaluateDecision(state: OperationState, decision: AssembledDecis
     feasibility: decisionFeasibility(state, { ...decision, conflictsWith, conflictKinds }),
   };
   const effect = decisionMoraleEffect(state, next);
-  const forecast = applyMoraleToForecast(forecastDecision(state, next, conflictsWith), effect);
+  const forecast = applyDecisionOptions(
+    applyMoraleToForecast(forecastDecision(state, next, conflictsWith), effect),
+    decision.options,
+  );
   next = { ...next, forecast };
   next = {
     ...next,

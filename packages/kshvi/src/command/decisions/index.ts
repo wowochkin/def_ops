@@ -9,6 +9,12 @@ export { DECISION_NORM_ROWS, DECISION_RULES } from './rules';
 export { centroid, distanceKm, geometryDistanceKm, geometryPoints } from './geo';
 export { boundsIssues, defaultAreaBounds, getAreaBounds, resourceAvailable, resourcePool } from './bounds';
 export { detectConflicts, type DecisionConflict } from './conflicts';
+export {
+  applyDecisionOptions,
+  DECISION_RISK_COEFFICIENTS,
+  DEFAULT_DECISION_OPTIONS,
+} from './decision-options';
+export type { DecisionOptions, RejectReason, RiskLevel } from './decision-options';
 export { evaluateDecision, refreshOpenDecisions } from './evaluate';
 export { parseDecisionCommand } from './parse-command';
 export { resolveDecisionActor } from './actor';

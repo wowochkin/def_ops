@@ -151,7 +151,16 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       throw new HttpError(422, 'invalid_request', 'Требуется заголовок Idempotency-Key');
     }
 
-    const decisionCommand = decisions.parse(await ctx.json());
+    let decisionCommand;
+    try {
+      decisionCommand = decisions.parse(await ctx.json());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.startsWith('Недопустим')) {
+        throw new HttpError(400, 'invalid_decision_command', message);
+      }
+      throw error;
+    }
     if (COMMANDER_ONLY_TYPES.has(decisionCommand.type)) {
       authorize(participant, { action: COMMAND_DECIDE, organizationId: participant.organizationId, scope: 'organization' });
     }
