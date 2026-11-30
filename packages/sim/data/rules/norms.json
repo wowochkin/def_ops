@@ -4915,6 +4915,20 @@
       "limitations": "Условные числа сценария проведения КШВИ; технических характеристик реальных образцов нет; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-indicator-status",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/indicators/status.ts",
+      "title": "Статус показателя против плана КШВИ (учебное допущение)",
+      "description": "Пороги недобора факта относительно плана для цветовой индикации на экране 1.",
+      "source": "Учебное допущение IND-STATUS-V1",
+      "parameters": {
+        "warnShortfall": 0.1,
+        "breakShortfall": 0.25,
+        "scaleFloor": 1
+      },
+      "limitations": "Только отображение; на ход модели не влияет"
+    },
+    {
       "id": "kshvi-modern-weather",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
