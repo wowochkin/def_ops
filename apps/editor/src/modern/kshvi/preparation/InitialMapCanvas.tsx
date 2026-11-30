@@ -1107,7 +1107,7 @@ export function hatchPolygonLines(
 
 const blueSign = '#175cd3';
 
-function isBlueSide(map: InitialSituationMap, sideId: string): boolean {
+export function isBlueSide(map: InitialSituationMap, sideId: string): boolean {
   const side = map.sides?.find(item => item.id === sideId);
   return side?.color === 'blue' || sideId === 'blue';
 }
@@ -1151,7 +1151,13 @@ function prepareHiDpiSvg(svg: string, fallbackWidth?: number): { svg: string; lo
   return { svg, logicalWidth };
 }
 
-async function ensureSymbolImages(canvas: MapLibreMap, map: InitialSituationMap): Promise<void> {
+export function liveSymbolImageId(symbol: import('../../../../../../packages/kshvi/src/scenario/initial-map').MapSymbolUse, blue: boolean): string {
+  return `${markerImageId(symbol)}:${blue ? 'blue' : 'orig'}`;
+}
+
+export type MapReadyTools = Readonly<{ fitSheet(): void; lib: typeof import('maplibre-gl'); font: string[] | null }>;
+
+export async function ensureSymbolImages(canvas: MapLibreMap, map: InitialSituationMap): Promise<void> {
   if (typeof Image === 'undefined') return;
   const seen = new Set<string>();
   for (const marker of map.markers) {
@@ -1254,9 +1260,10 @@ export function fitEnvironmentBounds(canvas: Pick<MapLibreMap, 'fitBounds' | 'ge
   if (canvas.getZoom() < minimum) canvas.setZoom(minimum);
 }
 
-export function InitialMapCanvas({ client, snapshot, map, interaction, onDropSymbol }: {
-  client: KshviClient; snapshot: EnvironmentSnapshot; map?: InitialSituationMap; interaction?: MapEditorInteractions;
-  onDropSymbol?(symbolId: string, point: Position): void;
+export function InitialMapCanvas({ client, snapshot, map, weatherRasters, interaction, onDropSymbol, onReady, label }: {
+  client: KshviClient; snapshot: EnvironmentSnapshot; map?: InitialSituationMap; weatherRasters?: readonly WeatherRaster[];
+  interaction?: MapEditorInteractions; onDropSymbol?(symbolId: string, point: Position): void;
+  onReady?(canvas: MapLibreMap, tools: MapReadyTools): void | (() => void); label?: string;
 }) {
   const [style, setStyle] = useState<StyleSpecification | null>(null);
   const [error, setError] = useState('');
@@ -1272,22 +1279,25 @@ export function InitialMapCanvas({ client, snapshot, map, interaction, onDropSym
 
   return <>
     {error && <p role="alert">Топографическая карта недоступна: {error}</p>}
-    {style && <EnvironmentMapPreview style={style} bounds={snapshot.region.bounds} map={map} interaction={interaction}
-      onDropSymbol={onDropSymbol} label="Карта исходной обстановки" />}
+    {style && <EnvironmentMapPreview style={style} bounds={snapshot.region.bounds} map={map} weatherRasters={weatherRasters}
+      interaction={interaction} onDropSymbol={onDropSymbol} onReady={onReady} label={label ?? 'Карта исходной обстановки'} />}
   </>;
 }
 
 export type WeatherMapPoint = Readonly<{ lon: number; lat: number; value: number }>;
 
-export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, interaction, onDropSymbol, label = 'Предпросмотр выбранных слоёв' }: {
+export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, interaction, onDropSymbol, onReady, label = 'Предпросмотр выбранных слоёв' }: {
   style: StyleSpecification; bounds: Bounds; map?: InitialSituationMap; weatherRasters?: readonly WeatherRaster[]; interaction?: MapEditorInteractions;
-  onDropSymbol?(symbolId: string, point: Position): void; label?: string;
+  onDropSymbol?(symbolId: string, point: Position): void; onReady?(canvas: MapLibreMap, tools: MapReadyTools): void | (() => void); label?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<MapLibreMap | null>(null);
   const loaded = useRef(false);
-  const latest = useRef({ map, weatherRasters, interaction });
-  latest.current = { map, weatherRasters, interaction };
+  const readyOnce = useRef(false);
+  const readyCleanup = useRef<(() => void) | void>(undefined);
+  const mapLib = useRef<typeof import('maplibre-gl') | null>(null);
+  const latest = useRef({ map, weatherRasters, interaction, onReady });
+  latest.current = { map, weatherRasters, interaction, onReady };
   const [error, setError] = useState('');
 
   function fit(canvas: MapLibreMap) {
@@ -1306,6 +1316,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
         'NavigationControl.ResetBearing': 'Повернуть карту на север',
       } });
       instance.current = canvas;
+      mapLib.current = lib;
       if (latest.current.interaction) detach = attachEditorInteractions(canvas, () => latest.current.interaction, () => latest.current.map);
       canvas.addControl(new lib.NavigationControl(), 'top-right');
       canvas.on('load', () => {
@@ -1328,6 +1339,17 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
           layout: { 'line-cap': 'butt', 'line-join': 'miter' },
           paint: { 'line-color': '#f5f3eb', 'line-width': 5.5, 'line-dasharray': [2.4, 2.4] } });
         updateWeather();
+        if (!readyOnce.current) {
+          readyOnce.current = true;
+          const hook = latest.current.onReady;
+          if (hook && mapLib.current) {
+            readyCleanup.current = hook(canvas, {
+              fitSheet: () => fit(canvas),
+              lib: mapLib.current,
+              font: annotationFont(style),
+            });
+          }
+        }
         const currentMap = latest.current.map;
         if (currentMap) void ensureSymbolImages(canvas, drawingSymbols(currentMap)).then(updateMarkers);
       });
@@ -1336,9 +1358,13 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
     return () => {
       disposed = true;
       loaded.current = false;
+      readyOnce.current = false;
+      readyCleanup.current?.();
+      readyCleanup.current = undefined;
       detach?.();
       instance.current?.remove();
       instance.current = null;
+      mapLib.current = null;
     };
   }, [style, bounds]);
 

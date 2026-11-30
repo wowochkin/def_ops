@@ -1,0 +1,139 @@
+import { vi, type Mock } from 'vitest';
+import type { GeoJSONSource, LayerSpecification, StyleSpecification } from 'maplibre-gl';
+
+type Handler = (event?: unknown) => void;
+
+export class FakeMap {
+  static instances: FakeMap[] = [];
+
+  remove = vi.fn();
+  setStyle = vi.fn();
+  fitBounds = vi.fn();
+  getZoom = vi.fn(() => 10);
+  setZoom = vi.fn();
+  project = vi.fn(() => ({ x: 0, y: 0 }));
+  unproject = vi.fn(() => ({ lng: 0, lat: 0 }));
+  queryRenderedFeatures = vi.fn(() => []);
+  addControl = vi.fn();
+  dragRotate = { disable: vi.fn(), enable: vi.fn() };
+  touchZoomRotate = { disableRotation: vi.fn(), enableRotation: vi.fn() };
+  doubleClickZoom = { disable: vi.fn(), enable: vi.fn() };
+
+  setFilter = vi.fn();
+  setPaintProperty = vi.fn();
+  setLayoutProperty = vi.fn();
+  moveLayer = vi.fn(function moveLayer(this: FakeMap, id: string, before?: string) {
+    const idx = this.layerIndex.get(id);
+    if (idx === undefined) return;
+    const layer = this.layers[idx];
+    if (!layer) return;
+    this.layers.splice(idx, 1);
+    const newIdx = before !== undefined
+      ? Math.min(this.layers.length, this.layerIndex.get(before) ?? this.layers.length)
+      : this.layers.length;
+    this.layers.splice(newIdx, 0, layer);
+    this.reindex();
+  });
+  addImage = vi.fn();
+  hasImage = vi.fn(() => false);
+
+  private handlers = new Map<string, Handler[]>();
+  private sources = new Map<string, { setData: Mock; updateImage?: Mock }>();
+  private layers: LayerSpecification[] = [];
+  private layerIndex = new Map<string, number>();
+
+  constructor(_options: unknown) {
+    FakeMap.instances.push(this);
+  }
+
+  on(type: string, handler: Handler): void {
+    const list = this.handlers.get(type) ?? [];
+    list.push(handler);
+    this.handlers.set(type, list);
+    if (type === 'load') queueMicrotask(() => handler({}));
+  }
+
+  off(type: string, handler: Handler): void {
+    const list = this.handlers.get(type) ?? [];
+    this.handlers.set(type, list.filter(item => item !== handler));
+  }
+
+  once(type: string, handler: Handler): void {
+    const wrapper: Handler = event => {
+      this.off(type, wrapper);
+      handler(event);
+    };
+    this.on(type, wrapper);
+  }
+
+  fire(type: string, event?: unknown): void {
+    for (const handler of [...(this.handlers.get(type) ?? [])]) handler(event);
+  }
+
+  addSource(id: string, _spec: { type: string; data?: GeoJSON.FeatureCollection }): void {
+    const setData = vi.fn();
+    const updateImage = vi.fn();
+    this.sources.set(id, { setData, updateImage });
+  }
+
+  getSource(id: string): GeoJSONSource | undefined {
+    const src = this.sources.get(id);
+    if (!src) return undefined;
+    return { setData: src.setData as GeoJSONSource['setData'], updateImage: src.updateImage } as unknown as GeoJSONSource;
+  }
+
+  addLayer(spec: LayerSpecification, before?: string): void {
+    const idx = before !== undefined ? (this.layerIndex.get(before) ?? this.layers.length) : this.layers.length;
+    this.layers.splice(idx, 0, spec);
+    this.reindex();
+  }
+
+  getLayer(id: string): LayerSpecification | undefined {
+    return this.layers.find(layer => layer.id === id);
+  }
+
+  removeLayer(id: string): void {
+    this.layers = this.layers.filter(layer => layer.id !== id);
+    this.reindex();
+  }
+
+  getStyle(): StyleSpecification {
+    return { version: 8, sources: {}, layers: this.layers } as StyleSpecification;
+  }
+
+  getCanvas(): { style: Record<string, string> } {
+    return { style: { cursor: '' } };
+  }
+
+  sourceOf(id: string): { setData: Mock; updateImage?: Mock } {
+    const src = this.sources.get(id);
+    if (!src) throw new Error(`Нет источника ${id}`);
+    return src;
+  }
+
+  layerIds(): string[] {
+    return this.layers.map(layer => layer.id);
+  }
+
+  layoutOf(id: string): string | undefined {
+    const calls = this.setLayoutProperty.mock.calls.filter(call => call[0] === id && call[1] === 'visibility');
+    const last = calls.at(-1);
+    return last ? String(last[2]) : 'visible';
+  }
+
+  filterOf(id: string): unknown {
+    const calls = this.setFilter.mock.calls.filter(call => call[0] === id);
+  return calls.at(-1)?.[1];
+  }
+
+  private reindex(): void {
+    this.layerIndex.clear();
+    this.layers.forEach((layer, index) => this.layerIndex.set(layer.id, index));
+  }
+}
+
+export function fakeMapLibreModule(): { Map: typeof FakeMap; NavigationControl: new () => object; ScaleControl: new () => object } {
+  class NavigationControl {}
+  class ScaleControl {}
+  return { Map: FakeMap as never, NavigationControl, ScaleControl };
+}

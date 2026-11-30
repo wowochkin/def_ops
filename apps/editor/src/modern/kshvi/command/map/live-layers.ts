@@ -1,0 +1,304 @@
+import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import type { GeoJSONSource } from 'maplibre-gl';
+import { SEMANTIC_COLORS } from './area-colors';
+import type { OperationLayerId } from './operation-layers';
+
+export type LiveSourceId =
+  | 'units'
+  | 'movingAreas'
+  | 'contacts'
+  | 'routes'
+  | 'zones'
+  | 'strikes'
+  | 'orders'
+  | 'objectives'
+  | 'pick';
+
+export type LiveLayerSpec = Readonly<{ owner: OperationLayerId | null; spec: LayerSpecification }>;
+
+export const LIVE_TEXT_PX = 16;
+export const LIVE_MIN_LINE_PX = 3;
+
+const emptyFc: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+const unitIconSize: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 5, 0.45, 9, 0.8, 12, 1.1];
+
+const skyFill: ExpressionSpecification = [
+  'match', ['get', 'density'],
+  'LOW', 'rgba(120, 150, 190, 0.35)',
+  'HIGH', 'rgba(90, 120, 170, 0.45)',
+  'SATURATED', 'rgba(60, 90, 150, 0.55)',
+  'rgba(120, 150, 190, 0.35)',
+];
+
+const zoneFill: ExpressionSpecification = [
+  'match', ['get', 'kind'],
+  'MINEFIELD_KNOWN', 'rgba(220, 80, 60, 0.25)',
+  'MINEFIELD_SUSPECTED', 'rgba(220, 120, 60, 0.25)',
+  'MINEFIELD_REVEALED', 'rgba(220, 60, 60, 0.25)',
+  'FLOOD', 'rgba(80, 180, 230, 0.25)',
+  'MUD', 'rgba(80, 160, 210, 0.25)',
+  'EXCLUSION', 'rgba(255, 140, 40, 0.25)',
+  'CONTAMINATION', 'rgba(255, 120, 30, 0.25)',
+  'DESTROYED', 'rgba(180, 120, 80, 0.25)',
+  'rgba(200, 200, 200, 0.25)',
+];
+
+const zoneOutline: ExpressionSpecification = [
+  'match', ['get', 'kind'],
+  'MINEFIELD_KNOWN', '#e03131',
+  'MINEFIELD_SUSPECTED', '#f08c00',
+  'MINEFIELD_REVEALED', '#e03131',
+  'FLOOD', '#4dabf7',
+  'MUD', '#4dabf7',
+  'EXCLUSION', '#ff922b',
+  'CONTAMINATION', '#ff922b',
+  'DESTROYED', '#a87c4f',
+  '#888888',
+];
+
+const zoneWidth: ExpressionSpecification = [
+  'case',
+  ['any', ['==', ['get', 'kind'], 'EXCLUSION'], ['==', ['get', 'kind'], 'CONTAMINATION']],
+  4,
+  LIVE_MIN_LINE_PX,
+];
+
+const objectiveColor: ExpressionSpecification = [
+  'match', ['get', 'status'],
+  'OVERDUE', SEMANTIC_COLORS.overdue,
+  'SOON', SEMANTIC_COLORS.soon,
+  '#f5f5f5',
+];
+
+const orderWidth: ExpressionSpecification = [
+  'case',
+  ['==', ['get', 'emphasis'], 1],
+  7.5,
+  5,
+];
+
+const orderOpacity: ExpressionSpecification = ['case', ['==', ['get', 'superseded'], true], 0.35, 1];
+
+function labelLayout(font: string[] | null): LayerSpecification['layout'] {
+  return font ? {
+    'text-font': font,
+    'text-field': ['get', 'caption'],
+    'text-size': LIVE_TEXT_PX,
+    'text-max-width': 14,
+    'text-anchor': 'top',
+    'text-offset': [0, 1.2],
+    'text-optional': true,
+    'text-allow-overlap': false,
+  } : { visibility: 'none' };
+}
+
+export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] {
+  return [
+    { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-circles', type: 'circle', source: 'kshvi-live-units',
+      filter: ['all', ['!', ['has', 'image']]], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
+    { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-icons', type: 'symbol', source: 'kshvi-live-units',
+      filter: ['has', 'image'], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
+    { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-labels', type: 'symbol', source: 'kshvi-live-units',
+      filter: ['has', 'caption'], layout: labelLayout(font), paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: 'COMMS', spec: { id: 'kshvi-live-comms-ring', type: 'circle', source: 'kshvi-live-units',
+      filter: ['all', ['!=', ['get', 'comms'], 'CONNECTED']],
+      paint: {
+        'circle-radius': 16,
+        'circle-color': 'rgba(0,0,0,0)',
+        'circle-stroke-width': 3,
+        'circle-stroke-color': ['match', ['get', 'comms'], 'LOST', '#9aa3ad', '#ffb020'],
+        'circle-stroke-opacity': 0.85,
+      } } },
+    { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-selected', type: 'circle', source: 'kshvi-live-units',
+      filter: ['==', ['get', 'id'], ''],
+      paint: { 'circle-radius': 18, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 4, 'circle-stroke-color': '#ffffff' } } },
+    { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-icons', type: 'symbol', source: 'kshvi-live-contacts',
+      filter: ['has', 'image'],
+      layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true },
+      paint: { 'icon-opacity': ['get', 'opacity'], 'text-opacity': ['get', 'opacity'] } } },
+    { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-diamond', type: 'circle', source: 'kshvi-live-contacts',
+      filter: ['!', ['has', 'image']],
+      paint: { 'circle-radius': 8, 'circle-color': SEMANTIC_COLORS.enemy, 'circle-opacity': ['get', 'opacity'] } } },
+    { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-labels', type: 'symbol', source: 'kshvi-live-contacts',
+      filter: ['has', 'caption'], layout: labelLayout(font),
+      paint: { 'text-color': '#f5f5f5', 'text-opacity': ['get', 'opacity'], 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-unconfirmed', type: 'circle', source: 'kshvi-live-contacts',
+      filter: ['==', ['get', 'confidence'], 'UNCONFIRMED'],
+      paint: {
+        'circle-radius': 14,
+        'circle-color': 'rgba(0,0,0,0)',
+        'circle-stroke-width': 3,
+        'circle-stroke-color': SEMANTIC_COLORS.unconfirmed,
+        'circle-stroke-opacity': 0.8,
+      } } },
+    { owner: 'ENEMY', spec: { id: 'kshvi-live-new-ring', type: 'circle', source: 'kshvi-live-contacts',
+      filter: ['==', ['get', 'isNew'], true],
+      paint: {
+        'circle-radius': 22,
+        'circle-color': 'rgba(0,0,0,0)',
+        'circle-stroke-width': 3,
+        'circle-stroke-color': SEMANTIC_COLORS.enemy,
+      } } },
+    { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-routes', type: 'line', source: 'kshvi-live-routes',
+      paint: { 'line-color': SEMANTIC_COLORS.own, 'line-width': LIVE_MIN_LINE_PX, 'line-opacity': 0.85 } } },
+    { owner: 'MINES', spec: { id: 'kshvi-live-zones-fill', type: 'fill', source: 'kshvi-live-zones',
+      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['in', ['get', 'kind'], ['literal', ['COVER', 'GAP']]]]],
+      paint: { 'fill-color': zoneFill, 'fill-opacity': 0.25 } } },
+    { owner: 'MINES', spec: { id: 'kshvi-live-zones-mines-hatch', type: 'circle', source: 'kshvi-live-zones',
+      filter: ['in', ['get', 'kind'], ['literal', ['MINEFIELD_KNOWN', 'MINEFIELD_SUSPECTED', 'MINEFIELD_REVEALED']]],
+      paint: { 'circle-radius': 2, 'circle-color': '#e03131', 'circle-opacity': 0.6, 'circle-pitch-alignment': 'map' } } },
+    { owner: 'MINES', spec: { id: 'kshvi-live-zones-outline', type: 'line', source: 'kshvi-live-zones',
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'line-color': zoneOutline, 'line-width': zoneWidth } } },
+    { owner: 'AIR_DEFENSE', spec: { id: 'kshvi-live-ad-cover', type: 'fill', source: 'kshvi-live-zones',
+      filter: ['==', ['get', 'kind'], 'COVER'],
+      paint: { 'fill-color': 'rgba(80, 200, 120, 0.25)' } } },
+    { owner: 'AIR_DEFENSE', spec: { id: 'kshvi-live-ad-gap', type: 'line', source: 'kshvi-live-zones',
+      filter: ['==', ['get', 'kind'], 'GAP'],
+      paint: { 'line-color': '#e03131', 'line-width': LIVE_MIN_LINE_PX, 'line-dasharray': [3, 2] } } },
+    { owner: 'SATELLITE', spec: { id: 'kshvi-live-satellite-line', type: 'line', source: 'kshvi-live-zones',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': '#c6e84a', 'line-width': LIVE_MIN_LINE_PX } } },
+    { owner: 'SATELLITE', spec: { id: 'kshvi-live-satellite-band', type: 'line', source: 'kshvi-live-zones',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': 'rgba(198, 232, 74, 0.35)', 'line-width': 12, 'line-blur': 4 } } },
+    { owner: 'SKY', spec: { id: 'kshvi-live-sky-fill', type: 'fill', source: 'kshvi-live-movingAreas',
+      filter: ['has', 'density'],
+      paint: { 'fill-color': skyFill } } },
+    { owner: 'SKY', spec: { id: 'kshvi-live-sky-outline', type: 'line', source: 'kshvi-live-movingAreas',
+      filter: ['has', 'density'],
+      paint: {
+        'line-color': '#c8d4e8',
+        'line-width': ['case', ['==', ['get', 'detectsMovement'], true], 4, LIVE_MIN_LINE_PX],
+      } } },
+    { owner: 'EW', spec: { id: 'kshvi-live-ew-fill', type: 'fill', source: 'kshvi-live-movingAreas',
+      filter: ['has', 'jams'],
+      paint: { 'fill-color': 'rgba(160, 80, 220, 0.3)' } } },
+    { owner: 'EW', spec: { id: 'kshvi-live-ew-grid', type: 'line', source: 'kshvi-live-movingAreas',
+      filter: ['has', 'jams'],
+      paint: { 'line-color': 'rgba(160, 80, 220, 0.7)', 'line-width': LIVE_MIN_LINE_PX, 'line-dasharray': [1, 3] } } },
+    { owner: 'STRIKES', spec: { id: 'kshvi-live-strikes-circle', type: 'circle', source: 'kshvi-live-strikes',
+      paint: { 'circle-radius': 10, 'circle-color': '#ff922b', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
+    { owner: 'STRIKES', spec: { id: 'kshvi-live-strikes-labels', type: 'symbol', source: 'kshvi-live-strikes',
+      filter: ['has', 'label'], layout: labelLayout(font),
+      paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: 'STRIKES', spec: { id: 'kshvi-live-strikes-new', type: 'circle', source: 'kshvi-live-strikes',
+      filter: ['==', ['get', 'isNew'], true],
+      paint: {
+        'circle-radius': 18,
+        'circle-color': 'rgba(0,0,0,0)',
+        'circle-stroke-width': 3,
+        'circle-stroke-color': SEMANTIC_COLORS.enemy,
+      } } },
+    { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-halo', type: 'line', source: 'kshvi-live-orders',
+      filter: ['==', ['get', 'role'], 'PLANNED'],
+      paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } } },
+    { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-line', type: 'line', source: 'kshvi-live-orders',
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': orderWidth,
+        'line-opacity': orderOpacity,
+        'line-dasharray': ['case', ['==', ['get', 'role'], 'PLANNED'], ['literal', [2, 1.5]], ['literal', [1, 0]]],
+      } } },
+    { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-labels', type: 'symbol', source: 'kshvi-live-orders',
+      filter: ['has', 'caption'], layout: labelLayout(font),
+      paint: { 'text-color': '#f5f5f5', 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: 'OBJECTIVES', spec: { id: 'kshvi-live-objectives-labels', type: 'symbol', source: 'kshvi-live-objectives',
+      filter: ['has', 'caption'], layout: labelLayout(font),
+      paint: { 'text-color': objectiveColor, 'text-halo-color': '#1a1d21', 'text-halo-width': 2 } } },
+    { owner: null, spec: { id: 'kshvi-live-pick-line', type: 'line', source: 'kshvi-live-pick',
+      filter: ['any', ['==', ['get', 'kind'], 'line'], ['==', ['get', 'kind'], 'rubber-band'], ['==', ['geometry-type'], 'LineString']],
+      paint: { 'line-color': ['get', 'color'], 'line-width': LIVE_MIN_LINE_PX } } },
+    { owner: null, spec: { id: 'kshvi-live-pick-vertices', type: 'circle', source: 'kshvi-live-pick',
+      filter: ['==', ['get', 'kind'], 'vertex'],
+      paint: { 'circle-radius': 6, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } } },
+  ];
+}
+
+export function pulseRadius(nowMs: number): number {
+  const t = (nowMs % 1600) / 1600;
+  return 18 + 8 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t));
+}
+
+const SOURCE_IDS: readonly LiveSourceId[] = [
+  'units', 'movingAreas', 'contacts', 'routes', 'zones', 'strikes', 'orders', 'objectives', 'pick',
+];
+
+export type LiveLayerHandle = Readonly<{
+  setData(id: LiveSourceId, data: GeoJSON.FeatureCollection): void;
+  setVisibility(visible: ReadonlySet<OperationLayerId>): void;
+  setSelected(unitId: string | null): void;
+  setPulse(radiusPx: number): void;
+  raise(): void;
+  dispose(): void;
+}>;
+
+export function installLiveLayers(canvas: MapLibreMap, font: string[] | null): LiveLayerHandle {
+  const specs = liveLayerSpecs(font);
+  const dataRefs: Partial<Record<LiveSourceId, GeoJSON.FeatureCollection>> = {};
+  const lastByLayer = new Map<string, 'visible' | 'none'>();
+
+  for (const id of SOURCE_IDS) {
+    const sourceId = `kshvi-live-${id}`;
+    if (!canvas.getSource(sourceId)) {
+      canvas.addSource(sourceId, { type: 'geojson', data: emptyFc });
+    }
+  }
+  for (const { spec } of specs) {
+    if (!canvas.getLayer(spec.id)) canvas.addLayer(spec);
+  }
+
+  function setData(id: LiveSourceId, data: GeoJSON.FeatureCollection): void {
+    if (dataRefs[id] === data) return;
+    dataRefs[id] = data;
+    const source = canvas.getSource(`kshvi-live-${id}`) as GeoJSONSource | undefined;
+    source?.setData(data);
+  }
+
+  function setVisibility(visible: ReadonlySet<OperationLayerId>): void {
+    for (const { owner, spec } of specs) {
+      if (owner === null) continue;
+      const target = visible.has(owner) ? 'visible' : 'none';
+      if (lastByLayer.get(spec.id) === target) continue;
+      lastByLayer.set(spec.id, target);
+      canvas.setLayoutProperty(spec.id, 'visibility', target);
+    }
+  }
+
+  function setSelected(unitId: string | null): void {
+    canvas.setFilter('kshvi-live-selected', ['==', ['get', 'id'], unitId ?? '']);
+  }
+
+  function setPulse(radiusPx: number): void {
+    canvas.setPaintProperty('kshvi-live-new-ring', 'circle-radius', radiusPx);
+    canvas.setPaintProperty('kshvi-live-strikes-new', 'circle-radius', radiusPx);
+  }
+
+  function raise(): void {
+    const layers = canvas.getStyle().layers;
+    const lastInitial = [...layers].reverse().find(layer => layer.id.startsWith('kshvi-initial-'));
+    if (!lastInitial) return;
+    const initialIdx = layers.findIndex(layer => layer.id === lastInitial.id);
+    const liveIds = specs.map(item => item.spec.id);
+    const topLive = [...layers].reverse().find(layer => liveIds.includes(layer.id));
+    if (!topLive) return;
+    const liveIdx = layers.findIndex(layer => layer.id === topLive.id);
+    if (liveIdx > initialIdx) return;
+    for (const layerId of liveIds) {
+      if (canvas.getLayer(layerId)) canvas.moveLayer(layerId);
+    }
+  }
+
+  function dispose(): void {
+    for (const { spec } of specs) {
+      if (canvas.getLayer(spec.id)) canvas.removeLayer(spec.id);
+    }
+    for (const id of SOURCE_IDS) {
+      const sourceId = `kshvi-live-${id}`;
+      if (canvas.getSource(sourceId)) canvas.removeSource(sourceId);
+    }
+  }
+
+  return { setData, setVisibility, setSelected, setPulse, raise, dispose };
+}
