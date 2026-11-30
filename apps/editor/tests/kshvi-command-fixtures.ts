@@ -43,6 +43,8 @@ export function sideProjection(tick = 0, over: Partial<SideProjection> = {}): Si
     objectives: [],
     directions: [],
     checkpoint: null,
+    checkpoints: [],
+    forecast: null,
     morale: {
       summary: {
         side: { value: null, knownShare: null, unknownUnitIds: [], lowUnitCount: 0, criticalUnitCount: 0 },
