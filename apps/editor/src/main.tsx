@@ -13,6 +13,19 @@ const root = createRoot(document.getElementById('root')!);
 let prepared = false;
 let stressWarning = '';
 async function mount(full = false) {
+  const { commandWindowRef } = await import('./modern/kshvi/command/command-windows');
+  const commandRef = commandWindowRef(location.search);
+  if (commandRef) {
+    const [{ CommandScreenWindow }, { ExerciseClient }] = await Promise.all([
+      import('./modern/kshvi/command/CommandScreenWindow'),
+      import('./modern/kshvi/kshvi-api'),
+    ]);
+    let firstRun = false;
+    try { firstRun = IN_APP && localStorage.getItem(PORTABLE_SETUP_KEY) !== '1'; } catch { firstRun = IN_APP; }
+    const wrap = (view: import('react').ReactNode) => <PortableGate firstRun={firstRun} startupError={stressWarning}>{view}</PortableGate>;
+    root.render(wrap(<CommandScreenWindow windowRef={commandRef} client={new ExerciseClient()} />));
+    return;
+  }
   const primary = (expoWindowIndex(location.search) ?? 0) === 0;
   if (!prepared) {
     if (IN_APP && primary) {

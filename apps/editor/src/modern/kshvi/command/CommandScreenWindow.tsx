@@ -1,0 +1,149 @@
+import type { CommandMode } from '@def-ops/kshvi/command';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import type { KshviClient } from '../kshvi-api';
+import { DEFAULT_KSHVI_API, saveSessionCsrf } from '../session-csrf';
+import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
+import { BEAT_INTERVAL_MS } from './command-windows';
+import './command-room.css';
+import { commandActorOf } from './room-access';
+import { CommandRoomProvider, useCommandRoomView } from './room-context';
+import type { ProjectionFeedDeps } from './projection-feed';
+import { sideProjectionFeedDeps } from './projection-feed';
+import { initialRoomSignals, roomSignalsReducer, type RoomSignals } from './room-signals';
+import { readRoomSelection, reconcileSelection } from './room-selection';
+import type { CommandActor, CommandWindowRef, RoomAreaAssignment } from './room-types';
+import { useSideProjection } from './useSideProjection';
+import { OperationMapScreen } from './screens/OperationMapScreen';
+import { DecisionsScreen } from './screens/DecisionsScreen';
+
+export function CommandScreenWindow(props: Readonly<{
+  windowRef: CommandWindowRef;
+  client: KshviClient;
+  bus?: CommandBus;
+  feed?: Partial<ProjectionFeedDeps>;
+}>): JSX.Element {
+  const bus = props.bus ?? commandBus();
+  const feedDeps = useMemo(
+    (): Partial<ProjectionFeedDeps> | undefined =>
+      props.feed ??
+      sideProjectionFeedDeps(
+        props.client,
+        props.windowRef.exerciseId,
+        props.windowRef.sessionId,
+        props.windowRef.sideId,
+      ),
+    [props.client, props.feed, props.windowRef],
+  );
+  const { projection, link } = useSideProjection(props.windowRef.sessionId, props.windowRef.sideId, feedDeps);
+
+  const [assignment, setAssignment] = useState<RoomAreaAssignment>({});
+  const [actor, setActor] = useState<CommandActor | null>(null);
+  const [signals, setSignals] = useState<RoomSignals>(() => {
+    const selection = readRoomSelection(props.windowRef.sessionId, props.windowRef.sideId);
+    return { ...initialRoomSignals, focusedArea: selection.focusedArea };
+  });
+  const fullscreenDone = useRef(false);
+
+  useEffect(() => {
+    bus.send({ type: 'hello', screen: props.windowRef.screen });
+  }, [bus, props.windowRef.screen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void props.client.me().then((participant) => {
+      if (cancelled) return;
+      setActor(
+        commandActorOf(participant.activeRole ?? '', participant.authorities, participant.userId, props.windowRef.sideId),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.client, props.windowRef.sideId]);
+
+  useEffect(() => {
+    return bus.on((msg) => {
+      if (msg.type === 'context') {
+        saveSessionCsrf(DEFAULT_KSHVI_API, msg.context.csrfToken);
+        setAssignment(msg.context.assignment);
+        return;
+      }
+      if (msg.type === 'assignment') {
+        setAssignment(msg.assignment);
+      }
+      if (msg.type === 'focusScreen' && msg.screen === props.windowRef.screen) {
+        window.focus();
+      }
+      setSignals((state) => roomSignalsReducer(state, msg));
+    });
+  }, [bus, props.windowRef.screen]);
+
+  useEffect(() => {
+    if (!projection) return;
+    const selection = readRoomSelection(props.windowRef.sessionId, props.windowRef.sideId);
+    const next = reconcileSelection(selection, projection);
+    setSignals((state) => ({ ...state, focusedArea: next.focusedArea }));
+  }, [projection, props.windowRef.sessionId, props.windowRef.sideId]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      bus.send({
+        type: 'beat',
+        screen: props.windowRef.screen,
+        at: Date.now(),
+        tick: projection?.clock.tick ?? null,
+        link,
+      });
+    }, BEAT_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [bus, link, projection, props.windowRef.screen]);
+
+  useEffect(() => {
+    const enterFullscreen = () => {
+      if (fullscreenDone.current) return;
+      fullscreenDone.current = true;
+      const root = document.documentElement;
+      if (typeof root.requestFullscreen === 'function') void root.requestFullscreen().catch(() => {});
+    };
+    window.addEventListener('keydown', enterFullscreen, { once: true, capture: true });
+    window.addEventListener('mousedown', enterFullscreen, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('keydown', enterFullscreen, { capture: true });
+      window.removeEventListener('mousedown', enterFullscreen, { capture: true });
+    };
+  }, []);
+
+  const send = useCallback(
+    (msg: CommandBusMsg) => {
+      bus.send(msg);
+      if (msg.type === 'assignment') setAssignment(msg.assignment);
+      setSignals((state) => roomSignalsReducer(state, msg));
+    },
+    [bus],
+  );
+
+  const mode: CommandMode = projection?.mode ?? 'TEAM_VS_COMPUTER';
+  const view = useCommandRoomView(props.windowRef, mode, actor, assignment, bus, props.client);
+
+  if (link === 'DENIED') {
+    return (
+      <div className="command-screen-window command-screen-window--denied">
+        Нет доступа к стороне. Войдите в главном окне и откройте экран снова.
+      </div>
+    );
+  }
+
+  if (!projection) {
+    return <div className="command-screen-window command-screen-window--connecting">Подключение к операции…</div>;
+  }
+
+  const screenProps = { projection, signals, send };
+
+  return (
+    <CommandRoomProvider view={view}>
+      <div className="command-screen-window">
+        {props.windowRef.screen === 2 ? <OperationMapScreen {...screenProps} /> : <DecisionsScreen {...screenProps} />}
+      </div>
+    </CommandRoomProvider>
+  );
+}

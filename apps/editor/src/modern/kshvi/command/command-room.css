@@ -1,0 +1,49 @@
+.command-screen-window {
+  min-height: 100vh;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+
+.command-screen-window--connecting,
+.command-screen-window--denied {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.125rem;
+}
+
+.command-screen-stub h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+
+.command-screen-stub p {
+  margin: 0.35rem 0;
+}
+
+.command-screen-stub[data-focused='true'] {
+  outline: 2px solid currentColor;
+}
+
+.command-commander-panel,
+.command-area-slot {
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.command-commander-panel h2,
+.command-area-slot h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.command-area-slot[data-focused='true'] {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.command-screen-3-layout {
+  display: grid;
+  gap: 0.75rem;
+}
