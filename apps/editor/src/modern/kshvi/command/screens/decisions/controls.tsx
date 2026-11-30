@@ -1,4 +1,5 @@
 import type { JSX, ReactNode } from 'react';
+import './decisions.css';
 
 export function Chips<T extends string>(props: {
   label: string;

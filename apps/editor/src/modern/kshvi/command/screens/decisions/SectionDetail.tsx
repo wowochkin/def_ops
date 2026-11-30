@@ -1,6 +1,7 @@
 import {
   type ActionType,
   type AssembledDecision,
+  type DecisionDispatch,
   type DecisionSection,
   type OperationClock,
 } from '@def-ops/kshvi/command';
@@ -25,6 +26,16 @@ export type SectionDetailProps = Readonly<{
 
 function actionTitle(actionTypes: readonly ActionType[], actionTypeId: string): string {
   return actionTypes.find(item => item.id === actionTypeId)?.title ?? actionTypeId;
+}
+
+function deliveryLine(dispatch: DecisionDispatch | null | undefined): string | null {
+  if (!dispatch) return null;
+  if (dispatch.deliveredAt !== null) {
+    return `Доведено: ${dispatch.deliveredUnitIds.length} частей`;
+  }
+  const d = new Date(dispatch.deliverAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `Доведение к ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
 export function SectionDetail(props: SectionDetailProps): JSX.Element {
@@ -76,14 +87,17 @@ export function SectionDetail(props: SectionDetailProps): JSX.Element {
       {variants.length > 0 && (
         <div className="kshvi-dec-detail-block">
           <h3>Варианты</h3>
-          {variants.map(decision => (
-            <div key={decision.id} className="kshvi-dec-variant">
-              <p>
-                {actionTitle(props.actionTypes, decision.actionTypeId)} — {DECISION_STATUS_LABELS[decision.status]}
-              </p>
-              <p className="kshvi-dec-muted">Доведение: {DECISION_STATUS_LABELS[decision.status]}</p>
-            </div>
-          ))}
+          {variants.map(decision => {
+            const delivery = deliveryLine(decision.dispatch);
+            return (
+              <div key={decision.id} className="kshvi-dec-variant">
+                <p>
+                  {actionTitle(props.actionTypes, decision.actionTypeId)} — {DECISION_STATUS_LABELS[decision.status]}
+                </p>
+                {delivery && <p className="kshvi-dec-muted">{delivery}</p>}
+              </div>
+            );
+          })}
         </div>
       )}
 
