@@ -1,0 +1,206 @@
+.kshvi-opmap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #1a1d21;
+  color: #f5f5f5;
+}
+
+.kshvi-opmap__status {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: min(70%, 42rem);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.kshvi-opmap__badge {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.35rem;
+  background: rgba(26, 29, 33, 0.9);
+  border: 1px solid rgba(245, 245, 245, 0.2);
+}
+
+.kshvi-opmap__message {
+  margin: auto;
+  padding: 2rem;
+  font-size: 20px;
+  text-align: center;
+}
+
+.kshvi-opmap__map-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.kshvi-opmap__map-host .maplibregl-map {
+  width: 100%;
+  height: 100%;
+}
+
+.kshvi-opmap-layers {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(18rem, 40vw);
+  max-height: calc(100% - 6rem);
+  overflow: auto;
+  padding: 0.75rem;
+  font-size: 18px;
+  background: rgba(26, 29, 33, 0.9);
+  border: 1px solid rgba(245, 245, 245, 0.18);
+  border-radius: 0.35rem;
+}
+
+.kshvi-opmap-layers:focus {
+  outline: 2px solid #5de0ff;
+  outline-offset: 2px;
+}
+
+.kshvi-opmap-layers__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.kshvi-opmap-layers__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kshvi-opmap-layers__toggle {
+  width: 100%;
+  text-align: left;
+  padding: 0.25rem 0.35rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kshvi-opmap-layers__toggle[aria-checked='true'] {
+  background: rgba(79, 157, 255, 0.15);
+}
+
+.kshvi-opmap-layers__weather {
+  margin: 0;
+  padding: 0.5rem 0 0;
+  border: none;
+  border-top: 1px solid rgba(245, 245, 245, 0.15);
+}
+
+.kshvi-opmap-layers__radio {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-top: 0.25rem;
+}
+
+.kshvi-opmap-layers__fit {
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: rgba(245, 245, 245, 0.08);
+  border: 1px solid rgba(245, 245, 245, 0.2);
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.kshvi-opmap-legend {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 0.75rem;
+  z-index: 2;
+  padding: 0.6rem 0.75rem;
+  font-size: 18px;
+  background: rgba(26, 29, 33, 0.9);
+  border: 1px solid rgba(245, 245, 245, 0.18);
+  border-radius: 0.35rem;
+}
+
+.kshvi-opmap-legend__title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+}
+
+.kshvi-opmap-legend__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kshvi-opmap-legend__swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.kshvi-opmap-legend__swatch--dash {
+  background: transparent;
+  border: 2px dashed;
+}
+
+.kshvi-opmap-pick-banner {
+  position: absolute;
+  top: 3.5rem;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  max-width: min(90%, 40rem);
+  padding: 0.5rem 0.75rem;
+  font-size: 18px;
+  text-align: center;
+  background: rgba(26, 29, 33, 0.92);
+  border: 1px solid rgba(245, 245, 245, 0.25);
+  border-radius: 0.35rem;
+}
+
+.kshvi-opmap-ghost {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 4;
+  transform: translate(-100px, -100px);
+}
+
+.kshvi-opmap-pick-line {
+  margin: 0;
+}
+
+@media (min-width: 1900px) {
+  .kshvi-opmap__status,
+  .kshvi-opmap-layers,
+  .kshvi-opmap-legend,
+  .kshvi-opmap-pick-banner {
+    font-size: 20px;
+  }
+}

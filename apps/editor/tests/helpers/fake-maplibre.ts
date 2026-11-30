@@ -6,6 +6,8 @@ type Handler = (event?: unknown) => void;
 export class FakeMap {
   static instances: FakeMap[] = [];
 
+  featuresAt: Array<{ layer: { id: string }; properties: Record<string, unknown> }> = [];
+
   remove = vi.fn();
   setStyle = vi.fn();
   fitBounds = vi.fn();
@@ -13,7 +15,9 @@ export class FakeMap {
   setZoom = vi.fn();
   project = vi.fn(() => ({ x: 0, y: 0 }));
   unproject = vi.fn(() => ({ lng: 0, lat: 0 }));
-  queryRenderedFeatures = vi.fn(() => []);
+  queryRenderedFeatures = vi.fn(function queryRenderedFeatures(this: FakeMap) {
+    return this.featuresAt;
+  });
   addControl = vi.fn();
   dragRotate = { disable: vi.fn(), enable: vi.fn() };
   touchZoomRotate = { disableRotation: vi.fn(), enableRotation: vi.fn() };
@@ -97,6 +101,10 @@ export class FakeMap {
     this.reindex();
   }
 
+  removeSource = vi.fn((id: string) => {
+    this.sources.delete(id);
+  });
+
   getStyle(): StyleSpecification {
     return { version: 8, sources: {}, layers: this.layers } as StyleSpecification;
   }
@@ -109,6 +117,10 @@ export class FakeMap {
     const src = this.sources.get(id);
     if (!src) throw new Error(`Нет источника ${id}`);
     return src;
+  }
+
+  sourceIds(): string[] {
+    return [...this.sources.keys()];
   }
 
   layerIds(): string[] {

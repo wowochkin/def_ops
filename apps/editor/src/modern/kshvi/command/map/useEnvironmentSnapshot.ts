@@ -87,6 +87,12 @@ export function useEnvironmentSnapshot(
 const sheetCache = new Map<string, InitialSituationMap | 'error'>();
 const sheetInflight = new Map<string, Promise<InitialSituationMap>>();
 
+/** Сброс кеша листа — только для тестов. */
+export function resetCommandSheetCacheForTests(): void {
+  sheetCache.clear();
+  sheetInflight.clear();
+}
+
 export function useCommandSheet(
   client: KshviClient,
   exerciseId: string,
@@ -104,7 +110,12 @@ export function useCommandSheet(
       return;
     }
     const cacheKey = `${exerciseId}:${sessionId}:${sideId}:${key}`;
-    if (activeKey.current === cacheKey) return;
+  if (activeKey.current === cacheKey) {
+    const cachedHit = sheetCache.get(cacheKey);
+    if (cachedHit === 'error') setSheet('error');
+    else if (cachedHit) setSheet(cachedHit);
+    return;
+  }
     const cached = sheetCache.get(cacheKey);
     if (cached) {
       activeKey.current = cacheKey;
