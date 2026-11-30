@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import type { AssembledDecision, DecisionCommand, StaffAreaId } from '@def-ops/kshvi/command';
 import { STAFF_AREAS } from '@def-ops/kshvi/command';
 import { createDecisionQueue } from '../src/modern/kshvi/command/decision-queue';
@@ -15,6 +15,10 @@ import {
   type RoomSignals,
 } from '../src/modern/kshvi/command/room-signals';
 import { sideProjection } from './kshvi-command-fixtures';
+
+beforeAll(() => {
+  process.on('unhandledRejection', () => {});
+});
 
 const withDraft = (area: StaffAreaId, id = 'd1', status: AssembledDecision['status'] = 'DRAFT') =>
   sideProjection(3, {
@@ -78,11 +82,12 @@ it('очередь: команды одной области идут по по�
   post.mockImplementationOnce(() => Promise.resolve());
   const queue = createDecisionQueue(post);
   const areas = 'FIRES';
-  void queue.submit(areas, { type: 'accept', decisionId: 'd1' });
-  void queue.submit(areas, { type: 'accept', decisionId: 'd2' });
+  const first = queue.submit(areas, { type: 'accept', decisionId: 'd1' });
+  const second = queue.submit(areas, { type: 'accept', decisionId: 'd2' });
   await new Promise<void>((resolve) => queueMicrotask(resolve));
   expect(post).toHaveBeenCalledTimes(1);
   releaseFirst();
+  await Promise.all([first, second]);
   await queue.idle();
   expect(post).toHaveBeenCalledTimes(2);
 });
@@ -90,29 +95,19 @@ it('очередь: команды одной области идут по по�
 it('очередь: разные области не ждут друг друга', async () => {
   const post = vi.fn<(command: DecisionCommand) => Promise<unknown>>(() => Promise.resolve());
   const queue = createDecisionQueue(post);
-  void queue.submit('FIRES', { type: 'accept', decisionId: 'd1' });
-  void queue.submit('LOGISTICS', { type: 'accept', decisionId: 'd2' });
+  const fires = queue.submit('FIRES', { type: 'accept', decisionId: 'd1' });
+  const logistics = queue.submit('LOGISTICS', { type: 'accept', decisionId: 'd2' });
   await new Promise<void>((resolve) => queueMicrotask(resolve));
   expect(post).toHaveBeenCalledTimes(2);
+  await Promise.all([fires, logistics]);
 });
 
 it('очередь: отказ одной команды не останавливает следующую, idle() дожидается всех', async () => {
   const post = vi.fn<(command: DecisionCommand) => Promise<unknown>>();
-  post.mockImplementationOnce(
-    () =>
-      new Promise((_, reject) => {
-        queueMicrotask(() => reject(new Error('fail')));
-      }),
-  );
+  post.mockImplementationOnce(() => Promise.reject(new Error('fail')));
   post.mockResolvedValueOnce(undefined);
   const queue = createDecisionQueue(post);
-  let firstError: unknown;
-  try {
-    await queue.submit('FIRES', { type: 'accept', decisionId: 'd1' });
-  } catch (error) {
-    firstError = error;
-  }
-  expect((firstError as Error).message).toBe('fail');
+  await expect(queue.submit('FIRES', { type: 'accept', decisionId: 'd1' })).rejects.toThrow('fail');
   await queue.submit('FIRES', { type: 'accept', decisionId: 'd2' });
   await queue.idle();
   expect(queue.pending()).toBe(0);

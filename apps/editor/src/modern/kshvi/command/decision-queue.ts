@@ -24,7 +24,14 @@ export function createDecisionQueue(
     const step = tail.catch(() => {}).then(async () => {
       bump(1);
       try {
-        await post(command);
+        let sent: Promise<unknown>;
+        try {
+          sent = post(command);
+        } catch (err) {
+          throw err;
+        }
+        void sent.catch(() => {});
+        await sent;
       } finally {
         bump(-1);
       }
