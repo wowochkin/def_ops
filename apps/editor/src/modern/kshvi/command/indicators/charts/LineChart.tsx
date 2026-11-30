@@ -1,13 +1,15 @@
 import type { JSX } from 'react';
 import { areaPath, bandPath, linePath, type SeriesPoint } from '../chart-geometry';
 import { ChartFrame } from './ChartFrame';
-import { buildScales, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
+import { buildScales, PLOT_MARGIN, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
 
 export type ChartSeries = Readonly<{
   id: string;
   label: string;
   role: 'FACT' | 'PLAN' | 'FORECAST' | 'OTHER';
   points: readonly SeriesPoint[];
+  unit?: string;
+  color?: string;
 }>;
 
 export type ForecastBand = Readonly<{
@@ -37,21 +39,76 @@ function strokeDash(role: ChartSeries['role']): string | undefined {
   return role === 'PLAN' ? '6 4' : undefined;
 }
 
+function seriesUnit(row: ChartSeries, fallback: string): string {
+  return row.unit && row.unit.length > 0 ? row.unit : fallback;
+}
+
+function distinctUnits(series: readonly ChartSeries[], fallback: string): string[] {
+  const units: string[] = [];
+  for (const row of series) {
+    const unit = seriesUnit(row, fallback);
+    if (!unit || units.includes(unit)) continue;
+    units.push(unit);
+  }
+  return units;
+}
+
 export function LineChart(props: LineChartProps): JSX.Element {
   const { series, forecast, unit, fill, marks, highlighted } = props;
   const pointSeries = series.map(s => s.points);
   const bandSeries = forecast ? [forecast.line, forecast.low, forecast.high] : [];
   const hasData = seriesHasData(pointSeries) || seriesHasData(bandSeries);
+  const units = distinctUnits(series, unit);
+  const dual = units.length > 1;
 
   return (
     <ChartFrame empty={!hasData} highlighted={highlighted}>
       {({ width, height }) => {
-        const scales = buildScales([...pointSeries, ...bandSeries], width, height);
+        const margin = dual
+          ? { ...PLOT_MARGIN, top: 78, right: 64 }
+          : PLOT_MARGIN;
+        const leftSeries = dual ? series.filter(row => seriesUnit(row, unit) === units[0]) : series;
+        const rightSeries = dual ? series.filter(row => seriesUnit(row, unit) === units[1]) : [];
+        const leftPoints = leftSeries.map(row => row.points);
+        const rightPoints = rightSeries.map(row => row.points);
+        const scales = buildScales(
+          dual ? leftPoints : [...pointSeries, ...bandSeries],
+          width,
+          height,
+          undefined,
+          margin,
+        );
+        const rightScales = dual ? buildScales(rightPoints, width, height, undefined, margin) : null;
         if (!scales) return null;
         const { xScale, yScale, area, yTicks, y0 } = scales;
+        const yScaleFor = (row: ChartSeries) => (
+          dual && seriesUnit(row, unit) === units[1] && rightScales ? rightScales.yScale : yScale
+        );
+        const y0For = (row: ChartSeries) => (
+          dual && seriesUnit(row, unit) === units[1] && rightScales ? rightScales.y0 : y0
+        );
+        const bandD = forecast ? bandPath(forecast.high, forecast.low, xScale, yScale) : '';
 
         return (
-          <g data-line-chart>
+          <g data-line-chart data-dual-axis={dual ? 'true' : undefined}>
+            {dual && (
+              <g data-series-legend>
+                {series.map((row, index) => {
+                  const color = row.color ?? ROLE_STROKE[row.role];
+                  const legendUnit = seriesUnit(row, unit);
+                  const y = 22 + index * 26;
+                  return (
+                    <g key={row.id} data-legend-series={row.id}>
+                      <line x1={area.left} x2={area.left + 28} y1={y} y2={y} stroke={color} strokeWidth={3} />
+                      <text x={area.left + 36} y={y} dominantBaseline="middle" fill="#edf5ef" fontSize={TV_FONT.legend}>
+                        {legendUnit ? `${row.label}, ${legendUnit}` : row.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
             {yTicks.map(tick => (
               <g key={tick}>
                 <line
@@ -68,10 +125,24 @@ export function LineChart(props: LineChartProps): JSX.Element {
               </g>
             ))}
 
-            {forecast && (
+            {dual && rightScales && rightScales.yTicks.map(tick => (
+              <text
+                key={`right-${tick}`}
+                x={area.left + area.width + 8}
+                y={rightScales.yScale(tick)}
+                textAnchor="start"
+                dominantBaseline="middle"
+                fill="#E69F00"
+                fontSize={TV_FONT.axis}
+              >
+                {tick}
+              </text>
+            ))}
+
+            {bandD && (
               <path
                 data-forecast-band
-                d={bandPath(forecast.high, forecast.low, xScale, yScale)}
+                d={bandD}
                 fill="#56B4E9"
                 fillOpacity={0.25}
                 stroke="none"
@@ -79,13 +150,15 @@ export function LineChart(props: LineChartProps): JSX.Element {
             )}
 
             {series.map(row => {
-              const pathD = linePath(row.points, xScale, yScale);
+              const rowScale = yScaleFor(row);
+              const pathD = linePath(row.points, xScale, rowScale);
               const segments = splitLinePaths(pathD);
-              const areaD = fill ? areaPath(row.points, xScale, yScale, yScale(y0)) : '';
+              const areaD = fill ? areaPath(row.points, xScale, rowScale, rowScale(y0For(row))) : '';
+              const color = row.color ?? ROLE_STROKE[row.role];
               return (
-                <g key={row.id} data-series={row.id} data-role={row.role}>
+                <g key={row.id} data-series={row.id} data-role={row.role} data-series-unit={seriesUnit(row, unit) || undefined}>
                   {fill && areaD && (
-                    <path data-series-area d={areaD} fill={ROLE_STROKE[row.role]} fillOpacity={0.2} stroke="none" />
+                    <path data-series-area d={areaD} fill={color} fillOpacity={0.2} stroke="none" />
                   )}
                   {segments.map((seg, idx) => (
                     <path
@@ -93,7 +166,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
                       data-series-path
                       d={seg}
                       fill="none"
-                      stroke={ROLE_STROKE[row.role]}
+                      stroke={color}
                       strokeWidth={row.role === 'FACT' ? 3 : 2}
                       strokeDasharray={strokeDash(row.role)}
                     />

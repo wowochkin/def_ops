@@ -8,7 +8,7 @@ import {
   type IndicatorHistory,
   type SideProjection,
 } from '@def-ops/kshvi/command';
-import type { SeriesPoint } from './chart-geometry';
+import { bandPath, type SeriesPoint } from './chart-geometry';
 import {
   aggregateByDirection,
   contactAgeBuckets,
@@ -53,7 +53,9 @@ function planSeries(
   return points;
 }
 
-function forecastBand(projection: SideProjection, indicatorId: string): ForecastBand | null {
+type DrawnForecast = ForecastBand & { members: number };
+
+function forecastBand(projection: SideProjection, indicatorId: string): DrawnForecast | null {
   const forecast = projection.forecast;
   if (!forecast || !Object.hasOwn(forecast.series, indicatorId)) return null;
   const line: SeriesPoint[] = [];
@@ -65,8 +67,23 @@ function forecastBand(projection: SideProjection, indicatorId: string): Forecast
     low.push([x, point.low]);
     high.push([x, point.high]);
   }
-  if (!seriesHasKnown(line) && !seriesHasKnown(low)) return null;
-  return { line, low, high };
+  if (bandPath(high, low, value => value, value => value) === '') return null;
+  return { line, low, high, members: forecast.members };
+}
+
+function forecastAfterFact(forecast: DrawnForecast | null, fact: readonly SeriesPoint[]): DrawnForecast | null {
+  if (!forecast) return null;
+  let afterX: number | null = null;
+  for (const [x, y] of fact) {
+    if (y !== null) afterX = x;
+  }
+  if (afterX === null) return null;
+  const limit = afterX;
+  const line = forecast.line.filter(([x]) => x > limit);
+  const low = forecast.low.filter(([x]) => x > limit);
+  const high = forecast.high.filter(([x]) => x > limit);
+  if (bandPath(high, low, value => value, value => value) === '') return null;
+  return { line, low, high, members: forecast.members };
 }
 
 function lastKnownValue(history: IndicatorHistory, indicatorId: string): number | null {
@@ -78,33 +95,32 @@ function lastKnownValue(history: IndicatorHistory, indicatorId: string): number 
   return null;
 }
 
-function cumulativeSeries(history: IndicatorHistory, indicatorId: string): readonly SeriesPoint[] {
-  let sum = 0;
-  let seen = false;
-  const rows: SeriesPoint[] = [];
-  for (const sample of history.samples) {
-    if (!Object.hasOwn(sample.values, indicatorId)) continue;
-    const raw = sample.values[indicatorId] ?? null;
-    if (raw !== null) {
-      sum += raw;
-      seen = true;
-    }
-    rows.push([Date.parse(sample.at), seen ? sum : null]);
-  }
-  return rows;
-}
-
 function checkpointSamples(history: IndicatorHistory): readonly IndicatorHistory['samples'][number][] {
   return history.samples.filter(sample => sample.isCheckpoint);
 }
 
-function shortfallShare(value: number, plan: number | null, polarity: (typeof INDICATOR_POLARITY)[string]): number | null {
-  if (value === null || plan === null || polarity === 'NEUTRAL') return null;
+function absoluteShortfall(
+  fact: number,
+  plan: number,
+  polarity: (typeof INDICATOR_POLARITY)[string],
+): number | null {
+  if (polarity === 'NEUTRAL') return null;
   const scale = Math.max(Math.abs(plan), INDICATOR_STATUS_V1.scaleFloor);
-  return polarity === 'HIGHER_BETTER'
-    ? (value - plan) / scale
-    : (plan - value) / scale;
+  const shortfall = polarity === 'HIGHER_BETTER'
+    ? (plan - fact) / scale
+    : (fact - plan) / scale;
+  return Math.abs(shortfall);
 }
+
+function signedGapLabel(fact: number, plan: number): string {
+  const scale = Math.max(Math.abs(plan), INDICATOR_STATUS_V1.scaleFloor);
+  const pct = Math.round(((fact - plan) / scale) * 100);
+  if (pct > 0) return `+${pct} %`;
+  if (pct < 0) return `${String(pct).replace('-', '\u2212')} %`;
+  return '0 %';
+}
+
+const MULTI_SERIES_COLORS = ['#56B4E9', '#E69F00', '#009E73', '#CC79A7'] as const;
 
 function buildHistoryLine(
   spec: ChartSpec,
@@ -137,18 +153,29 @@ function buildHistoryMultiArea(
   spec: ChartSpec,
   history: IndicatorHistory,
 ): ChartData {
-  const series = spec.indicatorIds.map(id => ({
+  const units = spec.indicatorIds.map(catalogUnit);
+  const distinctUnits = new Set(units.filter(unit => unit.length > 0));
+  const splitUnits = distinctUnits.size > 1;
+  const series = spec.indicatorIds.map((id, index) => ({
     id,
     label: catalogTitle(id),
     role: 'FACT' as const,
-    points: spec.id === 'forces-losses-area' ? cumulativeSeries(history, id) : historySeries(history, id),
+    unit: catalogUnit(id),
+    color: splitUnits ? MULTI_SERIES_COLORS[index % MULTI_SERIES_COLORS.length] : undefined,
+    points: historySeries(history, id),
   }));
   const ready = anySeriesKnown(series.map(item => item.points));
   return {
     state: ready ? 'ready' : 'no-data',
     kind: spec.kind,
     indicatorIds: spec.indicatorIds,
-    props: { series, forecast: null, unit: spec.unit, fill: true, title: spec.title },
+    props: {
+      series,
+      forecast: null,
+      unit: splitUnits ? '' : spec.unit,
+      fill: true,
+      title: spec.title,
+    },
   };
 }
 
@@ -212,7 +239,7 @@ function buildPlanFact(spec: ChartSpec, history: IndicatorHistory, projection: S
   const indicatorId = spec.indicatorIds[0]!;
   const fact = historySeries(history, indicatorId);
   const plan = planSeries(history, projection, indicatorId);
-  const forecast = spec.forecast ? forecastBand(projection, indicatorId) : null;
+  const forecast = spec.forecast ? forecastAfterFact(forecastBand(projection, indicatorId), fact) : null;
   const polarity = INDICATOR_POLARITY[indicatorId] ?? 'NEUTRAL';
   const objectives = new Map(projection.objectives.map(item => [item.id, item.title]));
   const checkpoints = projection.checkpoints.map(cp => ({
@@ -337,11 +364,15 @@ function buildUnitsMoraleBar(spec: ChartSpec, projection: SideProjection): Chart
 function buildCommsHeat(spec: ChartSpec, projection: SideProjection): ChartData {
   const dirs = aggregateByDirection(projection.ownUnits, projection.directions);
   const columns = ['На связи', 'Ухудшена', 'Потеряна'] as const;
-  const cells: HeatCell[][] = dirs.map(dir => [
-    { value: dir.commsConnected, text: String(dir.commsConnected) },
-    { value: dir.commsDegraded, text: String(dir.commsDegraded) },
-    { value: dir.commsLost, text: String(dir.commsLost) },
-  ]);
+  const cells: HeatCell[][] = dirs.map(dir => {
+    const total = dir.commsConnected + dir.commsDegraded + dir.commsLost;
+    const share = (count: number): number | null => (total > 0 ? count / total : null);
+    return [
+      { value: share(dir.commsConnected), text: String(dir.commsConnected) },
+      { value: share(dir.commsDegraded), text: String(dir.commsDegraded) },
+      { value: share(dir.commsLost), text: String(dir.commsLost) },
+    ];
+  });
   const ready = cells.some(row => row.some(cell => cell.value !== null && cell.value > 0));
   return {
     state: ready ? 'ready' : 'no-data',
@@ -371,10 +402,10 @@ function buildPlanDeviationHeat(
       if (!Object.hasOwn(sample.values, id)) return { value: null, text: '?' };
       const fact = sample.values[id] ?? null;
       const plan = planValueAt(projection.plan, projection.sideId, id, sample.at);
-      const deviation = fact === null ? null : shortfallShare(fact, plan, polarity);
-      if (deviation === null) return { value: null, text: '?' };
-      const pct = Math.round(deviation * 100);
-      return { value: deviation, text: `${pct} %` };
+      if (fact === null || plan === null) return { value: null, text: '?' };
+      const magnitude = absoluteShortfall(fact, plan, polarity);
+      if (magnitude === null) return { value: null, text: '?' };
+      return { value: magnitude, text: signedGapLabel(fact, plan) };
     });
   });
   const ready = cells.some(row => row.some(cell => cell.value !== null));
@@ -432,6 +463,18 @@ function buildObjectivesStacked(spec: ChartSpec, projection: SideProjection): Ch
   };
 }
 
+function sparkValueStamp(spec: ChartSpec, projection: SideProjection): number {
+  if (spec.kind !== 'SPARKLINE_TABLE') return 0;
+  let stamp = 2166136261;
+  for (const id of spec.indicatorIds) {
+    const row = projection.indicators.find(item => item.indicatorId === id);
+    const raw = row?.value;
+    const bucket = raw === null || raw === undefined ? 0 : Math.round(raw * 1000) + 1;
+    stamp = Math.imul(stamp ^ bucket, 16777619);
+  }
+  return stamp >>> 0;
+}
+
 export function chartSourceVersion(
   spec: ChartSpec,
   input: Readonly<{ projection: SideProjection; history: IndicatorHistory }>,
@@ -439,7 +482,8 @@ export function chartSourceVersion(
   if (spec.source === 'HISTORY') {
     return input.history.samples.length
       + (input.projection.forecast?.computedAtTick ?? 0)
-      + input.projection.clock.checkpointIndex;
+      + input.projection.clock.checkpointIndex
+      + sparkValueStamp(spec, input.projection);
   }
   if (spec.source === 'UNITS' || spec.source === 'CONTACTS') {
     return input.projection.clock.tick;
@@ -481,11 +525,16 @@ export function buildChartData(
   if (spec.kind === 'BAR' && spec.id === 'fire-engineering-bar') {
     return buildHistoryBarLatestFixed(spec, history);
   }
-  if (spec.kind === 'STACKED_BAR' && (spec.id === 'fire-evac-stacked' || spec.id === 'sky-ad-stacked')) {
-    const labels = spec.id === 'sky-ad-stacked'
-      ? ['Сбитые', 'Пропущенные']
-      : ['Потребность', 'Время до эвакуации', 'Места помощи'];
-    return buildHistoryStackedTimeline(spec, history, labels);
+  if (spec.id === 'fire-evac-stacked') {
+    return {
+      state: 'no-data',
+      kind: spec.kind,
+      indicatorIds: spec.indicatorIds,
+      props: { data: [], unit: spec.unit, title: spec.title },
+    };
+  }
+  if (spec.kind === 'STACKED_BAR' && spec.id === 'sky-ad-stacked') {
+    return buildHistoryStackedTimeline(spec, history, ['Сбитые', 'Пропущенные']);
   }
   if (spec.kind === 'LINE' || (spec.kind === 'AREA' && spec.indicatorIds.length === 1)) {
     return buildHistoryLine(spec, history, projection);

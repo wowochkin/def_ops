@@ -111,7 +111,12 @@ export function SparklineTable(props: Readonly<{ rows: readonly SparkRow[]; high
               }}
             >
               <td style={{ padding: '8px 12px', fontSize: TV_FONT.legend, fontWeight: 600 }}>{row.label}</td>
-              <td style={{ padding: '8px 12px', fontSize: TV_FONT.min }}>{row.valueText}</td>
+              <td style={{ padding: '8px 12px', fontSize: TV_FONT.min }}>
+                <span data-spark-value>{row.valueText}</span>
+                {row.unit && row.valueText !== 'нет данных' && !row.valueText.endsWith(row.unit) ? (
+                  <span data-spark-unit>{` ${row.unit}`}</span>
+                ) : null}
+              </td>
               <td style={{ padding: '8px 12px', fontSize: TV_FONT.legend, color: '#a8b8bc' }}>{row.deltaText ?? '—'}</td>
               <td style={{ padding: '8px 8px' }}>
                 <StatusShape status={row.status} />

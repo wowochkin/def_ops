@@ -83,6 +83,10 @@ describe('простые графики', () => {
     const fills = parts.map(el => el.getAttribute('fill'));
     expect(fills[0]).not.toBe(fills[1]);
     expect(container.querySelector('[data-stack-part="b"]')).toBeNull();
+    const legend = container.querySelector('[data-stack-legend]');
+    expect(legend?.textContent).toContain('А');
+    expect(legend?.textContent).toContain('В');
+    expect(container.querySelector('[data-legend-part="b"]')).toBeNull();
   });
 
   it('шкала: значение null — «нет данных» без стрелки; значение вне диапазона зажато, подпись показывает настоящее', () => {

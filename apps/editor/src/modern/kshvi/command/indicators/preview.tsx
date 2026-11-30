@@ -55,8 +55,24 @@ function withBreakIndicator(projection: SideProjection): SideProjection {
   };
 }
 
+function forecastPoint(
+  baseMs: number,
+  offsetMin: number,
+  value: number,
+  low: number,
+  high: number,
+) {
+  return {
+    at: new Date(baseMs + offsetMin * 60_000).toISOString(),
+    value,
+    low,
+    high,
+  };
+}
+
 function withScreenshotFixture(projection: SideProjection): SideProjection {
-  const withBreak: SideProjection = {
+  const baseMs = Date.parse(projection.clock.now);
+  return {
     ...withBreakIndicator(projection),
     forecast: {
       computedAtTick: projection.clock.tick,
@@ -67,16 +83,17 @@ function withScreenshotFixture(projection: SideProjection): SideProjection {
       basis: 'BELIEF',
       assumptionId: FORECAST_V1.assumptionId,
       series: {
-        'personnel.strength': [{
-          at: projection.clock.now,
-          value: 100,
-          low: 90,
-          high: 110,
-        }],
+        'personnel.strength': [
+          forecastPoint(baseMs, 10, 2800, 2600, 3000),
+          forecastPoint(baseMs, 30, 2700, 2400, 3000),
+        ],
+        'morale-side': [
+          forecastPoint(baseMs, 10, 70, 64, 76),
+          forecastPoint(baseMs, 30, 68, 60, 76),
+        ],
       },
     },
   };
-  return withBreak;
 }
 
 function historyLengthAt(

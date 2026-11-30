@@ -10,7 +10,7 @@ import {
   type CommandIndicatorGroup,
   type IndicatorForecast,
 } from '@def-ops/kshvi/command';
-import { aggregateByDirection, contactAgeBuckets } from '../src/modern/kshvi/command/indicators/aggregates';
+import { aggregateByDirection, contactAgeBuckets, contactConfidenceBuckets } from '../src/modern/kshvi/command/indicators/aggregates';
 import {
   CHART_CATALOG,
   CHART_KIND_LABELS,
@@ -18,6 +18,7 @@ import {
   type ChartPageId,
 } from '../src/modern/kshvi/command/indicators/chart-catalog';
 import { buildChartData } from '../src/modern/kshvi/command/indicators/chart-data';
+import { heatColor } from '../src/modern/kshvi/command/indicators/chart-geometry';
 import { ChartCard } from '../src/modern/kshvi/command/indicators/ChartCard';
 import { sideProjection } from './kshvi-command-fixtures';
 
@@ -113,6 +114,127 @@ describe('агрегаты и данные', () => {
     expect(total).toBe(contacts.length);
   });
 
+  it('достоверность 0.9 попадает в корзину 75–100 %', () => {
+    const buckets = contactConfidenceBuckets([
+      {
+        id: 'c',
+        observerSideId: 'blue',
+        unitId: 'u',
+        position: [0, 0],
+        observedAt: AT,
+        confidence: 0.9,
+        source: 'RECON',
+      },
+    ]);
+    expect(buckets.find(row => row.label === '75–100 %')?.value).toBe(1);
+    expect(buckets.filter(row => row.label !== '75–100 %').every(row => row.value === 0)).toBe(true);
+  });
+
+  it('потери личного состава рисуют итог отсчёта и не суммируют итоги снова', () => {
+    const spec = CHART_CATALOG.find(item => item.id === 'forces-losses-area')!;
+    let history = createIndicatorHistory('blue');
+    history = appendHistorySample(history, sample(1, { 'personnel.killed': 10, 'personnel.wounded': 4 }));
+    history = appendHistorySample(history, sample(10, { 'personnel.killed': 10, 'personnel.wounded': 7 }));
+    const data = buildChartData(spec, { projection: sideProjection(10), history, views: new Map() });
+    const series = (data.props as { series: { id: string; points: readonly (readonly [number, number | null])[] }[] }).series;
+    expect(series.find(item => item.id === 'personnel.killed')?.points.map(point => point[1])).toEqual([10, 10]);
+    expect(series.find(item => item.id === 'personnel.wounded')?.points.map(point => point[1])).toEqual([4, 7]);
+  });
+
+  it('плотность и обнаружения несут свои единицы и разные цвета', () => {
+    const spec = CHART_CATALOG.find(item => item.id === 'sky-density-area')!;
+    let history = createIndicatorHistory('blue');
+    history = appendHistorySample(history, sample(1, { 'sky-density-over-own': 15, 'detections-own': 3 }));
+    const data = buildChartData(spec, { projection: sideProjection(1), history, views: new Map() });
+    const series = (data.props as { series: { unit?: string; color?: string; points: readonly (readonly [number, number | null])[] }[] }).series;
+    expect(series.map(item => item.unit)).toEqual(['ед./100 км²', 'ед.']);
+    expect(series[0]?.color).not.toBe(series[1]?.color);
+    expect(series[0]?.points[0]?.[1]).toBe(15);
+    expect(series[1]?.points[0]?.[1]).toBe(3);
+  });
+
+  it('график инженерии называется по закрытым маршрутам, переправам вне строя и известным минным полям', () => {
+    const spec = CHART_CATALOG.find(item => item.id === 'fire-engineering-bar')!;
+    expect(spec.indicatorIds).toEqual(['routes-closed', 'crossings-lost', 'mines-known']);
+    expect(spec.title).toContain('Закрытые маршруты');
+    expect(spec.title).toContain('переправы');
+    expect(spec.title).toContain('известные минные поля');
+  });
+
+  it('эвакуация не складывает людей, часы и места', () => {
+    const spec = CHART_CATALOG.find(item => item.id === 'fire-evac-stacked')!;
+    let history = createIndicatorHistory('blue');
+    history = appendHistorySample(history, sample(1, {
+      'medical.casualties': 5,
+      'medical.evac_hours': 2,
+      'medical.beds_available': 8,
+    }));
+    const data = buildChartData(spec, { projection: sideProjection(1), history, views: new Map() });
+    expect(data.state).toBe('no-data');
+  });
+
+  it('матрица связи красится долей, срыв плана не красится как ноль и сохраняет знак', () => {
+    const blank = {
+      echelon: 'BRIGADE' as const,
+      parentId: null,
+      name: 'часть',
+      service: 'GROUND' as const,
+      position: [0, 0] as const,
+      route: null,
+      speedKmh: null,
+      personnel: { strength: 10, authorized: 10, killed: 0, wounded: 0 },
+      equipment: {},
+      stocks: { fuelKm: null, ammoSalvos: null },
+      morale: null,
+      activeDecisionId: null,
+      battalions: [],
+    };
+    const commsSpec = CHART_CATALOG.find(item => item.id === 'sky-comms-heat')!;
+    const units = [
+      { ...blank, id: 'a', sideId: 'blue', directionId: 'd1', comms: 'CONNECTED' as const },
+      { ...blank, id: 'b1', sideId: 'blue', directionId: 'd2', comms: 'CONNECTED' as const },
+      ...Array.from({ length: 11 }, (_, index) => ({
+        ...blank,
+        id: `b-lost-${index}`,
+        sideId: 'blue',
+        directionId: 'd2',
+        comms: 'LOST' as const,
+      })),
+    ];
+    const comms = buildChartData(commsSpec, {
+      projection: sideProjection(1, {
+        directions: [
+          { id: 'd1', name: 'Север', sideId: 'blue' },
+          { id: 'd2', name: 'Юг', sideId: 'blue' },
+        ],
+        ownUnits: units,
+      }),
+      history: createIndicatorHistory('blue'),
+      views: new Map(),
+    });
+    const cells = (comms.props as { cells: { value: number | null; text: string }[][] }).cells;
+    expect(cells[0]?.[0]).toMatchObject({ value: 1, text: '1' });
+    expect(cells[1]?.[0]?.text).toBe('1');
+    expect(cells[1]?.[0]?.value).toBeCloseTo(1 / 12);
+    expect(heatColor(cells[0]![0]!.value)).not.toBe(heatColor(cells[1]![0]!.value));
+
+    const deviationSpec = CHART_CATALOG.find(item => item.id === 'plan-deviation-heat')!;
+    let history = createIndicatorHistory('blue');
+    const checkpoint = sample(1, { 'personnel.strength': 50 }, { isCheckpoint: true });
+    history = appendHistorySample(history, checkpoint);
+    const deviation = buildChartData(deviationSpec, {
+      projection: sideProjection(1, {
+        plan: [{ id: 'p', sideId: 'blue', indicatorId: 'personnel.strength', at: checkpoint.at, value: 100 }],
+      }),
+      history,
+      views: new Map(),
+    });
+    const gap = (deviation.props as { cells: { value: number | null; text: string }[][] }).cells[0]?.[0];
+    expect(gap?.value).toBeCloseTo(0.5);
+    expect(gap?.text.startsWith('\u2212')).toBe(true);
+    expect(heatColor(gap?.value ?? null)).not.toBe(heatColor(0));
+  });
+
   it('данные графика без известных точек — no-data; пропуск в ряду остаётся null', () => {
     const spec = CHART_CATALOG.find(item => item.id === 'forces-strength-line')!;
     let history = createIndicatorHistory('blue');
@@ -145,8 +267,14 @@ describe('агрегаты и данные', () => {
       basis: 'BELIEF',
       assumptionId: 'IND-FORECAST-V1',
       series: {
-        'personnel.strength': [{ at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 90, low: 80, high: 100 }],
-        'personnel.total': [{ at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 110, low: 100, high: 120 }],
+        'personnel.strength': [
+          { at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 90, low: 80, high: 100 },
+          { at: new Date(Date.parse(AT) + 15 * 60_000).toISOString(), value: 88, low: 76, high: 98 },
+        ],
+        'personnel.total': [
+          { at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 110, low: 100, high: 120 },
+          { at: new Date(Date.parse(AT) + 15 * 60_000).toISOString(), value: 108, low: 96, high: 118 },
+        ],
       },
     };
     const projectionWithForecast = { ...projectionNoForecast, forecast };

@@ -247,16 +247,24 @@ describe('экран показателей в сборе', () => {
         computedAt: projection.clock.now,
         checkpointIndex: projection.clock.checkpointIndex,
         horizonMinutes: 60,
-        members: FORECAST_V1.members,
+        members: 3,
         basis: 'BELIEF',
         assumptionId: FORECAST_V1.assumptionId,
         series: {
-          'personnel.strength': [{
-            at: projection.clock.now,
-            value: 100,
-            low: 90,
-            high: 110,
-          }],
+          'personnel.strength': [
+            {
+              at: new Date(Date.parse(projection.clock.now) + 10 * 60_000).toISOString(),
+              value: 100,
+              low: 90,
+              high: 110,
+            },
+            {
+              at: new Date(Date.parse(projection.clock.now) + 30 * 60_000).toISOString(),
+              value: 96,
+              low: 84,
+              high: 108,
+            },
+          ],
         },
       },
     };
@@ -266,7 +274,31 @@ describe('экран показателей в сборе', () => {
     act(() => {
       fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
     });
-    expect(container.textContent).toMatch(new RegExp(`прогноз: ${FORECAST_V1.members} прогонов по сведениям стороны`));
-    expect(container.querySelector('[data-forecast-band]')).toBeTruthy();
+    expect(container.textContent).toMatch(/прогноз: 3 прогонов по сведениям стороны/);
+    expect(container.textContent).not.toMatch(/прогноз: 5 прогонов/);
+    expect(container.querySelector('[data-forecast-band]')?.getAttribute('d')).toBeTruthy();
+
+    const onePoint: SideProjection = {
+      ...withForecast,
+      forecast: {
+        ...withForecast.forecast!,
+        members: 3,
+        series: {
+          'personnel.strength': [{
+            at: new Date(Date.parse(projection.clock.now) + 10 * 60_000).toISOString(),
+            value: 100,
+            low: 90,
+            high: 110,
+          }],
+        },
+      },
+    };
+    const lone = render(<ScreenHost projection={onePoint} />).container;
+    act(() => endFlush());
+    act(() => {
+      fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
+    });
+    expect(lone.textContent).not.toMatch(/прогноз: 3 прогонов/);
+    expect(lone.querySelector('[data-forecast-band]')).toBeNull();
   });
 });

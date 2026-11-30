@@ -112,6 +112,26 @@ describe('потоки данных', () => {
     expect(loadHistory).toHaveBeenCalledTimes(2);
   });
 
+  it('тик не обрывает открытую загрузку и не стирает более новый местный отсчёт', async () => {
+    let resolveLoad: (history: IndicatorHistory) => void = () => undefined;
+    const loadHistory = vi.fn((_signal: AbortSignal) => new Promise<IndicatorHistory>((resolve) => {
+      resolveLoad = resolve;
+    }));
+    const { result, rerender } = renderHook(
+      ({ projection }) => useIndicatorHistory(projection, loadHistory),
+      { initialProps: { projection: sideProjection(5) } },
+    );
+    const signal = loadHistory.mock.calls[0]![0];
+    rerender({ projection: sideProjection(10) });
+    expect(loadHistory).toHaveBeenCalledTimes(1);
+    expect(signal.aborted).toBe(false);
+    await act(async () => {
+      resolveLoad(remoteHistory(5));
+    });
+    expect(result.current.history.samples.some(sample => sample.tick === 5)).toBe(true);
+    expect(result.current.history.samples.some(sample => sample.tick === 10)).toBe(true);
+  });
+
   it('подсветка: сообщение highlightIndicators включает, пустой список снимает, без обновлений гаснет через ttl', () => {
     const [a, b] = memoryCommandBus();
     const { result, rerender } = renderHook(

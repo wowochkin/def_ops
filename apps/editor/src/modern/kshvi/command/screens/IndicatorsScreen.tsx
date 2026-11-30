@@ -65,6 +65,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
     [props.signals.highlightedIndicatorIds],
   );
   const previousViews = useRef<Map<string, IndicatorView> | null>(null);
+  const breakTimers = useRef(new Map<string, number>());
   const [activePage, setActivePage] = useState<PageId>('OVERVIEW');
   const [flashBroke, setFlashBroke] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -80,25 +81,31 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
   }, [stableProjection, history, highlighted]);
 
   useEffect(() => {
-    const fresh: string[] = [];
-    for (const view of views) {
-      if (view.justBroke) fresh.push(view.id);
-    }
+    const fresh = views.filter(view => view.justBroke && !breakTimers.current.has(view.id));
     if (fresh.length === 0) return;
+    for (const view of fresh) {
+      const timer = window.setTimeout(() => {
+        breakTimers.current.delete(view.id);
+        setFlashBroke(prev => {
+          if (!prev.has(view.id)) return prev;
+          const next = new Set(prev);
+          next.delete(view.id);
+          return next;
+        });
+      }, JUST_BROKE_TTL_MS);
+      breakTimers.current.set(view.id, timer);
+    }
     setFlashBroke(prev => {
       const next = new Set(prev);
-      for (const id of fresh) next.add(id);
+      for (const view of fresh) next.add(view.id);
       return next;
     });
-    const timers = fresh.map(id => setTimeout(() => {
-      setFlashBroke(prev => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }, JUST_BROKE_TTL_MS));
-    return () => timers.forEach(clearTimeout);
   }, [views]);
+
+  useEffect(() => () => {
+    for (const timer of breakTimers.current.values()) window.clearTimeout(timer);
+    breakTimers.current.clear();
+  }, []);
 
   const displayViews = useMemo(
     () => views.map(view => ({

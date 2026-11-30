@@ -3,13 +3,17 @@ import { TV_FONT } from '../chart-geometry';
 
 export const PLOT_MARGIN = { top: 12, right: 12, bottom: 40, left: 52 } as const;
 
-export function plotArea(width: number, height: number) {
+export function plotArea(
+  width: number,
+  height: number,
+  margin: { top: number; right: number; bottom: number; left: number } = PLOT_MARGIN,
+) {
   return {
-    left: PLOT_MARGIN.left,
-    top: PLOT_MARGIN.top,
-    width: Math.max(0, width - PLOT_MARGIN.left - PLOT_MARGIN.right),
-    height: Math.max(0, height - PLOT_MARGIN.top - PLOT_MARGIN.bottom),
-    bottom: height - PLOT_MARGIN.bottom,
+    left: margin.left,
+    top: margin.top,
+    width: Math.max(0, width - margin.left - margin.right),
+    height: Math.max(0, height - margin.top - margin.bottom),
+    bottom: height - margin.bottom,
   };
 }
 
@@ -51,8 +55,9 @@ export function buildScales(
   width: number,
   height: number,
   yExtra?: readonly number[],
+  margin: { top: number; right: number; bottom: number; left: number } = PLOT_MARGIN,
 ) {
-  const area = plotArea(width, height);
+  const area = plotArea(width, height, margin);
   const xExtent = xExtentOf(allSeries);
   const yExtent = combinedExtent(allSeries, yExtra);
   if (!xExtent || !yExtent) return null;

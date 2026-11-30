@@ -151,7 +151,7 @@ export function contactConfidenceBuckets(contacts: SideProjection['contacts']): 
   ];
 
   for (const contact of contacts) {
-    const confidence = contact.confidence;
+    const confidence = contact.confidence * 100;
     for (const bucket of buckets) {
       if (confidence >= bucket.min && confidence < bucket.max) {
         bucket.count += 1;

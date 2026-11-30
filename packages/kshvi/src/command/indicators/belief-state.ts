@@ -1,6 +1,7 @@
 import { projectSky, projectTerrain } from '../modern-war/projection';
+import type { MajorEventRuntime, ModernWarState, ScriptedIncident } from '../modern-war/types';
 import { escalationIntensityAt } from '../time/profile';
-import type { AssembledDecision, CommandUnit, Contact, Echelon, OperationState, Report } from '../operation/types';
+import type { CommandUnit, Contact, Echelon, OperationState, Report } from '../operation/types';
 
 function stripReport(report: Report) {
   const { isFalse: _removed, ...rest } = report;
@@ -79,6 +80,38 @@ function ownUnits(state: OperationState, sideId: string, clone: boolean): Readon
   return out;
 }
 
+function alreadyHappened(at: string | null, firedAt: string | null, nowMs: number): boolean {
+  if (firedAt === null) return false;
+  const firedMs = Date.parse(firedAt);
+  if (!Number.isFinite(firedMs) || firedMs > nowMs) return false;
+  if (at === null) return true;
+  const atMs = Date.parse(at);
+  return Number.isFinite(atMs) && atMs <= nowMs;
+}
+
+function visibleScripted(item: ScriptedIncident, nowMs: number): boolean {
+  return alreadyHappened(item.at, item.firedAt, nowMs);
+}
+
+function visibleMajor(item: MajorEventRuntime, nowMs: number): boolean {
+  return alreadyHappened(item.fireAt, item.firedAt, nowMs);
+}
+
+function beliefModernWar(state: OperationState, sideId: string, nowMs: number): OperationState['modernWar'] {
+  const war = state.modernWar;
+  if (!war) return undefined;
+  const own = war.sides[sideId];
+  const visible: ModernWarState = {
+    ...structuredClone(war),
+    sides: own ? { [sideId]: structuredClone(own) } : {},
+    sorties: war.sorties.filter(item => item.sideId === sideId).map(item => structuredClone(item)),
+    sabotage: war.sabotage.filter(item => item.sideId === sideId).map(item => structuredClone(item)),
+    scripted: war.scripted.filter(item => visibleScripted(item, nowMs)).map(item => structuredClone(item)),
+    majorEvents: war.majorEvents.filter(item => visibleMajor(item, nowMs)).map(item => structuredClone(item)),
+  };
+  return visible;
+}
+
 function ownDecisions(state: OperationState, sideId: string): OperationState['decisions'] {
   const out: OperationState['decisions'] = {};
   for (const decision of Object.values(state.decisions)) {
@@ -126,7 +159,7 @@ export function buildSideBeliefState(
     supplyCaps: state.supplyCaps,
     commsJam: state.commsJam,
     flow: state.flow,
-    modernWar: state.modernWar,
+    modernWar: beliefModernWar(state, sideId, nowMs),
     morale: state.morale,
     sideControl: state.sideControl,
     agents: state.agents,

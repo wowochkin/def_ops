@@ -40,7 +40,7 @@ function IndicatorTileView(props: Readonly<{ view: IndicatorView; density: TileD
   const statusLabel = STATUS_LABELS[view.status];
   const valuePart = view.unitText ? `${view.valueText} ${view.unitText}` : view.valueText;
   const ariaLabel = `${view.title}: ${valuePart}, ${statusLabel}`;
-  const valueSize = density === 'compact' ? 34 : 52;
+  const valueSize = density === 'compact' ? 26 : 52;
 
   return (
     <article

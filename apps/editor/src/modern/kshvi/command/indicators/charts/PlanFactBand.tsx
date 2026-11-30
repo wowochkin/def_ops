@@ -157,7 +157,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
               />
             )}
 
-            {trimmedForecast && (
+            {trimmedForecast && bandPath(trimmedForecast.high, trimmedForecast.low, xScale, yScale) && (
               <path
                 data-forecast-band
                 d={bandPath(trimmedForecast.high, trimmedForecast.low, xScale, yScale)}

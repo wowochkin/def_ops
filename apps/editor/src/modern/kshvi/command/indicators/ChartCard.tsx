@@ -1,6 +1,6 @@
 import { memo, type JSX } from 'react';
-import { FORECAST_V1 } from '@def-ops/kshvi/command';
 import type { ChartData, ChartSpec } from './chart-catalog';
+import { bandPath, type SeriesPoint } from './chart-geometry';
 import { useRenderProbe } from './render-probe';
 import { BarChart } from './charts/BarChart';
 import { GaugeChart } from './charts/GaugeChart';
@@ -52,9 +52,20 @@ function ChartBody(props: ChartCardProps): JSX.Element {
   }
 }
 
+function drawnForecastMembers(data: ChartData): number | null {
+  if (data.state !== 'ready') return null;
+  const forecast = (data.props as {
+    forecast?: { members?: number; low?: readonly SeriesPoint[]; high?: readonly SeriesPoint[] } | null;
+  }).forecast;
+  if (!forecast || typeof forecast.members !== 'number' || !forecast.low || !forecast.high) return null;
+  if (bandPath(forecast.high, forecast.low, value => value, value => value) === '') return null;
+  return forecast.members;
+}
+
 function ChartCardView(props: ChartCardProps): JSX.Element {
   useRenderProbe(`chart-card:${props.spec.id}`);
   const { spec, data, highlighted } = props;
+  const forecastMembers = drawnForecastMembers(data);
 
   return (
     <article
@@ -68,9 +79,9 @@ function ChartCardView(props: ChartCardProps): JSX.Element {
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline' }}>
         <h3 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{spec.title}</h3>
         {spec.unit && <span style={{ fontSize: 22, color: '#a8b8bc' }}>{spec.unit}</span>}
-        {spec.forecast && (
+        {forecastMembers !== null && (
           <span style={{ fontSize: 22, color: '#7f9997' }}>
-            {`прогноз: ${FORECAST_V1.members} прогонов по сведениям стороны`}
+            {`прогноз: ${forecastMembers} прогонов по сведениям стороны`}
           </span>
         )}
       </header>
