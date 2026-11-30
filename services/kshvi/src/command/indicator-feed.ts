@@ -86,7 +86,12 @@ export class IndicatorFeed {
     return { members: this.forecastMembers, points: this.forecastPoints };
   }
 
-  private resolveForecast(state: OperationState, sideId: string, side: SideState): IndicatorForecast {
+  private ensembleConfigured(): boolean {
+    return this.forecastMembers !== undefined || this.forecastPoints !== undefined;
+  }
+
+  private resolveForecast(state: OperationState, sideId: string, side: SideState): IndicatorForecast | null {
+    if (!this.ensembleConfigured()) return side.forecast;
     const signature = decisionSignature(state, sideId);
     const tick = state.clock.tick;
     const checkpointIndex = state.clock.checkpointIndex;

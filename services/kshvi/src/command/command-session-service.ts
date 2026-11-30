@@ -204,7 +204,8 @@ export class CommandSessionService {
     const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
     const sideId = this.resolveSide(actor, requestedSide, state);
     const feed = this.indicatorFeed(sessionId);
-    if (!feed.latest(sideId)) feed.publish(state);
+    const cached = feed.latest(sideId);
+    if (!cached || cached.clock.tick !== state.clock.tick) feed.publish(state);
     return feed.history(sideId);
   }
 

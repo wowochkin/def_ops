@@ -30,8 +30,6 @@ export type CommandClockOptions = Readonly<{
   port: CommandClockPort;
   onCompleted(state: OperationState): Promise<void>;
   onError?(error: unknown): void;
-  /** После успешного тика: состояние уже зафиксировано портом (лента показателей публикуется там же). */
-  onTickState?: (state: OperationState) => void;
   onStep?: () => void;
   realNow?: () => number;
   timers?: ClockTimers;
@@ -50,7 +48,6 @@ export class CommandClock {
   private readonly port: CommandClockPort;
   private readonly onCompleted: (state: OperationState) => Promise<void>;
   private readonly onError?: (error: unknown) => void;
-  private readonly onTickState?: (state: OperationState) => void;
   private readonly onStep?: () => void;
   private readonly realNow: () => number;
   private readonly timers: ClockTimers;
@@ -75,7 +72,6 @@ export class CommandClock {
     this.port = options.port;
     this.onCompleted = options.onCompleted;
     this.onError = options.onError;
-    this.onTickState = options.onTickState;
     this.onStep = options.onStep;
     this.realNow = options.realNow ?? defaultRealNow;
     this.timers = options.timers ?? defaultTimers;
@@ -207,7 +203,6 @@ export class CommandClock {
       this.lastTickRealMs = realNow;
       this.tickCount += 1;
       savedOk = true;
-      this.onTickState?.(this.operation);
       this.onStep?.();
       if (this.operation.status === 'COMPLETED') {
         if (this.timerHandle !== null) {

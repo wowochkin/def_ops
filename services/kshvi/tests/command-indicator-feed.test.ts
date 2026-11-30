@@ -118,10 +118,11 @@ describe('лента показателей сервера', () => {
     const redDecision = Object.values(state.decisions).find(
       (item): item is AssembledDecision => item.sideId === 'red',
     );
+    const toggledStatus = redDecision?.status === 'EXECUTING' ? ('FAILED' as const) : ('EXECUTING' as const);
     const changedDecisions = redDecision
       ? {
           ...state.decisions,
-          [redDecision.id]: { ...redDecision, status: 'EXECUTING' as const },
+          [redDecision.id]: { ...redDecision, status: toggledStatus },
         }
       : state.decisions;
     const withDecisionChange = { ...state, decisions: changedDecisions, clock: { ...state.clock, tick: state.clock.tick + 3 } };
