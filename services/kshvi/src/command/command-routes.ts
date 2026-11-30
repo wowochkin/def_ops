@@ -1,5 +1,5 @@
 import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
-import type { SideProjection } from '@def-ops/kshvi/command';
+import { sheetForSide, type SideProjection } from '@def-ops/kshvi/command';
 import { authorize, type ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
 import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
@@ -53,6 +53,17 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
     const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, side);
     return reply(200, projection);
+  }));
+
+  router.get(`${base}/sheet`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, 'projection:read');
+    const actor = toCommandActor(participant);
+    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
+    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
+    const sheet = sheetForSide(state, side);
+    if (!sheet) throw new HttpError(404, 'command_sheet_missing', 'Исходный лист сеанса недоступен');
+    return reply(200, sheet);
   }));
 
   router.get(`${base}/indicator-history`, routeHandler(async ctx => {

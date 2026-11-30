@@ -220,6 +220,7 @@ export interface KshviClient {
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection>;
+  getCommandSheet(exerciseId: string, sessionId: string, sideId: string): Promise<InitialSituationMap>;
   getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
@@ -428,6 +429,10 @@ export class ExerciseClient implements KshviClient {
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection> {
     const query = new URLSearchParams({ side: sideId });
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/projection?${query}`);
+  }
+  getCommandSheet(exerciseId: string, sessionId: string, sideId: string): Promise<InitialSituationMap> {
+    const query = new URLSearchParams({ side: sideId });
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/sheet?${query}`);
   }
   async getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory> {
     const query = new URLSearchParams({ side: sideId });
