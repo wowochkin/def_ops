@@ -9,8 +9,6 @@ const LOWER_BETTER_IDS = new Set<string>([
   'personnel.killed',
   'personnel.wounded',
   'equipment.destroyed',
-  'fires.rounds_fired',
-  'fires.mlrs_salvos',
   'nodes-lost',
   'counter-battery-hits',
   'tempo.delay_hours',
@@ -19,10 +17,8 @@ const LOWER_BETTER_IDS = new Set<string>([
   'drones-lost',
   'detections-own',
   'air-raids-received',
-  'ad-expended',
   'ad-leaked',
   'comms.lostUnits',
-  'ew.jamming_minutes',
   'ew-comms-area-km2',
   'ew-gnss-area-km2',
   'ew-units-affected',
@@ -50,8 +46,6 @@ const NEUTRAL_IDS = new Set<string>([
   'terrain.visibility',
   'terrain.mobility',
   'terrain.weather_hold',
-  'staff.tasks_active',
-  'staff.briefings',
 ]);
 
 function polarityFor(id: string): IndicatorPolarity {

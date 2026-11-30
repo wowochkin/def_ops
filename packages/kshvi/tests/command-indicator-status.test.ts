@@ -37,6 +37,19 @@ describe('статус показателя', () => {
   it('у каждого показателя каталога есть полярность', () => {
     for (const item of COMMAND_INDICATORS) expect(INDICATOR_POLARITY[item.id], item.id).toBeDefined();
   });
+  it('полярность: расход залпов, ПВО и своё подавление — выше лучше', () => {
+    expect(INDICATOR_POLARITY['fires.rounds_fired']).toBe('HIGHER_BETTER');
+    expect(INDICATOR_POLARITY['fires.mlrs_salvos']).toBe('HIGHER_BETTER');
+    expect(INDICATOR_POLARITY['ad-expended']).toBe('HIGHER_BETTER');
+    expect(INDICATOR_POLARITY['ew.jamming_minutes']).toBe('HIGHER_BETTER');
+    expect(INDICATOR_POLARITY['staff.tasks_active']).toBe('HIGHER_BETTER');
+    expect(INDICATOR_POLARITY['staff.briefings']).toBe('HIGHER_BETTER');
+  });
+  it('полярность: потери и погода', () => {
+    expect(INDICATOR_POLARITY['personnel.killed']).toBe('LOWER_BETTER');
+    expect(INDICATOR_POLARITY['terrain.visibility']).toBe('NEUTRAL');
+    expect(INDICATOR_POLARITY['equipment.tanks']).toBe('HIGHER_BETTER');
+  });
   it('пороги — строка norms.json с теми же числами', () => {
     const row = (norms.modernEnvironment as Array<Record<string, unknown>>).find(item => item.id === 'kshvi-indicator-status');
     expect(row?.kind).toBe('assumption');
