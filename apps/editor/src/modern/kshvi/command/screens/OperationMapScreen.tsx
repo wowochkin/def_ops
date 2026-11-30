@@ -7,6 +7,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type JSX,
   type MouseEvent,
 } from 'react';
@@ -96,7 +97,9 @@ export function OperationMapScreen(props: Readonly<{
   exerciseId: string;
   client: KshviClient;
   bus: CommandBus;
+  registerMap?: (map: MapLibreMap) => void;
 }>): JSX.Element {
+  const [mapReady, setMapReady] = useState(false);
   const ghostRef = useRef<HTMLDivElement>(null);
   const layerPanelRef = useRef<HTMLDivElement>(null);
   const runtimeRef = useRef<{
@@ -227,6 +230,7 @@ export function OperationMapScreen(props: Readonly<{
     const runtime = runtimeRef.current;
     if (!runtime) return;
     const nowMs = Date.parse(projection.clock.now.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
+    tickWallMsRef.current = performance.now();
     runtime.motionBook = retarget(runtime.motionBook, projection.ownUnits, nowMs);
     const data = readMapLayerData(projection);
     const areaInputs = [
@@ -265,6 +269,7 @@ export function OperationMapScreen(props: Readonly<{
   }, [ui.openDraftId, props.projection?.decisions, props.projection]);
 
   const lastTickRef = useRef<number | null>(null);
+  const tickWallMsRef = useRef(0);
   useEffect(() => {
     if (!props.projection || snapshotState.status !== 'ready') return;
     const tick = props.projection.clock.tick;
@@ -372,8 +377,10 @@ export function OperationMapScreen(props: Readonly<{
         const projection = state.projection;
         const runtime = runtimeRef.current;
         if (!projection || !runtime) return;
-        const positions = sampleBook(runtime.motionBook, nowMs);
-        const rings = sampleAreas(runtime.areaBook, nowMs);
+        const tickBase = Date.parse(projection.clock.now.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
+        const motionNow = tickBase + Math.max(0, performance.now() - tickWallMsRef.current);
+        const positions = sampleBook(runtime.motionBook, motionNow);
+        const rings = sampleAreas(runtime.areaBook, motionNow);
         const data = readMapLayerData(projection);
         runtime.handle.setData('units', buildUnitFeatures({
           units: projection.ownUnits,
@@ -418,8 +425,11 @@ export function OperationMapScreen(props: Readonly<{
       lastTickRef.current = props.projection.clock.tick;
       applyTickLayers(props.projection);
     }
+    props.registerMap?.(canvas);
+    setMapReady(true);
 
     return () => {
+      setMapReady(false);
       canvas.off('click', mapClick);
       canvas.off('dblclick', mapDblClick);
       canvas.off('contextmenu', mapContext);
@@ -428,7 +438,7 @@ export function OperationMapScreen(props: Readonly<{
       handle.dispose();
       runtimeRef.current = null;
     };
-  }, [applyTickLayers, finishPickSession, fullSheet, props.bus, props.projection, strippedSheet]);
+  }, [applyTickLayers, finishPickSession, fullSheet, props.bus, props.projection, props.registerMap, strippedSheet]);
 
   const onMapReadyRef = useRef(onMapReadyImpl);
   onMapReadyRef.current = onMapReadyImpl;
@@ -567,6 +577,9 @@ export function OperationMapScreen(props: Readonly<{
         )}
         {ui.pick && ui.focusArea && (
           <p className="kshvi-opmap-pick-line kshvi-opmap__badge">{pickLabel(ui.focusArea, ui.pick.kind)}</p>
+        )}
+        {mapReady && showMap && (
+          <span className="kshvi-opmap__badge" data-testid="operation-map-ready">Карта готова</span>
         )}
       </div>
 
