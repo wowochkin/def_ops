@@ -323,6 +323,7 @@ export class CommandSessionService {
 
   private async buildSampler(state: OperationState, untilAt: string) {
     if (!this.options.weather) return undefined;
+    if (!state.environment) return undefined;
     const snapshotId = state.environment.snapshotId;
     if (!snapshotId) return () => null;
     const center = state.environment.center;

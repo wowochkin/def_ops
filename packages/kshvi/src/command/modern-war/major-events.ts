@@ -27,6 +27,8 @@ function unitsInPolygon(state: OperationState, polygon: readonly LonLat[]): Comm
 
 function eventZoneCenter(state: OperationState, site: ReturnType<typeof siteForEvent>): LonLat {
   if (site) return site.center;
+  const envCenter = state.environment?.center;
+  if (envCenter) return envCenter;
   const bounds = state.environment?.bounds;
   if (bounds && bounds.length === 4) {
     const [minLon, minLat, maxLon, maxLat] = bounds;

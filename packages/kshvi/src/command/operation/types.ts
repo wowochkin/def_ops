@@ -101,7 +101,12 @@ export type OperationState = Readonly<{
   rng: Readonly<{ seed: string; counter: number }>;
   journal: readonly OperationFact[];
   weather: OperationWeather | null;
-  environment?: Readonly<{ snapshotId: string; manifestSha256: string; bounds: Bounds }> | null;
+  environment?: Readonly<{
+    snapshotId: string | null;
+    center: LonLat;
+    manifestSha256: string | null;
+    bounds: Bounds | null;
+  }> | null;
   initialMap?: InitialSituationMap | null;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;

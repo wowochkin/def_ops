@@ -96,6 +96,22 @@ export function initialContacts(
   return [...byUnitId.values()];
 }
 
+function environmentCenter(
+  draft: PreparationDraft,
+  units: Readonly<Record<string, CommandUnit>>,
+): LonLat {
+  const bounds = draft.initialMap?.bounds;
+  if (bounds && bounds.length === 4) {
+    const [minLon, minLat, maxLon, maxLat] = bounds;
+    return [(minLon + maxLon) / 2, (minLat + maxLat) / 2];
+  }
+  const positions = Object.values(units).map(unit => unit.position);
+  if (positions.length === 0) return [0, 0];
+  const lon = positions.reduce((sum, point) => sum + point[0], 0) / positions.length;
+  const lat = positions.reduce((sum, point) => sum + point[1], 0) / positions.length;
+  return [lon, lat];
+}
+
 function bySideKeys(scenario: NonNullable<PreparationDraft['command']>): Record<string, readonly never[]> {
   return Object.fromEntries(scenario.sides.map(side => [side.sideId, []]));
 }
@@ -157,7 +173,12 @@ export function createOperation(input: Readonly<{
     rng: { seed, counter: 0 },
     journal: [],
     weather: environment?.weather ?? null,
-    environment: draft.initialMap?.environment ?? null,
+    environment: {
+      snapshotId: draft.environmentSnapshotId,
+      center: environmentCenter(draft, frame.units),
+      manifestSha256: draft.initialMap?.environment.manifestSha256 ?? null,
+      bounds: draft.initialMap?.bounds ?? null,
+    },
     initialMap: draft.initialMap ?? null,
     supplyCaps: frame.supplyCaps,
     commsJam: {},

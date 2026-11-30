@@ -68,7 +68,12 @@ it('лист стороны не содержит чужих, служебных
 
 it('createOperation кладёт среду и карту; проекция отдаёт только среду', () => {
   const state = createOperation({ sessionId: 's1', mode: 'TEAM_VS_COMPUTER', draft: referenceDraftWithMap(), seed: 'x' });
-  expect(state.environment).toEqual(state.initialMap!.environment);
+  expect(state.environment).toEqual({
+    snapshotId: 'fixture-env',
+    center: [30, 50],
+    manifestSha256: 'a'.repeat(64),
+    bounds: [...BOUNDS],
+  });
   const projection = projectSide(state, 'blue');
   expect(projection.environment).toEqual(state.environment);
   expect(JSON.stringify(projection)).not.toContain('"markers"');
@@ -81,7 +86,13 @@ it('операция без карты и сохранённая до части
     draft: { ...referenceDraftWithMap(), initialMap: null },
     seed: 'x',
   });
-  expect([noMap.environment, noMap.initialMap]).toEqual([null, null]);
+  expect(noMap.initialMap).toBeNull();
+  expect(noMap.environment).toEqual({
+    snapshotId: 'fixture-env',
+    center: [30.150000000000002, 50],
+    manifestSha256: null,
+    bounds: null,
+  });
   const legacy = { ...noMap, environment: undefined, initialMap: undefined } as never;
   expect(projectSide(legacy, 'blue').environment).toBeNull();
   expect(sheetForSide(legacy, 'blue')).toBeNull();
