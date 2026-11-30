@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AssembledDecision, SideProjection, StaffAreaId } from '@def-ops/kshvi/command';
 import { STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
@@ -64,6 +64,23 @@ async function flush() {
 
 const withDraft = (area: StaffAreaId, id = 'd1', actionTypeId = 'missile-strike') =>
   sideProjection(3, {
+    sections: [
+      {
+        id: 'sec1',
+        sideId: 'blue',
+        area,
+        directionId: null,
+        title: 'Секция',
+        activeDecisionId: id,
+        situation: [],
+        deadlineAt: null,
+        irreversibleAt: null,
+        decisionIds: [id],
+        status: 'OPEN',
+        decider: 'OFFICER',
+        urgency: 0,
+      },
+    ],
     decisions: [
       {
         id,
@@ -247,7 +264,12 @@ it('слот области на экране 3 показывает недос�
   await flush();
   windowBus.send({ type: 'context', context: { csrfToken: 'tok-1', assignment: {} } });
   await screen.findByTestId('command-screen-3');
-  expect(screen.getByText('Недособранное решение: missile-strike')).toBeTruthy();
-  const firesSlot = screen.getByRole('heading', { name: STAFF_AREA_LABELS.FIRES }).closest('section');
-  expect(firesSlot?.textContent).toContain('Только просмотр');
+  await act(async () => {
+    windowBus.send({ type: 'focusArea', area: 'FIRES' });
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  fireEvent.click(await screen.findByTestId('section-sec1'));
+  await flush();
+  expect(screen.getByText(/Только просмотр: область ведёт другой офицер/)).toBeTruthy();
 });

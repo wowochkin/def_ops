@@ -158,11 +158,36 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     };
   }, [deps.bus, deps.port]);
 
+  const sections = projection?.sections ?? [];
+  const decisions = projection?.decisions ?? [];
+
+  const setPanel = useCallback(
+    (panel: StaffAreaIdOrCommander) => {
+      setActivePanel(panel);
+      setMenu(null);
+      setSelectedSectionId(prev => {
+        if (panel === 'COMMANDER') return prev;
+        const ctorSection = openConstructorSectionId
+          ? sections.find(item => item.id === openConstructorSectionId)
+          : undefined;
+        if (ctorSection && ctorSection.area === panel) return openConstructorSectionId;
+        const current = prev ? sections.find(item => item.id === prev) : undefined;
+        if (current?.area === panel) return prev;
+        const first = sections.find(item => item.area === panel && item.status === 'OPEN');
+        return first?.id ?? prev;
+      });
+      if (!focusEcho.current) {
+        deps.bus.send({ type: 'focusArea', area: panel });
+      }
+    },
+    [deps.bus, openConstructorSectionId, sections],
+  );
+
   useEffect(() => {
     return deps.bus.on((msg: CommandBusMsg) => {
       if (msg.type === 'focusArea') {
         focusEcho.current = true;
-        setActivePanel(msg.area);
+        setPanel(msg.area);
         queueMicrotask(() => {
           focusEcho.current = false;
         });
@@ -186,18 +211,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
         });
       }
     });
-  }, [deps.bus, projection]);
-
-  const setPanel = useCallback(
-    (panel: StaffAreaIdOrCommander) => {
-      setActivePanel(panel);
-      setMenu(null);
-      if (!focusEcho.current) {
-        deps.bus.send({ type: 'focusArea', area: panel });
-      }
-    },
-    [deps.bus],
-  );
+  }, [deps.bus, projection, setPanel]);
 
   const scheduleSave = useCallback(
     (sectionId: string, state: ConstructorState) => {
@@ -224,8 +238,6 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     [scheduleSave],
   );
 
-  const sections = projection?.sections ?? [];
-  const decisions = projection?.decisions ?? [];
   const sectionTitles = useMemo(
     () => Object.fromEntries(sections.map(section => [section.id, section.title])),
     [sections],
@@ -302,7 +314,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
   const flushAndSend = useCallback(
     async (sectionId: string, command: DecisionCommand) => {
       if (deps.connection === 'RECONNECTING') return false;
-      if (saverRef.current) {
+      if (command.type === 'assemble' && saverRef.current) {
         const ok = await saverRef.current.flush(sectionId);
         if (!ok) return false;
       }
@@ -421,6 +433,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
         setMenu(null);
         return;
       }
+      if (readOnlyWorkspace) return;
       if (!selectedSection || !activeDraft) return;
 
       const state = constructors[selectedSection.id];

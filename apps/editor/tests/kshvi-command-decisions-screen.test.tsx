@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import {
   ACTION_TYPES,
+  STAFF_AREA_LABELS,
   actionTypeById,
   type DecisionCommand,
   type SideProjection,
+  type StaffAreaId,
 } from '@def-ops/kshvi/command';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +25,8 @@ import {
 } from '../src/modern/kshvi/command/screens/decisions/fixtures';
 import { resolveShortcut } from '../src/modern/kshvi/command/screens/decisions/model/shortcuts';
 import type { ScreenActor } from '../src/modern/kshvi/command/screens/decisions/model/decision-actions';
-import type { ReactNode } from 'react';
+import { KshviHttpError } from '../src/modern/kshvi/kshvi-api';
+import { CONSTRUCTOR_STEP_LABELS } from '../src/modern/kshvi/command/screens/decisions/constructor-labels';
 
 afterEach(() => {
   cleanup();
@@ -75,6 +78,12 @@ function renderScreen(deps: DecisionsScreenDeps) {
       </CommandRoomProvider>
     </CommandAudioContext.Provider>,
   );
+}
+
+function clickAreaStrip(area: StaffAreaId) {
+  const strip = document.querySelector('.kshvi-dec-area-strip');
+  expect(strip).toBeTruthy();
+  fireEvent.click(within(strip as HTMLElement).getByRole('button', { name: new RegExp(STAFF_AREA_LABELS[area]) }));
 }
 
 function textInputs(root: HTMLElement) {
@@ -197,6 +206,279 @@ describe('экран 3 в сборе', () => {
       </CommandAudioContext.Provider>,
     );
     expect(textInputs(container)).toEqual([]);
+  });
+
+  const forecast = {
+    successProbability: 0.7,
+    lossesPersonnel: 80,
+    resourceSpent: 2,
+    durationMinutes: 60,
+    affectedIndicatorIds: [] as string[],
+    affectedSectionIds: [] as string[],
+  };
+
+  it('офицер в чужой области: рабочая зона только для чтения, ни одной команды отправить нельзя', () => {
+    const fires = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const log = fixtureSection({ id: 'sec:blue:log', area: 'LOGISTICS', title: 'Тыл' });
+    const draft = fixtureDecision({ id: 'd-log', sectionId: log.id, forecast });
+    const port = { send: vi.fn(async () => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [fires, log], decisions: [draft] }),
+        actor: officerFires,
+      }),
+      port,
+    };
+    renderScreen(deps);
+    clickAreaStrip('LOGISTICS');
+    expect(screen.getByText(/Только просмотр: область ведёт другой офицер/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Собрать решение' })).toBeNull();
+    fireEvent.keyDown(window, { code: 'KeyP', altKey: true });
+    fireEvent.keyDown(window, { code: 'KeyA', altKey: true });
+    expect(port.send).not.toHaveBeenCalled();
+  });
+
+  it('командующий: Alt+A принимает предложение, отправляется accept и reject сестёр', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const chosen = fixtureDecision({ id: 'd-chosen', sectionId: section.id, status: 'PROPOSED', forecast });
+    const sibling = fixtureDecision({ id: 'd-sib', sectionId: section.id, status: 'PROPOSED', forecast });
+    const port = { send: vi.fn(async () => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [section], decisions: [chosen, sibling] }),
+        actor: commander,
+      }),
+      port,
+    };
+    renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    await act(async () => {
+      fireEvent.keyDown(window, { code: 'KeyA', altKey: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(port.send).toHaveBeenCalledWith({ type: 'accept', decisionId: 'd-chosen' });
+    expect(port.send).toHaveBeenCalledWith({ type: 'reject', decisionId: 'd-sib', reason: 'SUPERSEDED' });
+  });
+
+  it('сборка от начала до передачи без мыши по карте: тип → силы → цель из запасного списка → срок → ресурс → передача', async () => {
+    vi.useFakeTimers();
+    const strike = actionTypeById('missile-strike-node')!;
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const draftId = 'draft-flow';
+    const serverDraft = fixtureDecision({
+      id: draftId,
+      sectionId: section.id,
+      actionTypeId: strike.id,
+      unitIds: [],
+      forecast,
+    });
+    const projection = fixtureProjection({
+      sections: [section],
+      decisions: [serverDraft],
+      ownUnits: [
+        fixtureUnit({ id: 'b-m1', service: 'MISSILE', name: 'Ракета 1' }),
+        fixtureUnit({ id: 'b-m2', service: 'MISSILE', name: 'Ракета 2' }),
+        fixtureUnit({ id: 'b-a1', service: 'ARTILLERY', name: 'Арт 1' }),
+      ],
+    });
+    const port = { send: vi.fn(async () => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({ projection, actor: officerFires }),
+      port,
+      newDraftId: () => draftId,
+    };
+    renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать всех свободных' }));
+    for (const name of ['Ракета 1', 'Ракета 2', 'Арт 1']) {
+      const row = screen.getByText(name).closest('label')!;
+      const box = within(row as HTMLElement).getByRole('checkbox');
+      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Указать на карте (экран 2)' }));
+    const fallback = screen.getAllByRole('button', { name: /^Свои:/ })[0]!;
+    fireEvent.click(fallback);
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    const sliders = document.querySelectorAll('input[type="range"]');
+    if (sliders.length > 0) {
+      fireEvent.change(sliders[sliders.length - 1]!, { target: { value: '2' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450);
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Передать командующему/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Передать командующему' }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(port.send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'assemble', draft: expect.objectContaining({ id: draftId }) }),
+    );
+    expect(port.send).toHaveBeenCalledWith({
+      type: 'propose',
+      decisionId: draftId,
+      reasons: ['OUT_OF_BOUNDS'],
+    });
+    vi.useRealTimers();
+  });
+
+  it('смена панели не теряет недособранное: вернувшись в область, шаг и выбор сил прежние', () => {
+    const fires = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const log = fixtureSection({ id: 'sec:blue:log', area: 'LOGISTICS', title: 'Тыл' });
+    const projection = fixtureProjection({ sections: [fires, log] });
+    const deps = makeDeps({ projection, actor: officerFires });
+    renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${fires.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    fireEvent.click(screen.getByRole('button', { name: actionTypeById('missile-strike-node')!.title }));
+    const unitRow = screen.getByText('b-m1').closest('label')!;
+    fireEvent.click(within(unitRow as HTMLElement).getByRole('checkbox'));
+    const forcesTab = screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.FORCES });
+    expect(forcesTab.getAttribute('aria-current')).toBe('step');
+    clickAreaStrip('LOGISTICS');
+    clickAreaStrip('FIRES');
+    expect(screen.getByTestId('decision-constructor')).toBeTruthy();
+    expect(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.FORCES }).getAttribute('aria-current')).toBe('step');
+    const rowAgain = screen.getByText('b-m1').closest('label')!;
+    expect((within(rowAgain as HTMLElement).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('перезагрузка окна: DRAFT с сервера предлагает «Продолжить» и восстанавливает тип, силы, цель, срок', () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const draft = fixtureDecision({
+      id: 'd-server',
+      sectionId: section.id,
+      actionTypeId: 'missile-strike-node',
+      unitIds: ['b-m1'],
+      geometry: { kind: 'POINT', coordinates: [[30.2, 50.1]] },
+      startAt: '2030-01-01T06:15:00Z',
+      resourceAmount: 2,
+      options: { durationMinutes: 45, riskLevel: 'NORMAL' },
+      forecast,
+    });
+    const deps = makeDeps({
+      projection: fixtureProjection({ sections: [section], decisions: [draft] }),
+      actor: officerFires,
+    });
+    renderScreen(deps);
+    expect(screen.getByText(/Недособрано:/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    const constructor = screen.getByTestId('decision-constructor');
+    expect(constructor).toBeTruthy();
+    fireEvent.click(within(constructor).getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.ACTION }));
+    expect(
+      within(constructor).getByRole('button', {
+        name: actionTypeById('missile-strike-node')!.title,
+        pressed: true,
+      }),
+    ).toBeTruthy();
+    fireEvent.click(within(constructor).getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.FORCES }));
+    const unitRow = within(constructor).getByText('b-m1').closest('label')!;
+    expect((within(unitRow as HTMLElement).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TARGET }));
+    expect(screen.getByText(/Свои:|Выбранный/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TIMING }));
+    expect(document.querySelector('input[type="range"]')).toBeTruthy();
+  });
+
+  it('все органы управления нативные и достижимы по Tab: нет role="button"/"slider" на нересурсных тегах и tabindex="-1" на кнопках, флажках, ползунках, select', () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const draft = fixtureDecision({ id: 'd1', sectionId: section.id, forecast });
+    const { container } = renderScreen(
+      makeDeps({
+        projection: fixtureProjection({ sections: [section], decisions: [draft] }),
+        actor: officerFires,
+      }),
+    );
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    const badRoles = [...container.querySelectorAll('[role="button"], [role="slider"]')].filter(
+      el => el.tagName !== 'BUTTON' && !(el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'range'),
+    );
+    expect(badRoles).toEqual([]);
+    const tabDisabled = [...container.querySelectorAll('button, input, select')].filter(
+      el =>
+        el.getAttribute('tabindex') === '-1'
+        && (el.tagName === 'BUTTON'
+          || (el.tagName === 'INPUT' && ['range', 'checkbox', 'radio'].includes((el as HTMLInputElement).type))
+          || el.tagName === 'SELECT'),
+    );
+    expect(tabDisabled).toEqual([]);
+  });
+
+  it('секция погасла при открытом конструкторе: «Секция погасла: черновик сохранён», принять и передать недоступны, Alt+A и Alt+P ничего не отправляют', () => {
+    const open = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES', status: 'OPEN' });
+    const port = { send: vi.fn(async () => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [open], decisions: [] }),
+        actor: officerFires,
+      }),
+      port,
+    };
+    const view = renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${open.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    const dead = fixtureSection({ id: open.id, area: 'FIRES', status: 'DEAD' });
+    view.rerender(
+      <CommandAudioContext.Provider value={silentAudio}>
+        <CommandRoomProvider view={roomView(deps.bus)}>
+          <DecisionsScreenView
+            deps={{ ...deps, projection: fixtureProjection({ sections: [dead], decisions: [] }) }}
+            receivedAt={null}
+          />
+        </CommandRoomProvider>
+      </CommandAudioContext.Provider>,
+    );
+    expect(screen.getByText(/Секция погасла: черновик сохранён/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Принять/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Передать командующему/ })).toBeNull();
+    fireEvent.keyDown(window, { code: 'KeyA', altKey: true });
+    fireEvent.keyDown(window, { code: 'KeyP', altKey: true });
+    expect(port.send).not.toHaveBeenCalled();
+  });
+
+  it('отказ сервера на accept: полоса с сообщением сервера, конструктор и меню на месте', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const draft = fixtureDecision({
+      id: 'd-acc',
+      sectionId: section.id,
+      actionTypeId: 'artillery-fire-area',
+      unitIds: ['b-a1'],
+      geometry: { kind: 'AREA', coordinates: [[30.1, 50.1], [30.2, 50.1], [30.2, 50.2], [30.1, 50.2]] },
+      forecast,
+      feasibility: [],
+    });
+    const msg = 'Сервер не принял решение';
+    const port = {
+      send: vi.fn(async (cmd: DecisionCommand) => {
+        if (cmd.type === 'accept') throw new KshviHttpError(400, msg);
+      }),
+    };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [section], decisions: [draft] }),
+        actor: officerFires,
+      }),
+      port,
+    };
+    renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: /^Принять/ }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('alert').textContent).toContain(msg);
+    const constructor = screen.getByTestId('decision-constructor');
+    expect(constructor).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Передать командующему/ }));
+    expect(screen.getByTestId('propose-menu')).toBeTruthy();
   });
 
   it('wireDecisionCommand убирает sideId и подставляет область секции при assembledBy.area = null', () => {

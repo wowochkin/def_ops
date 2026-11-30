@@ -312,7 +312,7 @@ export function DecisionsScreenView(props: Readonly<{
                           Принять (Alt+A)
                         </button>
                       )}
-                      {verdict.mustPropose && (
+                      {(verdict.mustPropose || (verdict.canAccept && screen.commandError)) && (
                         <button
                           type="button"
                           className="kshvi-dec-primary"
