@@ -30,7 +30,6 @@ const strikeAtPoint = actionTypeById('missile-strike-node')!;
 
 describe('модель конструктора', () => {
   const clock = fixtureClock('2030-01-01T06:00:00Z');
-  const section = fixtureSection({ id: 'sec:blue:comms', area: 'COMMUNICATIONS' });
   const firesSection = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
 
   it('выбор типа без цели сбрасывает геометрию, смена ресурса — количество', () => {
