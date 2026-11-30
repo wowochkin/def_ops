@@ -15,13 +15,14 @@ export class CommandStreamHub {
     sideId: string,
     writer: Writer,
     current: OperationState,
+    currentProjection?: SideProjection,
   ): () => void {
     const key = sideKey(sessionId, sideId);
     const bucket = this.subscribers.get(key) ?? new Set();
     bucket.add(writer);
     this.subscribers.set(key, bucket);
     try {
-      writer('projection', projectSide(current, sideId));
+      writer('projection', currentProjection ?? projectSide(current, sideId));
     } catch {
       bucket.delete(writer);
       if (bucket.size === 0) this.subscribers.delete(key);
@@ -32,7 +33,11 @@ export class CommandStreamHub {
     };
   }
 
-  publish(sessionId: string, state: OperationState): void {
+  publish(
+    sessionId: string,
+    state: OperationState,
+    provided?: ReadonlyMap<string, SideProjection>,
+  ): void {
     const sides = new Set<string>();
     for (const key of this.subscribers.keys()) {
       if (!key.startsWith(`${sessionId}/`)) continue;
@@ -40,7 +45,7 @@ export class CommandStreamHub {
     }
     const built = new Map<string, SideProjection>();
     for (const sideId of sides) {
-      built.set(sideId, projectSide(state, sideId));
+      built.set(sideId, provided?.get(sideId) ?? projectSide(state, sideId));
     }
     this.projections.set(sessionId, built);
     for (const sideId of sides) {

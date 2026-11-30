@@ -6,7 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { AssembledDecision, CommandMode, DecisionCommand, SideProjection } from '@def-ops/kshvi/command';
+import type { AssembledDecision, CommandMode, DecisionCommand, IndicatorHistory, SideProjection } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -220,6 +220,7 @@ export interface KshviClient {
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection>;
+  getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
@@ -427,6 +428,26 @@ export class ExerciseClient implements KshviClient {
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection> {
     const query = new URLSearchParams({ side: sideId });
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/projection?${query}`);
+  }
+  async getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory> {
+    const query = new URLSearchParams({ side: sideId });
+    const path = `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/indicator-history?${query}`;
+    const headers: Record<string, string> = {
+      ...this.extraHeaders(),
+      'X-Source-System': 'kshvi-editor',
+      'X-CSRF-Token': this.sessionCsrfToken || this.csrfToken(),
+    };
+    const response = await this.fetcher(`${this.baseUrl}${path}`, { method: 'GET', credentials: 'same-origin', headers, signal });
+    const data = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!response.ok) {
+      const code = typeof data?.error?.code === 'string' ? data.error.code : undefined;
+      throw new KshviHttpError(
+        response.status,
+        data?.error?.message ?? `Сервис КШВИ недоступен (${response.status}). Повторите действие после восстановления связи.`,
+        code,
+      );
+    }
+    return data as IndicatorHistory;
   }
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string {
     const query = new URLSearchParams({ side: sideId });

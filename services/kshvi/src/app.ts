@@ -114,6 +114,9 @@ export function createCommandSessionLifecycle(
         },
       );
     },
+    onClockCreated: sessionId => {
+      command.indicatorFeed(sessionId);
+    },
     clockExtras: sessionId => ({
       prepare: (state, untilAt) => {
         const meta = lifecycleRef.sessionContext(sessionId);

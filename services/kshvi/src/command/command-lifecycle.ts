@@ -15,6 +15,7 @@ export type CommandSessionLifecycleOptions = Readonly<{
   loadOperation(sessionId: string): Promise<OperationState | null>;
   createPort(sessionId: string): CommandClockPort;
   completeSession(sessionId: string): Promise<void>;
+  onClockCreated?(sessionId: string): void;
   clockFactory?(initial: OperationState, options: CommandClockOptions): CommandClock;
   clockExtras?(sessionId: string): Partial<Omit<CommandClockOptions, 'port' | 'onCompleted'>>;
 }>;
@@ -67,6 +68,7 @@ export class CommandSessionLifecycle {
     });
     clock.start();
     this.clocks.set(sessionId, { clock, paused: false });
+    this.options.onClockCreated?.(sessionId);
     return { started: true, operationalNow: clock.state().clock.now };
   }
 
@@ -113,6 +115,7 @@ export class CommandSessionLifecycle {
         const clock = factory(loaded, baseOptions);
         clock.attachPaused();
         this.clocks.set(session.id, { clock, paused: true });
+        this.options.onClockCreated?.(session.id);
         continue;
       }
 
@@ -134,6 +137,7 @@ export class CommandSessionLifecycle {
       const clock = factory(withRestart, baseOptions);
       clock.start();
       this.clocks.set(session.id, { clock, paused: false });
+      this.options.onClockCreated?.(session.id);
       restored += 1;
     }
     return restored;

@@ -55,6 +55,16 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     return reply(200, projection);
   }));
 
+  router.get(`${base}/indicator-history`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, 'projection:read');
+    const actor = toCommandActor(participant);
+    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
+    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
+    const history = await command.indicatorHistory(actor, ctx.params.exerciseId, ctx.params.sessionId, side);
+    return reply(200, history);
+  }));
+
   router.get(`${base}/stream`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
     const exerciseId = ctx.params.exerciseId;
@@ -111,9 +121,15 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       };
       ctx.req.on('close', onClose);
       ctx.res.on('close', onClose);
+      const feed = command.indicatorFeed(sessionId);
+      let initial = feed.latest(side);
+      if (!initial) {
+        feed.publish(state);
+        initial = feed.latest(side);
+      }
       unsubscribe = command.streamHub.subscribe(sessionId, side, (_event, projection) => {
         chain = chain.then(() => writeIfAllowed(projection));
-      }, state);
+      }, state, initial ?? undefined);
     });
   }));
 

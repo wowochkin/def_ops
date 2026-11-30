@@ -15,6 +15,8 @@ import {
 } from '@def-ops/kshvi/command';
 import { resolveCommandSide } from './command-side-access';
 import { CommandStreamHub } from './command-stream-hub';
+import { IndicatorFeed } from './indicator-feed';
+import type { IndicatorHistory } from '@def-ops/kshvi/command';
 import { RoomPresence } from './room-presence';
 import { validatePreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
 import type { ExerciseStore } from '../store/exercise-store';
@@ -90,12 +92,14 @@ export class CommandSessionService {
   readonly streamHub = new CommandStreamHub();
   readonly roomPresence: RoomPresence;
   private readonly modes = new Map<string, CommandMode>();
+  private readonly indicatorFeeds = new Map<string, IndicatorFeed>();
 
   constructor(private readonly options: {
     source: CommandDraftSource;
     operations: CommandOperationStore;
     weather?: CommandWeatherSource;
     seed?: (sessionId: string) => string;
+    indicatorFeed?: (sessionId: string) => IndicatorFeed;
   }) {
     this.roomPresence = new RoomPresence({
       mode: sessionId => this.modes.get(sessionId) ?? null,
@@ -172,10 +176,36 @@ export class CommandSessionService {
     });
   }
 
+  indicatorFeed(sessionId: string): IndicatorFeed {
+    if (this.options.indicatorFeed) return this.options.indicatorFeed(sessionId);
+    let feed = this.indicatorFeeds.get(sessionId);
+    if (!feed) {
+      feed = new IndicatorFeed();
+      this.indicatorFeeds.set(sessionId, feed);
+    }
+    return feed;
+  }
+
   async projection(actor: CommandActor, exerciseId: string, sessionId: string, requestedSide: string | null): Promise<SideProjection> {
     const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
     const sideId = this.resolveSide(actor, requestedSide, state);
-    return projectSide(state, sideId);
+    const feed = this.indicatorFeed(sessionId);
+    const cached = feed.latest(sideId);
+    if (cached && cached.clock.tick === state.clock.tick) return cached;
+    return feed.publish(state).get(sideId) ?? projectSide(state, sideId);
+  }
+
+  async indicatorHistory(
+    actor: CommandActor,
+    exerciseId: string,
+    sessionId: string,
+    requestedSide: string | null,
+  ): Promise<IndicatorHistory> {
+    const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
+    const sideId = this.resolveSide(actor, requestedSide, state);
+    const feed = this.indicatorFeed(sessionId);
+    if (!feed.latest(sideId)) feed.publish(state);
+    return feed.history(sideId);
   }
 
   private readonly sessionContext = new Map<string, Readonly<{ organizationId: string; exerciseId: string }>>();
@@ -305,7 +335,8 @@ export class CommandSessionService {
   private notify(organizationId: string, sessionId: string, state: OperationState): void {
     const bucket = this.subscribers.get(queueKey(organizationId, sessionId));
     if (bucket) for (const listener of bucket) listener(state);
-    this.streamHub.publish(sessionId, state);
+    const projections = this.indicatorFeed(sessionId).publish(state);
+    this.streamHub.publish(sessionId, state, projections);
   }
 }
 

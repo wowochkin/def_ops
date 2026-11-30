@@ -33,6 +33,15 @@ export {
   type ForecastPoint,
   type IndicatorForecast,
 } from './indicators/forecast';
+export {
+  HISTORY_V1,
+  appendHistorySample,
+  createIndicatorHistory,
+  historySeries,
+  sampleFromProjection,
+  type IndicatorHistory,
+  type IndicatorHistorySample,
+} from './indicators/history';
 export { MORALE_INDICATOR_IDS } from './indicators/morale-indicators';
 export { commandScenarioReadiness, type CommandReadinessInput } from './command-readiness';
 export { REFERENCE_MARKER_IDS, referenceCommandScenario } from './reference-scenario';
