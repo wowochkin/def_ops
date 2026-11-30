@@ -80,6 +80,7 @@ export default defineConfig(async () => {
         exposition: resolve(__dirname, 'src/modern/kshvi/exposition/index.html'),
         expositionProjector: resolve(__dirname, 'src/modern/kshvi/exposition/projector.html'),
         kshviCommandIndicators: resolve(__dirname, 'src/modern/kshvi/command/indicators/preview.html'),
+        kshviCommandDecisions: resolve(__dirname, 'src/modern/kshvi/command/screens/decisions/preview.html'),
       },
     },
   },
