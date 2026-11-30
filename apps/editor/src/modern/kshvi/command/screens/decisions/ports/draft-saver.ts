@@ -35,7 +35,7 @@ export function createDraftSaver(
 }> {
   const delayMs = options.delayMs ?? 400;
   const sections = new Map<string, SectionSlot>();
-  const flushWaiters = new Set<{ sectionId: string; resolve: (ok: boolean) => void }>();
+  const flushWaiters = new Set<{ sectionId: string; seq: number; resolve: (ok: boolean) => void }>();
   let disposed = false;
 
   const slotFor = (sectionId: string): SectionSlot => {
@@ -62,9 +62,9 @@ export function createDraftSaver(
     }
   };
 
-  const finishFlushWaiters = (sectionId: string, ok: boolean) => {
+  const finishFlushWaiters = (sectionId: string, seq: number, ok: boolean) => {
     for (const w of [...flushWaiters]) {
-      if (w.sectionId === sectionId) {
+      if (w.sectionId === sectionId && w.seq === seq) {
         flushWaiters.delete(w);
         w.resolve(ok);
       }
@@ -81,7 +81,7 @@ export function createDraftSaver(
           slot.failed = null;
           options.onState(sectionId, 'SAVED', null);
         }
-        finishFlushWaiters(sectionId, true);
+        finishFlushWaiters(sectionId, seq, true);
       },
       (err) => {
         if (disposed) return;
@@ -89,7 +89,7 @@ export function createDraftSaver(
           slot.failed = command;
           options.onState(sectionId, 'FAILED', errorText(err));
         }
-        finishFlushWaiters(sectionId, false);
+        finishFlushWaiters(sectionId, seq, false);
       },
     ).finally(() => {
       if (slot.inFlight === flight) slot.inFlight = null;
@@ -142,14 +142,15 @@ export function createDraftSaver(
     if (!cmd) {
       if (slot.inFlight) {
         return new Promise<boolean>((resolve) => {
-          flushWaiters.add({ sectionId, resolve });
+          flushWaiters.add({ sectionId, seq: slot.inFlightSeq, resolve });
         });
       }
       return slot.failed === null && slot.inFlightSeq > 0;
     }
 
+    const waitSeq = slot.sendSeq + 1;
     return new Promise<boolean>((resolve) => {
-      flushWaiters.add({ sectionId, resolve });
+      flushWaiters.add({ sectionId, seq: waitSeq, resolve });
       dispatch(sectionId, slot, cmd);
     });
   };
@@ -171,8 +172,9 @@ export function createDraftSaver(
       }
     }
 
+    const waitSeq = slot.sendSeq + 1;
     return new Promise<boolean>((resolve) => {
-      flushWaiters.add({ sectionId, resolve });
+      flushWaiters.add({ sectionId, seq: waitSeq, resolve });
       dispatch(sectionId, slot, cmd);
     });
   };

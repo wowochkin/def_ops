@@ -122,6 +122,50 @@ describe('draft-saver', () => {
     expect(states.at(-1)).toEqual(['sec1', 'SAVED', null]);
   });
 
+  it('устаревший ответ не закрывает ожидание flush новой отправки', async () => {
+    let releaseOld: (err?: unknown) => void = () => {};
+    const oldGate = new Promise<void>((resolve, reject) => {
+      releaseOld = (err) => (err === undefined ? resolve() : reject(err));
+    });
+    let releaseNew: () => void = () => {};
+    const newGate = new Promise<void>((resolve) => {
+      releaseNew = resolve;
+    });
+    const send = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(() => oldGate)
+      .mockImplementationOnce(() => newGate);
+    const states: Array<readonly [string, SaveState, string | null]> = [];
+    const saver = createDraftSaver(
+      { send },
+      {
+        delayMs: 10,
+        onState: (sectionId, state, error) => states.push([sectionId, state, error]),
+      },
+    );
+
+    saver.schedule('sec1', assembleCmd('old'));
+    await vi.advanceTimersByTimeAsync(10);
+
+    saver.schedule('sec1', assembleCmd('new'));
+    const flushed = saver.flush('sec1');
+
+    let settled: boolean | undefined;
+    void flushed.then((ok) => {
+      settled = ok;
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
+
+    releaseOld(new KshviHttpError(500, 'устаревший отказ'));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(settled).toBeUndefined();
+
+    releaseNew();
+    await expect(flushed).resolves.toBe(true);
+    expect(states.at(-1)).toEqual(['sec1', 'SAVED', null]);
+  });
+
   it('flush отправляет немедленно и возвращает true только после ответа сервера', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
