@@ -1,0 +1,232 @@
+import type {
+  AreaBounds,
+  AssembledDecision,
+  DecisionCommand,
+  DecisionSection,
+  EscalationReason,
+  FeasibilityIssue,
+  OperationClock,
+  RejectReason,
+  StaffAreaId,
+} from '@def-ops/kshvi/command';
+import type { BoundsIssue } from './bounds-check';
+import { DECISION_STATUS_LABELS, FEASIBILITY_LABELS } from './labels';
+import { sectionCountdown } from './section-model';
+
+const BLOCKING_FEASIBILITY = new Set<FeasibilityIssue['code']>(['NO_UNITS', 'NO_RESOURCE', 'TOO_LATE']);
+const WARNING_FEASIBILITY = new Set<FeasibilityIssue['code']>(['UNIT_BUSY', 'NO_COMMS']);
+
+const SECTION_BLOCKER: Readonly<Record<Exclude<DecisionSection['status'], 'OPEN'>, string>> = {
+  DEAD: 'Секция погасла',
+  DECIDED: 'Секция уже решена',
+};
+
+const NO_FORECAST_BLOCKER = 'Прогноз ещё не получен';
+
+const ALREADY_ACCEPTED = new Set<AssembledDecision['status']>([
+  'ACCEPTED',
+  'SENT',
+  'DELIVERED',
+  'EXECUTING',
+  'DONE',
+]);
+
+export const HIGH_LOSSES_SHARE = 0.05;
+
+export type ScreenActor = Readonly<{
+  userId: string;
+  role: 'COMMANDER' | 'STAFF_OFFICER';
+  ownAreas: readonly StaffAreaId[];
+}>;
+
+export type AcceptVerdict = Readonly<{
+  canAccept: boolean;
+  mustPropose: boolean;
+  readOnly: boolean;
+  blockers: readonly string[];
+  warnings: readonly string[];
+}>;
+
+export function canEditArea(actor: ScreenActor, area: StaffAreaId): boolean {
+  if (actor.role === 'COMMANDER') return true;
+  return actor.ownAreas.includes(area);
+}
+
+export function forcedReasons(
+  decision: AssembledDecision,
+  boundsIssues: readonly BoundsIssue[],
+): readonly EscalationReason[] {
+  const reasons: EscalationReason[] = [];
+  if (boundsIssues.length > 0) reasons.push('OUT_OF_BOUNDS');
+  if (decision.conflictsWith.length > 0) reasons.push('CONFLICT');
+  return reasons;
+}
+
+function uniqueReasons(reasons: readonly EscalationReason[]): readonly EscalationReason[] {
+  return [...new Set(reasons)];
+}
+
+export function suggestedReasons(input: Readonly<{
+  decision: AssembledDecision;
+  section: DecisionSection;
+  clock: OperationClock;
+  boundsIssues: readonly BoundsIssue[];
+  selectedStrength: number;
+}>): readonly EscalationReason[] {
+  const reasons: EscalationReason[] = [...forcedReasons(input.decision, input.boundsIssues)];
+  if (sectionCountdown(input.section, input.clock).level === 'URGENT') {
+    reasons.push('DEADLINE');
+  }
+  const forecast = input.decision.forecast;
+  if (forecast !== null && input.selectedStrength > 0) {
+    if (forecast.lossesPersonnel / input.selectedStrength >= HIGH_LOSSES_SHARE) {
+      reasons.push('HIGH_LOSSES');
+    }
+  }
+  return uniqueReasons(reasons);
+}
+
+function collectFeasibility(decision: AssembledDecision): { blockers: string[]; warnings: string[] } {
+  const blockers: string[] = [];
+  const warnings: string[] = [];
+  for (const issue of decision.feasibility) {
+    if (BLOCKING_FEASIBILITY.has(issue.code)) {
+      blockers.push(FEASIBILITY_LABELS[issue.code]);
+    } else if (WARNING_FEASIBILITY.has(issue.code)) {
+      warnings.push(FEASIBILITY_LABELS[issue.code]);
+    }
+  }
+  return { blockers, warnings };
+}
+
+function sectionBlocker(section: DecisionSection): string | null {
+  if (section.status === 'OPEN') return null;
+  return SECTION_BLOCKER[section.status];
+}
+
+function statusBlocker(actor: ScreenActor, status: AssembledDecision['status']): string | null {
+  if (actor.role === 'COMMANDER') {
+    if (status === 'DRAFT' || status === 'PROPOSED') return null;
+  } else if (status === 'DRAFT') {
+    return null;
+  }
+  return DECISION_STATUS_LABELS[status];
+}
+
+export function acceptVerdict(input: Readonly<{
+  actor: ScreenActor;
+  decision: AssembledDecision;
+  section: DecisionSection;
+  boundsIssues: readonly BoundsIssue[];
+}>): AcceptVerdict {
+  const { actor, decision, section, boundsIssues } = input;
+
+  if (actor.role === 'STAFF_OFFICER' && !actor.ownAreas.includes(section.area)) {
+    return { canAccept: false, mustPropose: false, readOnly: true, blockers: [], warnings: [] };
+  }
+
+  const blockers: string[] = [];
+  const sectionMsg = sectionBlocker(section);
+  if (sectionMsg !== null) blockers.push(sectionMsg);
+  if (decision.forecast === null) blockers.push(NO_FORECAST_BLOCKER);
+
+  const { blockers: feasibilityBlockers, warnings } = collectFeasibility(decision);
+  blockers.push(...feasibilityBlockers);
+
+  const statusMsg = statusBlocker(actor, decision.status);
+  if (statusMsg !== null) blockers.push(statusMsg);
+
+  const readOnly = false;
+  const warningList = warnings;
+
+  if (blockers.length > 0) {
+    return {
+      canAccept: false,
+      mustPropose: false,
+      readOnly,
+      blockers,
+      warnings: warningList,
+    };
+  }
+
+  if (actor.role === 'COMMANDER') {
+    return { canAccept: true, mustPropose: false, readOnly, blockers: [], warnings: warningList };
+  }
+
+  const forced = forcedReasons(decision, boundsIssues);
+  const mustEscalate =
+    forced.length > 0 || section.decider === 'COMMANDER' || warningList.length > 0;
+
+  if (mustEscalate) {
+    return { canAccept: false, mustPropose: true, readOnly, blockers: [], warnings: warningList };
+  }
+
+  return { canAccept: true, mustPropose: false, readOnly, blockers: [], warnings: warningList };
+}
+
+export function proposeCommand(decisionId: string, reasons: readonly EscalationReason[]): DecisionCommand {
+  if (reasons.length === 0) throw new Error('Нет основания для передачи');
+  return { type: 'propose', decisionId, reasons: [...reasons] };
+}
+
+export function rejectCommand(decisionId: string, reason: RejectReason): DecisionCommand {
+  return { type: 'reject', decisionId, reason };
+}
+
+export function returnCommand(decisionId: string, bounds: AreaBounds): DecisionCommand {
+  return { type: 'return', decisionId, bounds };
+}
+
+export function acceptVariantCommands(
+  chosen: AssembledDecision,
+  siblings: readonly AssembledDecision[],
+): readonly DecisionCommand[] {
+  const commands: DecisionCommand[] = [{ type: 'accept', decisionId: chosen.id }];
+  for (const sibling of siblings) {
+    if (sibling.sectionId !== chosen.sectionId) continue;
+    if (sibling.status !== 'PROPOSED') continue;
+    if (sibling.id === chosen.id) continue;
+    commands.push({ type: 'reject', decisionId: sibling.id, reason: 'SUPERSEDED' });
+  }
+  return commands;
+}
+
+export function resolveConflictCommands(
+  keep: AssembledDecision,
+  drop: AssembledDecision,
+): readonly DecisionCommand[] {
+  const commands: DecisionCommand[] = [];
+  if (!ALREADY_ACCEPTED.has(keep.status)) {
+    commands.push({ type: 'accept', decisionId: keep.id });
+  }
+  commands.push({ type: 'reject', decisionId: drop.id, reason: 'CONFLICT' });
+  return commands;
+}
+
+export function copyForEditCommand(
+  decision: AssembledDecision,
+  newId: string,
+  actor: ScreenActor,
+  now: string,
+): Extract<DecisionCommand, { type: 'assemble' }> {
+  return {
+    type: 'assemble',
+    draft: {
+      id: newId,
+      sideId: decision.sideId,
+      sectionId: decision.sectionId,
+      actionTypeId: decision.actionTypeId,
+      unitIds: [...decision.unitIds],
+      geometry: decision.geometry,
+      startAt: now,
+      resourceAmount: decision.resourceAmount,
+      assembledBy: {
+        userId: actor.userId,
+        role: 'COMMANDER',
+        area: null,
+      },
+      escalationReasons: [...decision.escalationReasons],
+      options: decision.options,
+    },
+  };
+}
