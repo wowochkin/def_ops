@@ -117,7 +117,7 @@ function checkpointLabel(broken: readonly string[]): string {
 }
 
 export function PlanFactBand(props: PlanFactProps): JSX.Element {
-  const { fact, plan, forecast, unit, polarity, tolerance, checkpoints, highlighted, title } = props;
+  const { fact, plan, forecast, unit, polarity, tolerance, checkpoints, highlighted } = props;
   const afterX = lastKnownFactX(fact);
   const forecastLine = forecast ? sliceAfterX(forecast.line, afterX) : [];
   const forecastLow = forecast ? sliceAfterX(forecast.low, afterX) : [];
@@ -135,7 +135,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
   const hasData = seriesHasData(allSeries);
 
   return (
-    <ChartFrame title={title} unit={unit} empty={!hasData} highlighted={highlighted}>
+    <ChartFrame empty={!hasData} highlighted={highlighted}>
       {({ width, height }) => {
         const scales = buildScales(allSeries, width, height);
         if (!scales) return null;

@@ -283,10 +283,23 @@ function buildUnitsPersonnelStacked(spec: ChartSpec, projection: SideProjection)
   };
 }
 
+const EQUIPMENT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  tank: 'Танки',
+  arty: 'Артиллерия',
+  ifv: 'БМП и БТР',
+};
+
+function equipmentTypeBarLabel(key: string): string {
+  const mapped = EQUIPMENT_TYPE_LABELS[key];
+  if (mapped) return mapped;
+  if (/[A-Za-z]/.test(key)) return 'Прочая техника';
+  return key;
+}
+
 function buildUnitsEquipmentStacked(spec: ChartSpec, projection: SideProjection): ChartData {
   const rows = equipmentByType(projection.ownUnits);
   const data = rows.map(row => ({
-    label: row.type,
+    label: equipmentTypeBarLabel(row.type),
     parts: [
       { key: 'ready', label: 'Исправна', value: row.ready },
       { key: 'damaged', label: 'Повреждена', value: row.damaged },

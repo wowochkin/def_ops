@@ -35,11 +35,11 @@ export function GaugeChart(
     title?: string;
   }>,
 ): JSX.Element {
-  const { value, min, max, unit, target, highlighted, title } = props;
+  const { value, min, max, unit, target, highlighted } = props;
   const empty = value === null;
 
   return (
-    <ChartFrame title={title} unit={unit} empty={empty} highlighted={highlighted}>
+    <ChartFrame empty={empty} highlighted={highlighted}>
       {({ width, height }) => {
         const cx = width / 2;
         const cy = height * 0.62;

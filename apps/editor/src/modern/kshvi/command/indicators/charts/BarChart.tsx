@@ -9,12 +9,12 @@ export type BarDatum = Readonly<{ label: string; value: number | null }>;
 export function BarChart(
   props: Readonly<{ data: readonly BarDatum[]; unit: string; highlighted?: boolean; title?: string }>,
 ): JSX.Element {
-  const { data, unit, highlighted, title } = props;
+  const { data, unit, highlighted } = props;
   const values = data.map(d => d.value).filter((v): v is number => v !== null);
   const empty = values.length === 0;
 
   return (
-    <ChartFrame title={title} unit={unit} empty={empty} highlighted={highlighted}>
+    <ChartFrame empty={empty} highlighted={highlighted}>
       {({ width, height }) => {
         const area = plotArea(width, height);
         const yTicks = niceTicks(Math.min(...values, 0), Math.max(...values, 0), 5);

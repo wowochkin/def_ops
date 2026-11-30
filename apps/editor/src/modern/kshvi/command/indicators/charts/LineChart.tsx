@@ -38,13 +38,13 @@ function strokeDash(role: ChartSeries['role']): string | undefined {
 }
 
 export function LineChart(props: LineChartProps): JSX.Element {
-  const { series, forecast, unit, fill, marks, highlighted, title } = props;
+  const { series, forecast, unit, fill, marks, highlighted } = props;
   const pointSeries = series.map(s => s.points);
   const bandSeries = forecast ? [forecast.line, forecast.low, forecast.high] : [];
   const hasData = seriesHasData(pointSeries) || seriesHasData(bandSeries);
 
   return (
-    <ChartFrame title={title} unit={unit} empty={!hasData} highlighted={highlighted}>
+    <ChartFrame empty={!hasData} highlighted={highlighted}>
       {({ width, height }) => {
         const scales = buildScales([...pointSeries, ...bandSeries], width, height);
         if (!scales) return null;

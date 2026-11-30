@@ -50,6 +50,30 @@
   padding: 0 32px;
   border-bottom: 1px solid var(--kshvi-line);
   font-size: 22px;
+  overflow: hidden;
+}
+
+.ind-page-tabs {
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ind-page-tabs__list {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ind-page-tabs__item {
+  flex: none;
 }
 
 .indicators-screen__clock {

@@ -29,13 +29,13 @@ function hasAnyData(data: readonly StackedDatum[]): boolean {
 export function StackedBarChart(
   props: Readonly<{ data: readonly StackedDatum[]; unit: string; highlighted?: boolean; title?: string }>,
 ): JSX.Element {
-  const { data, unit, highlighted, title } = props;
+  const { data, unit, highlighted } = props;
   const empty = !hasAnyData(data);
   const totals = data.map(partTotal);
   const maxTotal = totals.length ? Math.max(...totals, 0) : 0;
 
   return (
-    <ChartFrame title={title} unit={unit} empty={empty} highlighted={highlighted}>
+    <ChartFrame empty={empty} highlighted={highlighted}>
       {({ width, height }) => {
         const area = plotArea(width, height);
         const yTicks = niceTicks(0, maxTotal || 1, 5);

@@ -17,8 +17,6 @@ const CHART_DEFS = (
 );
 
 export type ChartFrameProps = Readonly<{
-  title?: string;
-  unit: string;
   empty?: boolean;
   highlighted?: boolean;
   children: (size: Readonly<{ width: number; height: number }>) => ReactNode;
@@ -27,7 +25,7 @@ export type ChartFrameProps = Readonly<{
 export function ChartFrame(props: ChartFrameProps): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const size = useElementSize(ref);
-  const { title, unit, empty = false, highlighted, children } = props;
+  const { empty = false, highlighted, children } = props;
 
   return (
     <div
@@ -36,12 +34,6 @@ export function ChartFrame(props: ChartFrameProps): JSX.Element {
       data-highlighted={highlighted ? 'true' : undefined}
       style={{ width: '100%', height: '100%', minHeight: 200, display: 'flex', flexDirection: 'column' }}
     >
-      {(title || unit) && (
-        <header style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}>
-          {title && <span style={{ fontSize: TV_FONT.label, fontWeight: 600, color: '#edf5ef' }}>{title}</span>}
-          {unit && <span style={{ fontSize: TV_FONT.legend, color: '#a8b8bc' }}>{unit}</span>}
-        </header>
-      )}
       {empty ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <span data-empty="true" style={{ fontSize: TV_FONT.label, color: '#8a9a9e' }}>

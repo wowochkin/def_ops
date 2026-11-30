@@ -18,11 +18,11 @@ const COL_LABEL_H = 36;
 const CELL_MIN = 64;
 
 export function HeatMatrix(props: HeatMatrixProps): JSX.Element {
-  const { rows, columns, cells, highlighted, title, unit = '' } = props;
+  const { rows, columns, cells, highlighted } = props;
   const empty = rows.length === 0 || columns.length === 0;
 
   return (
-    <ChartFrame title={title} unit={unit} empty={empty} highlighted={highlighted}>
+    <ChartFrame empty={empty} highlighted={highlighted}>
       {({ width, height }) => {
         const innerW = Math.max(0, width - ROW_LABEL_W - 8);
         const innerH = Math.max(0, height - COL_LABEL_H - 8);
