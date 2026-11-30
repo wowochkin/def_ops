@@ -175,8 +175,6 @@ export async function mockCommandApi(context: BrowserContext, opts: MockCommandA
       'command:decide', 'command:area',
     ];
 
-  let streamConnections = 0;
-
   await context.route('**/api/kshvi/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -230,7 +228,6 @@ export async function mockCommandApi(context: BrowserContext, opts: MockCommandA
       return fulfill(sideProjection(tick));
     }
     if (path.match(/^\/exercises\/e1\/sessions\/[^/]+\/command\/stream$/)) {
-      streamConnections += 1;
       return fulfillSse(commandSseBody([JSON.stringify(sideProjection(tick))]));
     }
     if (path === '/environment/snapshots/snap-e1') {

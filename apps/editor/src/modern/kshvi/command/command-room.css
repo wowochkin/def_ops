@@ -68,19 +68,43 @@
   line-height: 1.45;
 }
 
+.command-room__header {
+  background: var(--room-bg);
+  color: var(--room-fg);
+  border: 0;
+  padding: 0;
+  display: block;
+  white-space: normal;
+  overflow: visible;
+}
+
 .command-room h1 {
   margin: 0 0 0.5rem;
   font-size: 28px;
   font-weight: 600;
+  color: var(--room-fg);
 }
 
 .command-room__meta {
   margin: 0 0 1.25rem;
   opacity: 0.85;
+  color: var(--room-fg);
 }
 
 .command-room__main {
   margin-bottom: 1.5rem;
+  background: var(--room-bg);
+  color: var(--room-fg);
+}
+
+.command-room .command-screen-stub {
+  background: var(--room-bg);
+  color: var(--room-fg);
+}
+
+.command-room .command-screen-stub h1,
+.command-room .command-screen-stub p {
+  color: var(--room-fg);
 }
 
 .command-room__connecting {
