@@ -1,0 +1,77 @@
+import { extent, linearScale, niceTicks, type SeriesPoint } from '../chart-geometry';
+import { TV_FONT } from '../chart-geometry';
+
+export const PLOT_MARGIN = { top: 12, right: 12, bottom: 40, left: 52 } as const;
+
+export function plotArea(width: number, height: number) {
+  return {
+    left: PLOT_MARGIN.left,
+    top: PLOT_MARGIN.top,
+    width: Math.max(0, width - PLOT_MARGIN.left - PLOT_MARGIN.right),
+    height: Math.max(0, height - PLOT_MARGIN.top - PLOT_MARGIN.bottom),
+    bottom: height - PLOT_MARGIN.bottom,
+  };
+}
+
+export function seriesHasData(series: readonly (readonly SeriesPoint[])[]): boolean {
+  for (const pts of series) {
+    for (const [, y] of pts) {
+      if (y !== null) return true;
+    }
+  }
+  return false;
+}
+
+export function combinedExtent(
+  series: readonly (readonly SeriesPoint[])[],
+  extra?: readonly number[],
+): readonly [number, number] | null {
+  const base = extent(series, extra);
+  if (!base) return null;
+  const pad = (base[1] - base[0]) * 0.05 || 1;
+  return [base[0] - pad, base[1] + pad];
+}
+
+function xExtentOf(series: readonly (readonly SeriesPoint[])[]): readonly [number, number] | null {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let known = false;
+  for (const pts of series) {
+    for (const [px] of pts) {
+      known = true;
+      if (px < min) min = px;
+      if (px > max) max = px;
+    }
+  }
+  return known ? [min, max] : null;
+}
+
+export function buildScales(
+  allSeries: readonly (readonly SeriesPoint[])[],
+  width: number,
+  height: number,
+  yExtra?: readonly number[],
+) {
+  const area = plotArea(width, height);
+  const xExtent = xExtentOf(allSeries);
+  const yExtent = combinedExtent(allSeries, yExtra);
+  if (!xExtent || !yExtent) return null;
+
+  const xDomain: [number, number] = xExtent[0] === xExtent[1] ? [xExtent[0] - 1, xExtent[1] + 1] : [xExtent[0], xExtent[1]];
+  const yTicks = niceTicks(yExtent[0], yExtent[1], 5);
+  const y0 = yTicks[0] ?? yExtent[0];
+  const y1 = yTicks[yTicks.length - 1] ?? yExtent[1];
+
+  const xScale = linearScale(xDomain, [area.left, area.left + area.width]);
+  const yScale = linearScale([y0, y1], [area.bottom, area.top]);
+
+  return { area, xScale, yScale, yTicks, y0, y1, xDomain };
+}
+
+export function splitLinePaths(path: string): string[] {
+  if (!path) return [];
+  const parts = path.split(/\s+(?=M)/).filter(Boolean);
+  return parts.length ? parts : [path];
+}
+
+export { TV_FONT };
