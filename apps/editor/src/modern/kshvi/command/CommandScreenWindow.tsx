@@ -50,6 +50,11 @@ export function CommandScreenWindow(props: Readonly<{
   }, [bus, props.windowRef.screen]);
 
   useEffect(() => {
+    if (props.windowRef.screen !== 2 || !projection) return;
+    bus.send({ type: 'focusArea', area: signals.focusedArea });
+  }, [bus, projection, props.windowRef.screen, signals.focusedArea]);
+
+  useEffect(() => {
     let cancelled = false;
     void props.client.me().then((participant) => {
       if (cancelled) return;
@@ -152,7 +157,16 @@ export function CommandScreenWindow(props: Readonly<{
   return (
     <CommandRoomProvider view={view}>
       <div className="command-screen-window">
-        {props.windowRef.screen === 2 ? <OperationMapScreen {...screenProps} /> : <DecisionsScreen {...screenProps} />}
+        {props.windowRef.screen === 2 ? (
+          <OperationMapScreen
+            projection={projection}
+            exerciseId={props.windowRef.exerciseId}
+            client={props.client}
+            bus={bus}
+          />
+        ) : (
+          <DecisionsScreen {...screenProps} />
+        )}
       </div>
     </CommandRoomProvider>
   );

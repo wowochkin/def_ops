@@ -6,6 +6,7 @@ import { STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
 import { COMMAND_DECIDE, COMMAND_AREA } from '../../../services/kshvi/src/auth/command-roles';
 import { memoryCommandBus } from '../src/modern/kshvi/command/command-bus';
 import { CommandScreenWindow } from '../src/modern/kshvi/command/CommandScreenWindow';
+import { resetOperationMapBootForTests } from '../src/modern/kshvi/command/screens/OperationMapScreen';
 import type { ProjectionFeedDeps } from '../src/modern/kshvi/command/projection-feed';
 import type { CommandWindowRef, ProjectionLink } from '../src/modern/kshvi/command/room-types';
 import { KshviHttpError, type KshviClient } from '../src/modern/kshvi/kshvi-api';
@@ -16,6 +17,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   sessionStorage.clear();
+  resetOperationMapBootForTests();
 });
 
 function ref(screen: 2 | 3): CommandWindowRef {
