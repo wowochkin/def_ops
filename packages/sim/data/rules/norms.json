@@ -4942,6 +4942,28 @@
       "limitations": "Только отображение; на ход модели не влияет"
     },
     {
+      "id": "kshvi-debrief-rules",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/debrief/rules.ts",
+      "title": "Разбор проведения КШВИ по журналу (учебное допущение)",
+      "description": "Допуск отклонения факта от плана, число переломов и причин, пороги морали и радиус действия по ложному сведению.",
+      "source": "Учебное допущение DEBRIEF-V1",
+      "parameters": {
+        "assumptionId": "DEBRIEF-V1",
+        "planTolerance": 0.1,
+        "turningPointsPerSide": 5,
+        "causesPerItem": 5,
+        "moraleLinkMinDelta": 5,
+        "falseContactActRadiusKm": 10,
+        "moraleAffectedGroups": [
+          "Темп и план",
+          "Личный состав",
+          "Морально-психологическое состояние"
+        ]
+      },
+      "limitations": "Только аналитика разбора проведения КШВИ; на ход модели не влияет"
+    },
+    {
       "id": "kshvi-decision-risk",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/decisions/decision-options.ts",
