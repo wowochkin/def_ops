@@ -324,3 +324,88 @@
   color: #f4c87d;
   font-size: 20px;
 }
+
+.kshvi-dec-forecast,
+.kshvi-dec-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.kshvi-dec-forecast-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 20px;
+}
+
+.kshvi-dec-forecast-metrics dt {
+  margin: 0;
+  color: #9ab0aa;
+  font-size: 20px;
+}
+
+.kshvi-dec-forecast-metrics dd {
+  margin: 0;
+  font-size: 20px;
+}
+
+.kshvi-dec-forecast-stale dd {
+  color: #7a8c88;
+}
+
+.kshvi-dec-forecast-warn {
+  color: #f4c87d;
+  font-size: 20px;
+}
+
+.kshvi-dec-feasibility {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 20px;
+}
+
+.kshvi-dec-compare-columns {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kshvi-dec-compare-col {
+  flex: 1 1 220px;
+  min-width: 220px;
+  padding: 12px;
+  border: 1px solid #3a5458;
+  border-radius: 6px;
+  background: #15282d;
+  font-size: 20px;
+}
+
+.kshvi-dec-compare-col:focus-visible {
+  outline: 2px solid #f4c87d;
+  outline-offset: 2px;
+}
+
+.kshvi-dec-compare-pick {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 20px;
+}
+
+.kshvi-dec-compare-pick-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.kshvi-dec-compare-pick input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+}
