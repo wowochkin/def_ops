@@ -1,8 +1,17 @@
-import type { JSX } from 'react';
-import type { SideProjection } from '@def-ops/kshvi/command';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import type { IndicatorHistory, SideProjection } from '@def-ops/kshvi/command';
 import type { CommandBusMsg } from '../command-bus';
 import type { RoomSignals } from '../room-signals';
-import { formatCommandClock, ownUnitCount } from './screen-common';
+import { BreakStrip } from '../indicators/BreakStrip';
+import { IndicatorOverview } from '../indicators/IndicatorOverview';
+import { buildIndicatorViews, type IndicatorView } from '../indicators/indicator-model';
+import { formatCommandClock } from './screen-common';
+import { PAGES, PageTabs, type PageId } from '../indicators/PageTabs';
+import { StageScaler } from '../indicators/StageScaler';
+import { ThemePage } from '../indicators/ThemePage';
+import { useFrameProjection } from '../indicators/use-frame-projection';
+import { useIndicatorHistory } from '../indicators/use-indicator-history';
+import '../indicators/indicators.css';
 
 export type CommandScreenProps = Readonly<{
   projection: SideProjection;
@@ -10,14 +19,159 @@ export type CommandScreenProps = Readonly<{
   send(msg: CommandBusMsg): void;
 }>;
 
-export function IndicatorsScreen(props: CommandScreenProps): JSX.Element {
+export type IndicatorsScreenProps = CommandScreenProps & Readonly<{
+  loadHistory?: (signal: AbortSignal) => Promise<IndicatorHistory>;
+}>;
+
+const JUST_BROKE_TTL_MS = 8_000;
+
+function formatNextCheckpoint(clock: SideProjection['clock']): string {
+  const d = new Date(clock.nextCheckpointAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `Следующая контрольная точка: ${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+function pageBadges(
+  views: readonly IndicatorView[],
+  highlighted: ReadonlySet<string>,
+): Readonly<Record<PageId, Readonly<{ breaks: number; highlighted: number }>>> {
+  const overviewBreaks = views.filter(view => view.status === 'BREAK').length;
+  const overviewHi = views.filter(view => highlighted.has(view.id)).length;
+  const badges = { OVERVIEW: { breaks: overviewBreaks, highlighted: overviewHi } } as Record<
+    PageId,
+    Readonly<{ breaks: number; highlighted: number }>
+  >;
+  for (const page of PAGES) {
+    if (page.id === 'OVERVIEW') continue;
+    const slice = views.filter(view => page.groups.includes(view.group));
+    badges[page.id] = {
+      breaks: slice.filter(view => view.status === 'BREAK').length,
+      highlighted: slice.filter(view => highlighted.has(view.id)).length,
+    };
+  }
+  return badges;
+}
+
+function pageIndexOf(id: PageId): number {
+  return PAGES.findIndex(page => page.id === id);
+}
+
+export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
   void props.send;
-  void props.signals;
+  const stableProjection = useFrameProjection(props.projection);
+  const { history } = useIndicatorHistory(stableProjection, props.loadHistory);
+  const highlighted = useMemo(
+    () => new Set(props.signals.highlightedIndicatorIds),
+    [props.signals.highlightedIndicatorIds],
+  );
+  const previousViews = useRef<Map<string, IndicatorView> | null>(null);
+  const [activePage, setActivePage] = useState<PageId>('OVERVIEW');
+  const [flashBroke, setFlashBroke] = useState<ReadonlySet<string>>(() => new Set());
+
+  const views = useMemo(() => {
+    const built = buildIndicatorViews({
+      projection: stableProjection,
+      history,
+      highlighted,
+      previous: previousViews.current,
+    });
+    previousViews.current = new Map(built.map(view => [view.id, view]));
+    return built;
+  }, [stableProjection, history, highlighted]);
+
+  useEffect(() => {
+    const fresh: string[] = [];
+    for (const view of views) {
+      if (view.justBroke) fresh.push(view.id);
+    }
+    if (fresh.length === 0) return;
+    setFlashBroke(prev => {
+      const next = new Set(prev);
+      for (const id of fresh) next.add(id);
+      return next;
+    });
+    const timers = fresh.map(id => setTimeout(() => {
+      setFlashBroke(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, JUST_BROKE_TTL_MS));
+    return () => timers.forEach(clearTimeout);
+  }, [views]);
+
+  const displayViews = useMemo(
+    () => views.map(view => ({
+      ...view,
+      highlighted: highlighted.has(view.id),
+      justBroke: view.justBroke || flashBroke.has(view.id),
+    })),
+    [views, highlighted, flashBroke],
+  );
+
+  const highlightedViews = useMemo(
+    () => displayViews.filter(view => view.highlighted),
+    [displayViews],
+  );
+
+  const badges = useMemo(() => pageBadges(displayViews, highlighted), [displayViews, highlighted]);
+
+  const selectPage = useCallback((id: PageId) => setActivePage(id), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+
+      const digit = /^Digit([1-6])$/.exec(e.code);
+      if (digit) {
+        e.preventDefault();
+        setActivePage(PAGES[Number(digit[1]) - 1]!.id);
+        return;
+      }
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        setActivePage(current => PAGES[(pageIndexOf(current) - 1 + PAGES.length) % PAGES.length]!.id);
+      }
+      if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        setActivePage(current => PAGES[(pageIndexOf(current) + 1) % PAGES.length]!.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
-    <section className="command-screen-stub" data-testid="command-screen-1">
-      <h1>Экран 1 · Показатели</h1>
-      <p>{formatCommandClock(props.projection)}</p>
-      <p>Своих соединений и частей: {ownUnitCount(props.projection)}</p>
+    <section className="indicators-screen" data-testid="command-screen-1">
+      <StageScaler>
+        <header className="indicators-screen__header">
+          <PageTabs pages={PAGES} active={activePage} badges={badges} onSelect={selectPage} />
+          <p className="indicators-screen__clock">{formatCommandClock(stableProjection)}</p>
+          <p className="indicators-screen__checkpoint">{formatNextCheckpoint(stableProjection.clock)}</p>
+        </header>
+        <BreakStrip
+          views={displayViews}
+          checkpoints={stableProjection.checkpoints}
+          objectives={stableProjection.objectives}
+          highlightedViews={highlightedViews}
+        />
+        <div className="indicators-screen__body">
+          {activePage === 'OVERVIEW' ? (
+            <IndicatorOverview views={displayViews} />
+          ) : (
+            <ThemePage
+              page={activePage}
+              views={displayViews}
+              projection={stableProjection}
+              history={history}
+              highlighted={highlighted}
+            />
+          )}
+        </div>
+      </StageScaler>
     </section>
   );
 }

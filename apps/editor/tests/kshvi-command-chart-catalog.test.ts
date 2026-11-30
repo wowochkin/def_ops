@@ -116,22 +116,22 @@ describe('агрегаты и данные', () => {
   it('данные графика без известных точек — no-data; пропуск в ряду остаётся null', () => {
     const spec = CHART_CATALOG.find(item => item.id === 'forces-strength-line')!;
     let history = createIndicatorHistory('blue');
-    history = appendHistorySample(history, sample(1, { 'personnel.combat_ready': null }));
+    history = appendHistorySample(history, sample(1, { 'personnel.strength': null }));
     const projection = sideProjection(1, {
-      indicators: [{ indicatorId: 'personnel.combat_ready', value: null, unit: 'чел.', at: AT }],
+      indicators: [{ indicatorId: 'personnel.strength', value: null, unit: 'чел.', at: AT }],
     });
     const data = buildChartData(spec, { projection, history, views: new Map() });
     expect(data.state).toBe('no-data');
-    expect(historySeries(history, 'personnel.combat_ready')[0]![1]).toBeNull();
+    expect(historySeries(history, 'personnel.strength')[0]![1]).toBeNull();
   });
 
   it('прогноз попадает в график только если он есть в проекции; чужих рядов нет', () => {
     const spec = CHART_CATALOG.find(item => item.id === 'forces-strength-line')!;
     let history = createIndicatorHistory('blue');
-    history = appendHistorySample(history, sample(1, { 'personnel.combat_ready': 100, 'personnel.total': 120 }));
+    history = appendHistorySample(history, sample(1, { 'personnel.strength': 100, 'personnel.total': 120 }));
     const projectionNoForecast = sideProjection(1, {
       forecast: null,
-      indicators: [{ indicatorId: 'personnel.combat_ready', value: 100, unit: 'чел.', at: AT }],
+      indicators: [{ indicatorId: 'personnel.strength', value: 100, unit: 'чел.', at: AT }],
     });
     const without = buildChartData(spec, { projection: projectionNoForecast, history, views: new Map() });
     expect((without.props as { forecast?: unknown }).forecast).toBeNull();
@@ -145,7 +145,7 @@ describe('агрегаты и данные', () => {
       basis: 'BELIEF',
       assumptionId: 'IND-FORECAST-V1',
       series: {
-        'personnel.combat_ready': [{ at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 90, low: 80, high: 100 }],
+        'personnel.strength': [{ at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 90, low: 80, high: 100 }],
         'personnel.total': [{ at: new Date(Date.parse(AT) + 5 * 60_000).toISOString(), value: 110, low: 100, high: 120 }],
       },
     };
@@ -154,7 +154,7 @@ describe('агрегаты и данные', () => {
     const band = (withForecast.props as { forecast: { line: unknown } }).forecast;
     expect(band).toBeTruthy();
     expect(Object.keys(forecast.series)).toContain('personnel.total');
-    expect(spec.indicatorIds).toEqual(['personnel.combat_ready']);
+    expect(spec.indicatorIds).toEqual(['personnel.strength']);
   });
 });
 

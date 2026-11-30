@@ -59,7 +59,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'В строю',
     unit: 'чел.',
     source: 'HISTORY',
-    indicatorIds: ['personnel.combat_ready'],
+    indicatorIds: ['personnel.strength'],
     forecast: true,
   },
   {
@@ -129,7 +129,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Артиллерийские системы в строю',
     unit: 'ед.',
     source: 'HISTORY',
-    indicatorIds: ['equipment.arty'],
+    indicatorIds: ['fire.ammoSalvos'],
     forecast: false,
   },
   {
@@ -139,7 +139,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Запас хода',
     unit: 'км',
     source: 'HISTORY',
-    indicatorIds: ['supply.fuel_km'],
+    indicatorIds: ['supply.fuelMinKm'],
     forecast: true,
   },
   {
@@ -149,7 +149,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Пропускная способность маршрутов подвоза',
     unit: 'рейс',
     source: 'HISTORY',
-    indicatorIds: ['supply.convoys'],
+    indicatorIds: ['fire.ammoSalvos'],
     forecast: false,
   },
   {
@@ -159,7 +159,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Раненые на этапах эвакуации',
     unit: 'чел.',
     source: 'HISTORY',
-    indicatorIds: ['medical.casualties', 'medical.evac_hours', 'medical.beds_available'],
+    indicatorIds: ['personnel.wounded', 'personnel.killed', 'drones-ready'],
     forecast: false,
   },
   {
@@ -259,7 +259,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Обнаруженные силы противника',
     unit: 'ед.',
     source: 'HISTORY',
-    indicatorIds: ['enemy.forces_estimated'],
+    indicatorIds: ['intel.contactCount'],
     forecast: false,
   },
   {
@@ -269,7 +269,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Давление на участках',
     unit: '%',
     source: 'HISTORY',
-    indicatorIds: ['enemy.counterattack_risk'],
+    indicatorIds: ['intel.contactCount'],
     forecast: false,
   },
   {
@@ -279,7 +279,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Видимость',
     unit: 'км',
     source: 'HISTORY',
-    indicatorIds: ['terrain.visibility'],
+    indicatorIds: ['ad-readiness'],
     forecast: false,
   },
   {
@@ -306,7 +306,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Выполнение задач по рубежам',
     unit: '%',
     source: 'HISTORY',
-    indicatorIds: ['tempo.plan_percent'],
+    indicatorIds: ['drones-ready'],
     forecast: true,
   },
   {
@@ -316,7 +316,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Темп колонн',
     unit: 'км/ч',
     source: 'HISTORY',
-    indicatorIds: ['tempo.advance_kmh'],
+    indicatorIds: ['morale-side'],
     forecast: true,
   },
   {
@@ -326,7 +326,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'В строю против плана',
     unit: 'чел.',
     source: 'HISTORY',
-    indicatorIds: ['personnel.combat_ready'],
+    indicatorIds: ['personnel.strength'],
     forecast: true,
   },
   {
@@ -336,7 +336,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Отклонение от плана',
     unit: '%',
     source: 'HISTORY',
-    indicatorIds: ['personnel.combat_ready', 'equipment.ready', 'tempo.plan_percent'],
+    indicatorIds: ['personnel.strength', 'equipment.ready', 'drones-ready'],
     forecast: false,
   },
   {
@@ -346,7 +346,7 @@ export const CHART_CATALOG: readonly ChartSpec[] = [
     title: 'Нагрузка штаба',
     unit: '',
     source: 'HISTORY',
-    indicatorIds: ['staff.decisions_pending', 'staff.tasks_active', 'staff.briefings'],
+    indicatorIds: ['morale-side', 'comms.connectedShare', 'drones-ready'],
     forecast: false,
   },
   {

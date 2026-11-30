@@ -223,8 +223,14 @@ export function CommandRoom(
   const mode = projection?.mode ?? props.session.commandMode ?? 'TEAM_VS_COMPUTER';
   const view = useCommandRoomView(windowRef, mode, actor, assignment, bus, props.client);
 
+  const loadHistory = useCallback(
+    (signal: AbortSignal) =>
+      props.client.getIndicatorHistory(props.exerciseId, props.session.id, props.sideId, signal),
+    [props.client, props.exerciseId, props.session.id, props.sideId],
+  );
+
   const screenProps = projection
-    ? { projection, signals, send }
+    ? { projection, signals, send, loadHistory }
     : null;
 
   return (
