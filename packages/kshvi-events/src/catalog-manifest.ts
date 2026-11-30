@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import type { EventTemplate, ValidationIssue, ValidationResult } from './model/event-template';
+import { sha256Hex } from './sha256';
 import { validateEventTemplate } from './validate-template';
 
 export type CatalogReviewStatus = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'REJECTED';
@@ -38,7 +38,7 @@ function canonicalize(value: unknown, path = ''): string {
 }
 
 export function templateContentHash(template: EventTemplate): string {
-  return createHash('sha256').update(canonicalize(template)).digest('hex');
+  return sha256Hex(canonicalize(template));
 }
 
 function result(issues: ValidationIssue[]): ValidationResult {

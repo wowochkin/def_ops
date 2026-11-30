@@ -1,5 +1,15 @@
-import { createHash } from 'node:crypto';
 import type { EventCategory } from '../model/event-template';
+import { sha256Bytes, sha256Hex } from '../sha256';
+
+function hexBytes(bytes: Uint8Array): string {
+  let text = '';
+  for (const byte of bytes) text += byte.toString(16).padStart(2, '0');
+  return text;
+}
+
+function readBigUint64BE(bytes: Uint8Array): bigint {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, false);
+}
 
 export type RandomPurpose = 'attempts' | 'category' | 'target' | 'approval';
 export type SchedulerRandomKey = Readonly<{
@@ -39,7 +49,7 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function canonicalHash(value: unknown): string {
-  return createHash('sha256').update(canonicalJson(value)).digest('hex');
+  return sha256Hex(canonicalJson(value));
 }
 
 export function randomForKey(key: SchedulerRandomKey): RandomDraw {
@@ -50,11 +60,11 @@ export function randomForKey(key: SchedulerRandomKey): RandomDraw {
     throw new Error('Случайный ключ неполный');
   }
   const serialized = canonicalJson(key);
-  const digestBuffer = createHash('sha256').update(serialized).digest();
+  const digestBytes = sha256Bytes(serialized);
   return {
     key: serialized,
-    digest: digestBuffer.toString('hex'),
-    value: Number(digestBuffer.readBigUInt64BE(0) >> 11n) / 9_007_199_254_740_992,
+    digest: hexBytes(digestBytes),
+    value: Number(readBigUint64BE(digestBytes) >> 11n) / 9_007_199_254_740_992,
   };
 }
 
