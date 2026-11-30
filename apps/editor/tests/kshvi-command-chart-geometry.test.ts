@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TV_FONT,
+  areaPath,
   downsampleMinMax,
   extent,
   heatColor,
@@ -19,6 +20,24 @@ describe('геометрия', () => {
 
   it('linePath разрывает путь на null и не рисует нуль', () => {
     expect(linePath([[0, 1], [1, null], [2, 3]], id, id).match(/M/g)).toHaveLength(2);
+  });
+
+  it('areaPath на пропуске даёт отдельные замкнутые контуры, не соединяя сегменты через ноль', () => {
+    const d = areaPath(
+      [
+        [0, 1],
+        [1, 2],
+        [2, null],
+        [3, 3],
+        [4, 4],
+      ],
+      id,
+      id,
+      0,
+    );
+    expect(d.match(/Z/g)).toHaveLength(2);
+    expect(d.match(/M/g)).toHaveLength(2);
+    expect(d).not.toMatch(/L2,0/);
   });
 
   it('downsampleMinMax не теряет экстремумы, сохраняет порядок и пропуски, длина ≤ 2·корзин', () => {

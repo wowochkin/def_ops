@@ -130,17 +130,31 @@ export function areaPath(
   y: (v: number) => number,
   baseline: number,
 ): string {
-  const line = linePath(points, x, y);
-  if (!line) return '';
+  const contours: string[] = [];
+  let run: SeriesPoint[] = [];
 
-  const xs: number[] = [];
-  for (const [px, py] of points) {
-    if (py !== null) xs.push(px);
+  const closeRun = () => {
+    if (run.length === 0) return;
+    const line = linePath(run, x, y);
+    if (!line) {
+      run = [];
+      return;
+    }
+    const firstX = x(run[0]![0]);
+    const lastX = x(run[run.length - 1]![0]);
+    contours.push(`${line} L${lastX},${baseline} L${firstX},${baseline} Z`);
+    run = [];
+  };
+
+  for (const point of points) {
+    if (point[1] === null) {
+      closeRun();
+    } else {
+      run.push(point);
+    }
   }
-  if (xs.length === 0) return '';
-  const firstX = x(xs[0]!);
-  const lastX = x(xs[xs.length - 1]!);
-  return `${line} L${lastX},${baseline} L${firstX},${baseline} Z`;
+  closeRun();
+  return contours.join(' ');
 }
 
 function alignByX(
