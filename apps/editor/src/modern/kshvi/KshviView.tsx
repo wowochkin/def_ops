@@ -26,6 +26,17 @@ import { ReviewWorkspace } from './assessment/ReviewWorkspace';
 import { ArchiveWorkspace } from './archive/ArchiveWorkspace';
 import { AdminWorkspace } from './admin/AdminWorkspace';
 import { BrowserExpositionApp } from './exposition/browser-entry';
+import {
+  COMMAND_MODES,
+  validateCommandScenario,
+  type CommandMode,
+} from '@def-ops/kshvi/command';
+import { validatePreparationDraft, type PreparationDraft } from '@def-ops/kshvi/preparation-draft';
+import { defaultScenarioSides } from '../../../../../packages/kshvi/src/scenario/sides';
+import { commandActorOf, conductRouteFor } from './command/room-access';
+import { CommandModeSelect } from './command/CommandModeSelect';
+import { CommandRoom } from './command/CommandRoom';
+import { readRoomSide, writeRoomSide } from './command/room-side';
 import './kshvi.css';
 
 type WorkspaceScope = object;
@@ -54,6 +65,44 @@ function savedSection(canAdmin: boolean): KshviSection {
 }
 function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'Не удалось выполнить действие в КШВИ';
+}
+
+function preparationDraftOf(card: ExerciseCard): PreparationDraft | null {
+  if (card.payloadAccess !== 'FULL') return null;
+  const revision = card.revisions.find(item => item.revision === card.revision);
+  if (!revision) return null;
+  const { payload } = revision;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Object.hasOwn(payload, 'preparation')) return null;
+  try {
+    return validatePreparationDraft(payload.preparation);
+  } catch {
+    return null;
+  }
+}
+
+function commandModesOf(card: ExerciseCard): readonly CommandMode[] | null {
+  const draft = preparationDraftOf(card);
+  if (!draft?.command) return null;
+  try {
+    const command = validateCommandScenario(draft.command);
+    const modes = COMMAND_MODES.filter(mode => command.modes.includes(mode));
+    return modes.length ? modes : null;
+  } catch {
+    return null;
+  }
+}
+
+function commandPlayableSides(card: ExerciseCard): readonly { sideId: string; title: string }[] {
+  const draft = preparationDraftOf(card);
+  const scenarioSides = draft?.sides?.length ? draft.sides : defaultScenarioSides();
+  const titleOf = (sideId: string) => scenarioSides.find(item => item.id === sideId)?.name ?? sideId;
+  if (draft?.command) {
+    try {
+      const command = validateCommandScenario(draft.command);
+      return command.sides.filter(side => side.playable).map(side => ({ sideId: side.sideId, title: titleOf(side.sideId) }));
+    } catch { /* используем стороны по умолчанию ниже */ }
+  }
+  return defaultScenarioSides().map(side => ({ sideId: side.id, title: side.name }));
 }
 function intentOf(revision: ExerciseRevision): string {
   const payload = revision.payload;
@@ -194,6 +243,8 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
   const [archiveRecord, setArchiveRecord] = useState<ArchiveRecord | null>(null);
   const [exposition, setExposition] = useState<ExpositionRecord | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
+  const [commandLaunchPending, setCommandLaunchPending] = useState(false);
+  const [roomSideEpoch, setRoomSideEpoch] = useState(0);
 
   function setSession(value: ExerciseSession | null): void {
     if (activeScope.current !== scope) return;
@@ -220,6 +271,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     setDebrief(null);
     setArchiveRecord(null);
     setExposition(null);
+    setCommandLaunchPending(false);
   }, []);
 
   const invalidateExercise = useCallback((id: string, cause: KshviHttpError) => {
@@ -492,11 +544,40 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
         await openCardSession(selectedExercise, acceptsSelectedCard);
         return;
       }
+      const modes = commandModesOf(selectedExercise);
+      if (modes !== null) {
+        setCommandLaunchPending(true);
+        selectTab('conduct');
+        return;
+      }
       const started = await client.createSession(selectedExercise.id, { revision: selectedExercise.revision });
       if (!acceptsSelectedCard()) return;
       selectExercise({ ...selectedExercise, lastSessionId: started.id, lastSessionState: started.state }, 'conduct', 'launch', started);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
+  }
+
+  async function completeCommandLaunch(choice: Readonly<{ mode: CommandMode; sideId: string }>): Promise<void> {
+    if (!selectedExercise || !acceptsSelectedCard?.() || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const started = await client.createSession(selectedExercise.id, {
+        revision: selectedExercise.revision,
+        commandMode: choice.mode,
+      });
+      if (!acceptsSelectedCard()) return;
+      writeRoomSide(started.id, choice.sideId);
+      setCommandLaunchPending(false);
+      selectExercise({ ...selectedExercise, lastSessionId: started.id, lastSessionState: started.state }, 'conduct', 'launch', started);
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
+
+  function chooseRoomSide(choice: Readonly<{ mode: CommandMode; sideId: string }>): void {
+    if (!session) return;
+    writeRoomSide(session.id, choice.sideId);
+    setRoomSideEpoch(value => value + 1);
   }
 
   async function executeCommand(command: SessionCommand): Promise<string> {
@@ -667,27 +748,75 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
       <LocalEditor />
     </>)}
     {activeTab === 'conduct' && <section className="kshvi-conduct-container">
-      {session && selectedExercise ? <>
-        <section className="kshvi-session-card" aria-label="Подтверждённое состояние сеанса"><h2>Сеанс {session.id}</h2><dl>
-          <div><dt>Учение</dt><dd>{selectedExercise.title}</dd></div>
-          <div><dt>Редакция сценария</dt><dd>{session.revision}</dd></div>
-          <div><dt>Состояние</dt><dd>{session.state}</dd></div>
-          <div><dt>Подтверждённая ревизия мира</dt><dd>{session.confirmedRevision}</dd></div>
-        </dl><p>Источник: сервер. Изменение браузера не считается совершившимся до подтверждения команды.</p></section>
-        <ConductWorkspace
-          role={role}
-          canReadTruth={can('TRUTH_READ')}
-          exerciseClient={client}
-          exerciseId={selectedExercise.id}
-          card={selectedExercise}
-          session={session}
-          onExecute={executeCommand}
-          onSessionChange={setSession}
-          onHandover={handleHandover}
-        />
-      </> : <section className="kshvi-empty"><h2>Активный сеанс не выбран</h2>
-        <p>Откройте карточку учения с действующим сеансом в библиотеке.</p>
-        <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>}
+      {(() => {
+        void roomSideEpoch;
+        const launchModes = selectedExercise ? commandModesOf(selectedExercise) : null;
+        if (selectedExercise && commandLaunchPending && launchModes) {
+          return <CommandModeSelect
+            modes={launchModes}
+            sides={commandPlayableSides(selectedExercise)}
+            onChoose={choice => void completeCommandLaunch(choice)}
+          />;
+        }
+        if (session && selectedExercise) {
+          const commandMode = session.commandMode ?? null;
+          if (commandMode !== null && !readRoomSide(session.id)) {
+            return <CommandModeSelect
+              modes={[]}
+              fixedMode={commandMode}
+              sides={commandPlayableSides(selectedExercise)}
+              onChoose={chooseRoomSide}
+            />;
+          }
+          const roomSideId = commandMode !== null ? readRoomSide(session.id) : null;
+          const actor = commandActorOf(
+            role,
+            authorities,
+            serverUserId,
+            roomSideId ?? 'red',
+          );
+          const route = conductRouteFor({ ...session, commandMode }, role, commandMode !== null ? actor : null);
+          if (route === 'COMMAND_NOTICE') {
+            return <section className="kshvi-empty">
+              <p>Сеанс идёт в командном режиме. Войдите ролью «Командующий» или «Офицер штаба»; рабочих мест группы розыгрыша и посредника в этом режиме нет.</p>
+              <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button>
+            </section>;
+          }
+          if (route === 'COMMAND_ROOM' && roomSideId) {
+            return <CommandRoom
+              client={client}
+              exerciseId={selectedExercise.id}
+              session={session}
+              sideId={roomSideId}
+              userId={serverUserId}
+              role={role}
+              authorities={authorities}
+            />;
+          }
+          return <>
+            <section className="kshvi-session-card" aria-label="Подтверждённое состояние сеанса"><h2>Сеанс {session.id}</h2><dl>
+              <div><dt>Учение</dt><dd>{selectedExercise.title}</dd></div>
+              <div><dt>Редакция сценария</dt><dd>{session.revision}</dd></div>
+              <div><dt>Состояние</dt><dd>{session.state}</dd></div>
+              <div><dt>Подтверждённая ревизия мира</dt><dd>{session.confirmedRevision}</dd></div>
+            </dl><p>Источник: сервер. Изменение браузера не считается совершившимся до подтверждения команды.</p></section>
+            <ConductWorkspace
+              role={role}
+              canReadTruth={can('TRUTH_READ')}
+              exerciseClient={client}
+              exerciseId={selectedExercise.id}
+              card={selectedExercise}
+              session={session}
+              onExecute={executeCommand}
+              onSessionChange={setSession}
+              onHandover={handleHandover}
+            />
+          </>;
+        }
+        return <section className="kshvi-empty"><h2>Активный сеанс не выбран</h2>
+          <p>Откройте карточку учения с действующим сеансом в библиотеке.</p>
+          <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>;
+      })()}
     </section>}
     {activeTab === 'replay' && (session && replayFrame ? <ReplayWorkspace
       initialFrame={replayFrame} maxSequence={replayFrame.maxSequence} canReadTruth={can('TRUTH_READ')}

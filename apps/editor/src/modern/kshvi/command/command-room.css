@@ -143,3 +143,45 @@
   margin: 0.5rem 0 0;
   opacity: 0.9;
 }
+
+.command-mode-select {
+  max-width: 42rem;
+  padding: 1rem 0;
+}
+
+.command-mode-select h2 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+.command-mode-select__modes,
+.command-mode-select__sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.command-mode-select__mode,
+.command-mode-select__side {
+  min-height: 3rem;
+  min-width: 12rem;
+  padding: 0.75rem 1.25rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.command-mode-select__mode[aria-pressed='true'],
+.command-mode-select__side[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.command-mode-select__hint {
+  margin: 0 0 1rem;
+  opacity: 0.9;
+}
+
+.command-mode-select__enter:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
