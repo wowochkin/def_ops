@@ -1,0 +1,604 @@
+import {
+  ACTION_TYPES,
+  COMMAND_INDICATORS,
+  STAFF_AREAS,
+  type ActionType,
+  type AssembledDecision,
+  type DecisionCommand,
+  type DecisionSection,
+  type SideProjection,
+  type StaffAreaId,
+} from '@def-ops/kshvi/command';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CommandBusMsg } from '../../command-bus';
+import type { RoomArea } from '../../room-types';
+import { readRoomSelection } from '../../room-selection';
+import type { DecisionsScreenDeps } from './decisions-adapter';
+import { unitsForArea } from './model/availability';
+import {
+  acceptVariantCommands,
+  acceptVerdict,
+  canEditArea,
+  copyForEditCommand,
+  forcedReasons,
+  proposeCommand,
+  suggestedReasons,
+  type ScreenActor,
+} from './model/decision-actions';
+import { conflictPairs, type ConflictPair } from './model/conflicts';
+import {
+  constructorReducer,
+  initialConstructor,
+  stateFromDecision,
+  toAssembleCommand,
+  type ConstructorAction,
+  type ConstructorState,
+} from './model/constructor-state';
+import { reviewBoundsIssues } from './steps/ReviewStep';
+import {
+  areaSummary,
+  sortSections,
+  type AreaSummary,
+} from './model/section-model';
+import { panelFromShortcut, resolveShortcut, type StaffAreaIdOrCommander } from './model/shortcuts';
+import {
+  compareColumns,
+  typicalVariants,
+  variantsOfSection,
+} from './model/variants';
+import { createDraftSaver, type SaveState } from './ports/draft-saver';
+import { createHighlighter } from './ports/highlighter';
+import { createMapPicker } from './ports/map-picker';
+import { useProjectionChanges } from './useProjectionChanges';
+
+type ConstructorMap = Readonly<Record<string, ConstructorState>>;
+
+type MenuState =
+  | null
+  | Readonly<{ kind: 'propose'; sectionId: string }>
+  | Readonly<{ kind: 'reject'; decisionId: string }>;
+
+function poolFromProjection(
+  projection: SideProjection,
+  resource: NonNullable<ActionType['resource']>,
+): number | null {
+  const units = projection.ownUnits;
+  switch (resource) {
+    case 'MISSILES':
+      return units
+        .filter(unit => unit.service === 'MISSILE')
+        .reduce((sum, unit) => sum + (unit.stocks.ammoSalvos ?? 0), 0);
+    case 'AMMO_SALVOS':
+      return units
+        .filter(unit => unit.service === 'ARTILLERY')
+        .reduce((sum, unit) => sum + (unit.stocks.ammoSalvos ?? 0), 0);
+    case 'DRONES':
+      return units
+        .filter(unit => unit.service === 'DRONES')
+        .reduce(
+          (sum, unit) => sum + Object.values(unit.equipment).reduce((n, row) => n + row.ready, 0),
+          0,
+        );
+    case 'SORTIES':
+      return units
+        .filter(unit => unit.service === 'AIR')
+        .reduce(
+          (sum, unit) => sum + Object.values(unit.equipment).reduce((n, row) => n + row.ready, 0),
+          0,
+        );
+    case 'SUPPLY_TONS':
+      return null;
+    default:
+      return null;
+  }
+}
+
+function updateConstructor(
+  map: ConstructorMap,
+  sectionId: string,
+  action: ConstructorAction,
+): ConstructorMap {
+  const current = map[sectionId];
+  if (!current) return map;
+  return {
+    ...map,
+    [sectionId]: constructorReducer(current, action, ACTION_TYPES),
+  };
+}
+
+export function useDecisionsScreen(deps: DecisionsScreenDeps) {
+  const projection = deps.projection;
+  const actor = deps.actor;
+
+  const bootFocus = useRef<RoomArea | null>(null);
+  if (bootFocus.current === null && projection) {
+    bootFocus.current = readRoomSelection(projection.sessionId, projection.sideId).focusedArea;
+  }
+
+  const [activePanel, setActivePanel] = useState<StaffAreaIdOrCommander>(
+    () => (bootFocus.current ?? STAFF_AREAS[0]) as StaffAreaIdOrCommander,
+  );
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [openConstructorSectionId, setOpenConstructorSectionId] = useState<string | null>(null);
+  const [compareIds, setCompareIds] = useState<readonly string[]>([]);
+  const [menu, setMenu] = useState<MenuState>(null);
+  const [commandError, setCommandError] = useState<string | null>(null);
+  const [constructors, setConstructors] = useState<ConstructorMap>({});
+  const [saveBySection, setSaveBySection] = useState<
+    Readonly<Record<string, Readonly<{ state: SaveState; error: string | null }>>>
+  >({});
+
+  const focusEcho = useRef(false);
+  const saverRef = useRef<ReturnType<typeof createDraftSaver> | null>(null);
+  const pickerRef = useRef<ReturnType<typeof createMapPicker> | null>(null);
+  const highlighterRef = useRef<ReturnType<typeof createHighlighter> | null>(null);
+
+  const { flashSectionIds } = useProjectionChanges(
+    projection,
+    actor ?? { userId: '', role: 'COMMANDER', ownAreas: [] },
+  );
+
+  useEffect(() => {
+    const saver = createDraftSaver(deps.port, {
+      onState: (sectionId, state, error) => {
+        setSaveBySection(prev => ({ ...prev, [sectionId]: { state, error } }));
+      },
+    });
+    saverRef.current = saver;
+    const picker = createMapPicker(deps.bus);
+    pickerRef.current = picker;
+    const highlighter = createHighlighter(deps.bus);
+    highlighterRef.current = highlighter;
+    return () => {
+      saver.dispose();
+      picker.dispose();
+      saverRef.current = null;
+      pickerRef.current = null;
+      highlighterRef.current = null;
+    };
+  }, [deps.bus, deps.port]);
+
+  useEffect(() => {
+    return deps.bus.on((msg: CommandBusMsg) => {
+      if (msg.type === 'focusArea') {
+        focusEcho.current = true;
+        setActivePanel(msg.area);
+        queueMicrotask(() => {
+          focusEcho.current = false;
+        });
+        return;
+      }
+      if (msg.type === 'openDraft' && projection) {
+        const decision = projection.decisions.find(item => item.id === msg.decisionId);
+        const section = decision
+          ? projection.sections.find(item => item.id === decision.sectionId)
+          : undefined;
+        if (!decision || !section) return;
+        setActivePanel(section.area);
+        setSelectedSectionId(section.id);
+        setOpenConstructorSectionId(section.id);
+        setConstructors(prev => {
+          if (prev[section.id]) return prev;
+          return {
+            ...prev,
+            [section.id]: stateFromDecision(decision, section, projection.clock, 'SERVER_DRAFT'),
+          };
+        });
+      }
+    });
+  }, [deps.bus, projection]);
+
+  const setPanel = useCallback(
+    (panel: StaffAreaIdOrCommander) => {
+      setActivePanel(panel);
+      setMenu(null);
+      if (!focusEcho.current) {
+        deps.bus.send({ type: 'focusArea', area: panel });
+      }
+    },
+    [deps.bus],
+  );
+
+  const scheduleSave = useCallback(
+    (sectionId: string, state: ConstructorState) => {
+      if (!projection || !actor || deps.connection !== 'LIVE') return;
+      const cmd = toAssembleCommand(state, {
+        sideId: projection.sideId,
+        actor: { userId: actor.userId, role: actor.role },
+        clock: projection.clock,
+      });
+      if (cmd) saverRef.current?.schedule(sectionId, cmd);
+    },
+    [actor, deps.connection, projection],
+  );
+
+  const dispatchConstructor = useCallback(
+    (sectionId: string, action: ConstructorAction) => {
+      setConstructors(prev => {
+        const next = updateConstructor(prev, sectionId, action);
+        const state = next[sectionId];
+        if (state) scheduleSave(sectionId, state);
+        return next;
+      });
+    },
+    [scheduleSave],
+  );
+
+  const sections = projection?.sections ?? [];
+  const decisions = projection?.decisions ?? [];
+  const sectionTitles = useMemo(
+    () => Object.fromEntries(sections.map(section => [section.id, section.title])),
+    [sections],
+  );
+
+  const wallSections = useMemo(
+    () => sortSections(sections, projection!.clock),
+    [projection, sections],
+  );
+
+  const visibleSections = useMemo(() => {
+    if (activePanel === 'COMMANDER') return wallSections;
+    return wallSections.filter(section => section.area === activePanel);
+  }, [activePanel, wallSections]);
+
+  const selectedSection: DecisionSection | null = useMemo(() => {
+    const id =
+      selectedSectionId
+      ?? visibleSections.find(item => item.status === 'OPEN')?.id
+      ?? null;
+    if (!id) return null;
+    return sections.find(item => item.id === id) ?? null;
+  }, [sections, selectedSectionId, visibleSections]);
+
+  const summaries: readonly AreaSummary[] = useMemo(() => {
+    if (!projection) return [];
+    return STAFF_AREAS.map(area => areaSummary(area, sections, decisions, projection.clock));
+  }, [decisions, projection, sections]);
+
+  const commanderWaiting = useMemo(
+    () => decisions.filter(item => item.status === 'PROPOSED').length,
+    [decisions],
+  );
+
+  const conflictList: readonly ConflictPair[] = useMemo(
+    () => (projection ? conflictPairs(decisions, ACTION_TYPES) : []),
+    [decisions, projection],
+  );
+
+  const incompleteDrafts = useMemo((): Readonly<Record<string, string>> => {
+    if (!projection) return {};
+    const map: Record<string, string> = {};
+    for (const section of sections) {
+      if (constructors[section.id]) continue;
+      const draft = decisions.find(
+        item =>
+          item.sectionId === section.id
+          && item.status === 'DRAFT'
+          && item.assembledBy.role !== 'AGENT',
+      );
+      if (!draft) continue;
+      map[section.id] =
+        ACTION_TYPES.find(item => item.id === draft.actionTypeId)?.title ?? draft.actionTypeId;
+    }
+    return map;
+  }, [constructors, decisions, projection, sections]);
+
+  const sendCommands = useCallback(
+    async (commands: readonly DecisionCommand[]) => {
+      if (deps.connection === 'RECONNECTING') return;
+      setCommandError(null);
+      for (const command of commands) {
+        try {
+          await deps.port.send(command);
+        } catch (err) {
+          setCommandError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+    },
+    [deps.connection, deps.port, projection],
+  );
+
+  const flushAndSend = useCallback(
+    async (sectionId: string, command: DecisionCommand) => {
+      if (deps.connection === 'RECONNECTING') return false;
+      if (saverRef.current) {
+        const ok = await saverRef.current.flush(sectionId);
+        if (!ok) return false;
+      }
+      await sendCommands([command]);
+      return true;
+    },
+    [deps.connection, sendCommands],
+  );
+
+  const activeDraft = useMemo((): AssembledDecision | null => {
+    if (!selectedSection) return null;
+    return (
+      decisions.find(
+        item =>
+          item.sectionId === selectedSection.id
+          && (item.status === 'DRAFT' || item.status === 'PROPOSED'),
+      ) ?? null
+    );
+  }, [decisions, selectedSection]);
+
+  const readOnlyWorkspace = useMemo(() => {
+    if (!actor || activePanel === 'COMMANDER') return activePanel === 'COMMANDER';
+    return !canEditArea(actor, activePanel as StaffAreaId);
+  }, [activePanel, actor]);
+
+  const openConstructor = useCallback(
+    (section: DecisionSection, fromServer?: AssembledDecision) => {
+      if (!projection) return;
+      setOpenConstructorSectionId(section.id);
+      setSelectedSectionId(section.id);
+      setPanel(section.area);
+      setConstructors(prev => {
+        if (prev[section.id]) return prev;
+        if (fromServer) {
+          return {
+            ...prev,
+            [section.id]: stateFromDecision(fromServer, section, projection.clock, 'SERVER_DRAFT'),
+          };
+        }
+        return {
+          ...prev,
+          [section.id]: initialConstructor({
+            draftId: deps.newDraftId(),
+            section,
+            clock: projection.clock,
+          }),
+        };
+      });
+    },
+    [deps, projection, setPanel],
+  );
+
+  const applyTypical = useCallback(
+    async (section: DecisionSection, index: number) => {
+      if (!projection || !actor || readOnlyWorkspace) return;
+      const variants = typicalVariants({
+        section,
+        actionTypes: ACTION_TYPES,
+        areaUnits: unitsForArea(projection.ownUnits, section.area),
+        clock: projection.clock,
+        newDraftId: deps.newDraftId,
+      });
+      const chosen = variants[index];
+      if (!chosen) return;
+      setConstructors(prev => ({ ...prev, [section.id]: chosen.state }));
+      setOpenConstructorSectionId(section.id);
+      const cmd = toAssembleCommand(chosen.state, {
+        sideId: projection.sideId,
+        actor: { userId: actor.userId, role: actor.role },
+        clock: projection.clock,
+      });
+      if (cmd && saverRef.current) {
+        saverRef.current.schedule(section.id, cmd);
+        await saverRef.current.flush(section.id);
+      }
+    },
+    [actor, deps.newDraftId, projection, readOnlyWorkspace],
+  );
+
+  const selectSection = useCallback(
+    (sectionId: string) => {
+      const section = sections.find(item => item.id === sectionId);
+      if (!section) return;
+      setSelectedSectionId(sectionId);
+      setActivePanel(section.area);
+      if (!focusEcho.current) {
+        deps.bus.send({ type: 'focusArea', area: section.area });
+      }
+    },
+    [deps.bus, sections],
+  );
+
+  const runShortcut = useCallback(
+    (shortcut: ReturnType<typeof resolveShortcut>) => {
+      if (!shortcut || !projection || !actor) return;
+      const panel = panelFromShortcut(shortcut);
+      if (panel) {
+        setPanel(panel);
+        return;
+      }
+      if (shortcut === 'nextSection' || shortcut === 'prevSection') {
+        const ordered = visibleSections;
+        const current = selectedSection ?? ordered[0];
+        if (!current) return;
+        const index = ordered.findIndex(item => item.id === current.id);
+        const next = shortcut === 'nextSection' ? ordered[index + 1] : ordered[index - 1];
+        if (next) selectSection(next.id);
+        return;
+      }
+      if (shortcut === 'openConstructor') {
+        if (selectedSection && !readOnlyWorkspace) openConstructor(selectedSection);
+        return;
+      }
+      if (shortcut === 'closeConstructor') {
+        setOpenConstructorSectionId(null);
+        setMenu(null);
+        return;
+      }
+      if (!selectedSection || !activeDraft) return;
+
+      const state = constructors[selectedSection.id];
+      const bounds =
+        projection.areaBounds.find(
+          item => item.sideId === projection.sideId && item.area === selectedSection.area,
+        ) ?? null;
+      const issues = state
+        ? reviewBoundsIssues({
+            bounds,
+            actionType: ACTION_TYPES.find(item => item.id === state.actionTypeId) ?? null,
+            state,
+            areaUnits: unitsForArea(projection.ownUnits, selectedSection.area),
+            resourcePool:
+              state.actionTypeId
+                ? (() => {
+                    const resource = ACTION_TYPES.find(t => t.id === state.actionTypeId)?.resource;
+                    return resource ? poolFromProjection(projection, resource) : null;
+                  })()
+                : null,
+            clock: projection.clock,
+          })
+        : [];
+
+      const verdict = acceptVerdict({
+        actor,
+        decision: activeDraft,
+        section: selectedSection,
+        boundsIssues: issues,
+      });
+
+      if (shortcut === 'accept') {
+        if (!verdict.canAccept || deps.connection === 'RECONNECTING') return;
+        if (actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
+          void sendCommands(acceptVariantCommands(activeDraft, decisions));
+        } else {
+          void flushAndSend(selectedSection.id, { type: 'accept', decisionId: activeDraft.id });
+        }
+        return;
+      }
+      if (shortcut === 'propose') {
+        if (!verdict.mustPropose || deps.connection === 'RECONNECTING') return;
+        setMenu({ kind: 'propose', sectionId: selectedSection.id });
+        return;
+      }
+      if (shortcut === 'reject' && actor.role === 'COMMANDER') {
+        setMenu({ kind: 'reject', decisionId: activeDraft.id });
+      }
+      if (shortcut === 'edit' && actor.role === 'COMMANDER' && activeDraft.status === 'PROPOSED') {
+        const cmd = copyForEditCommand(activeDraft, deps.newDraftId(), actor, projection.clock.now);
+        openConstructor(selectedSection);
+        setConstructors(prev => ({
+          ...prev,
+          [selectedSection.id]: stateFromDecision(
+            { ...activeDraft, ...cmd.draft, id: cmd.draft.id! },
+            selectedSection,
+            projection.clock,
+            'COPY',
+            cmd.draft.id,
+          ),
+        }));
+      }
+    },
+    [
+      activeDraft,
+      actor,
+      constructors,
+      decisions,
+      deps.connection,
+      deps.newDraftId,
+      flushAndSend,
+      openConstructor,
+      projection,
+      readOnlyWorkspace,
+      selectSection,
+      selectedSection,
+      sendCommands,
+      setPanel,
+      visibleSections,
+    ],
+  );
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const shortcut = resolveShortcut(event);
+      if (!shortcut) return;
+      event.preventDefault();
+      runShortcut(shortcut);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [runShortcut]);
+
+  const compareColumnsData = useMemo(
+    () => compareColumns(compareIds, decisions, ACTION_TYPES, sections),
+    [compareIds, decisions, sections],
+  );
+
+  const indicatorTitles = useMemo(
+    () => Object.fromEntries(COMMAND_INDICATORS.map(item => [item.id, item.title])),
+    [],
+  );
+
+  const resourcePoolFor = useCallback(
+    (resource: NonNullable<(typeof ACTION_TYPES)[number]['resource']>) => {
+      if (!projection) return null;
+      return poolFromProjection(projection, resource);
+    },
+    [projection],
+  );
+
+  const proposeSubmit = useCallback(
+    async (reasons: readonly import('@def-ops/kshvi/command').EscalationReason[]) => {
+      if (!selectedSection || !activeDraft) return;
+      const ok = await flushAndSend(
+        selectedSection.id,
+        proposeCommand(activeDraft.id, reasons),
+      );
+      if (ok) setMenu(null);
+    },
+    [activeDraft, flushAndSend, selectedSection],
+  );
+
+  const nearestDeadline = useMemo(() => {
+    if (!projection) return null;
+    let best: number | null = null;
+    for (const section of sections) {
+      if (section.status !== 'OPEN' || !section.deadlineAt) continue;
+      const ms = Date.parse(section.deadlineAt) - Date.parse(projection.clock.now);
+      if (best === null || ms < best) best = ms;
+    }
+    return best;
+  }, [projection, sections]);
+
+  return {
+    activePanel,
+    setPanel,
+    summaries,
+    commanderWaiting,
+    conflictCount: conflictList.length,
+    wallSections,
+    visibleSections,
+    selectedSection,
+    selectSection,
+    openConstructorSectionId,
+    closeConstructor: () => setOpenConstructorSectionId(null),
+    openConstructor,
+    applyTypical,
+    constructors,
+    dispatchConstructor,
+    readOnlyWorkspace,
+    flashSectionIds,
+    incompleteDrafts,
+    compareIds,
+    setCompareIds,
+    compareColumnsData,
+    menu,
+    setMenu,
+    commandError,
+    saveBySection,
+    activeDraft,
+    conflictList,
+    sectionTitles,
+    indicatorTitles,
+    resourcePoolFor,
+    sendCommands,
+    flushAndSend,
+    proposeSubmit,
+    picker: pickerRef.current,
+    retrySave: (sectionId: string) => void saverRef.current?.retry(sectionId),
+    variantsOfSection,
+    forcedReasons,
+    suggestedReasons,
+    acceptVerdict,
+    actor,
+    projection: projection!,
+    nearestDeadline,
+    connection: deps.connection,
+    receivedAt: null as number | null,
+  };
+}

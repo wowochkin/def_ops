@@ -35,7 +35,11 @@ export function CommandScreenWindow(props: Readonly<{
       ),
     [props.client, props.feed, props.windowRef],
   );
-  const { projection, link } = useSideProjection(props.windowRef.sessionId, props.windowRef.sideId, feedDeps);
+  const { projection, link, receivedAt } = useSideProjection(
+    props.windowRef.sessionId,
+    props.windowRef.sideId,
+    feedDeps,
+  );
 
   const [assignment, setAssignment] = useState<RoomAreaAssignment>({});
   const [actor, setActor] = useState<CommandActor | null>(null);
@@ -152,8 +156,6 @@ export function CommandScreenWindow(props: Readonly<{
     return <div className="command-screen-window command-screen-window--connecting">Подключение к операции…</div>;
   }
 
-  const screenProps = { projection, signals, send };
-
   return (
     <CommandRoomProvider view={view}>
       <div className="command-screen-window">
@@ -165,7 +167,16 @@ export function CommandScreenWindow(props: Readonly<{
             bus={bus}
           />
         ) : (
-          <DecisionsScreen {...screenProps} />
+          <DecisionsScreen
+            sessionId={props.windowRef.sessionId}
+            sideId={props.windowRef.sideId}
+            exerciseId={props.windowRef.exerciseId}
+            client={props.client}
+            bus={bus}
+            projection={projection}
+            link={link}
+            receivedAt={receivedAt}
+          />
         )}
       </div>
     </CommandRoomProvider>

@@ -13,6 +13,8 @@ export type SectionListProps = Readonly<{
   clock: OperationClock;
   selectedId: string | null;
   flashIds: ReadonlySet<string>;
+  incompleteDrafts?: Readonly<Record<string, string>>;
+  onContinueDraft?(sectionId: string): void;
   onSelect(id: string): void;
 }>;
 
@@ -42,6 +44,21 @@ export function SectionList(props: SectionListProps): JSX.Element {
                 onClick={() => props.onSelect(section.id)}
               >
                 <div>{section.title}</div>
+                {props.incompleteDrafts?.[section.id] && (
+                  <div className="kshvi-dec-section-meta">
+                    <span>Недособрано: {props.incompleteDrafts[section.id]}</span>
+                    <button
+                      type="button"
+                      className="kshvi-dec-chip"
+                      onClick={event => {
+                        event.stopPropagation();
+                        props.onContinueDraft?.(section.id);
+                      }}
+                    >
+                      Продолжить
+                    </button>
+                  </div>
+                )}
                 <div className="kshvi-dec-section-meta">
                   <span>{STAFF_AREA_LABELS[section.area]}</span>
                   <span>{SECTION_STATUS_LABELS[section.status]}</span>
