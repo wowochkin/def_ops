@@ -262,3 +262,65 @@
   color: #e8f0eb;
   cursor: pointer;
 }
+
+.kshvi-dec-constructor-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.kshvi-dec-constructor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.kshvi-dec-constructor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kshvi-dec-forces-item {
+  margin: 12px 0;
+  padding: 8px 0;
+  border-top: 1px solid #385157;
+}
+
+.kshvi-dec-forces-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.kshvi-dec-forces-row input[type='checkbox'] {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.kshvi-dec-risk-select {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #536b70;
+  border-radius: 5px;
+  background: #21373d;
+  color: #e8f0eb;
+  font-size: 20px;
+}
+
+.kshvi-dec-bounds-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #f4c87d;
+  font-size: 20px;
+}
