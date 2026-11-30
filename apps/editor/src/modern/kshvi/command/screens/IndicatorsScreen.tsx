@@ -149,8 +149,10 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
       <StageScaler>
         <header className="indicators-screen__header">
           <PageTabs pages={PAGES} active={activePage} badges={badges} onSelect={selectPage} />
-          <p className="indicators-screen__clock">{formatCommandClock(stableProjection)}</p>
-          <p className="indicators-screen__checkpoint">{formatNextCheckpoint(stableProjection.clock)}</p>
+          <div className="indicators-screen__timers">
+            <p className="indicators-screen__clock">{formatCommandClock(stableProjection)}</p>
+            <p className="indicators-screen__checkpoint">{formatNextCheckpoint(stableProjection.clock)}</p>
+          </div>
         </header>
         <BreakStrip
           views={displayViews}
