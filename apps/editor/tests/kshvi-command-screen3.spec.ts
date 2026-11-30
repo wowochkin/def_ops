@@ -103,10 +103,10 @@ test('снимок для описания системы', async ({ page }) => 
   await expect(page.getByTestId('decision-constructor')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TIMING }).click();
 
-  const picks = page.locator('[data-testid="compare-pick-list"] input[type="checkbox"]');
-  await picks.nth(0).check();
-  await picks.nth(1).check();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1200);
+  await expect(page.getByTestId('forecast-panel')).toContainText('72 %', { timeout: 15_000 });
+  await expect(page.getByTestId('compare-col-shot-main')).toBeVisible();
+  await expect(page.getByTestId('compare-col-shot-variant-b')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
 
   if (process.env.KSHVI_DOCS_SHOTS === '1') {

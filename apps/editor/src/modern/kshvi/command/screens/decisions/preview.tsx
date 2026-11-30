@@ -81,13 +81,6 @@ function shotProjection(): SideProjection {
     irreversibleAt: '2030-01-01T06:18:00Z',
     situation: [{ label: 'Новое', value: 'узел ПВО в секторе огня', unit: null }],
   });
-  const intel = fixtureSection({
-    id: 'sec:blue:intel',
-    area: 'INTELLIGENCE',
-    title: 'Разведка',
-    urgency: 0.35,
-    deadlineAt: '2030-01-01T07:00:00Z',
-  });
   const mainDraft = fixtureDecision({
     id: 'shot-main',
     sectionId: fires.id,
@@ -113,13 +106,13 @@ function shotProjection(): SideProjection {
     actionTypeId: 'missile-strike-node',
     unitIds: ['b-m1'],
     geometry: { kind: 'POINT', coordinates: [[30.15, 50.12]] },
-    status: 'PROPOSED',
+    status: 'ACCEPTED',
     forecast: FORECAST_ALT,
     options: { durationMinutes: 50, riskLevel: 'CAUTIOUS' },
   });
   return fixtureProjection({
     clock,
-    sections: [fires, intel],
+    sections: [fires],
     decisions: [mainDraft, variantB],
     ownUnits: [
       fixtureUnit({ id: 'b-a1', service: 'ARTILLERY', name: 'Арт 1' }),
@@ -129,21 +122,6 @@ function shotProjection(): SideProjection {
   });
 }
 
-function withTickBump(base: SideProjection): SideProjection {
-  const extra = fixtureDecision({
-    id: 'shot-flash',
-    sectionId: 'sec:blue:intel',
-    actionTypeId: 'recon-area',
-    unitIds: ['b-g1'],
-    geometry: null,
-    status: 'DRAFT',
-  });
-  return {
-    ...base,
-    clock: { ...base.clock, tick: base.clock.tick + 1 },
-    decisions: [...base.decisions, extra],
-  };
-}
 
 function PreviewHost(): JSX.Element {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -230,12 +208,15 @@ function PreviewHost(): JSX.Element {
     const open = setTimeout(() => {
       mainBus.send({ type: 'openDraft', decisionId: 'shot-main' });
     }, 150);
-    const flash = setTimeout(() => {
-      setProjection(current => withTickBump(current));
-    }, 450);
+    const compare = setTimeout(() => {
+      const boxes = document.querySelectorAll('[data-testid="compare-pick-list"] input[type="checkbox"]');
+      for (let i = 0; i < Math.min(2, boxes.length); i += 1) {
+        (boxes[i] as HTMLInputElement).click();
+      }
+    }, 700);
     return () => {
       clearTimeout(open);
-      clearTimeout(flash);
+      clearTimeout(compare);
     };
   }, [mainBus, shot]);
 
