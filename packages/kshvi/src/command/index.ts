@@ -192,11 +192,16 @@ export type {
 } from './morale';
 export {
   SHOWCASE_ATLAS_REQUIREMENTS,
+  REFERENCE_CROSSING_MARKER_IDS,
   atlasSideKm,
+  orientRiverUpstream,
+  placeReferenceMarkers,
   rankShowcaseAtlases,
+  type ReferenceLayout,
+  type RiverAxis,
   type ShowcaseAtlasChoice,
   type ShowcaseAtlasRanking,
-} from './showcase/atlas-selection';
+} from './showcase';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   agentSides,
