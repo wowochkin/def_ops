@@ -9,6 +9,8 @@ import type {
 } from './types';
 import { DebriefNotCompletedError } from './types';
 import { checkpointIndexOf } from './fact-payloads';
+import { operationFrames } from './frames';
+import { buildTimeline, buildTimelineWithoutInitial } from './timeline';
 
 const NO_INITIAL_LIMITATION = 'Нет исходного состояния: положения и показатели по контрольным точкам неизвестны';
 
@@ -36,11 +38,15 @@ function controlledBy(state: OperationState, sideId: string): SideDebrief['contr
   return row === 'AGENT' ? 'AGENTS' : 'TEAM';
 }
 
-function emptySideDebrief(state: OperationState, sideId: string): SideDebrief {
+function fillSideDebrief(
+  state: OperationState,
+  sideId: string,
+  timeline: SideDebrief['timeline'],
+): SideDebrief {
   return {
     sideId,
     controlledBy: controlledBy(state, sideId),
-    timeline: [],
+    timeline,
     planFact: { rows: [], objectives: [] },
     turningPoints: [],
     revealed: emptyRevealed(),
@@ -74,6 +80,13 @@ export function buildCommandDebrief(state: OperationState, initial?: OperationSt
   }
   const limitations = initial === undefined ? [NO_INITIAL_LIMITATION] : [];
   const builtFromSeq = state.journal.at(-1)?.seq ?? 0;
+  const frames = initial === undefined ? null : operationFrames(initial, state);
+  const timelines = new Map(
+    state.scenario.sides.map(side => [
+      side.sideId,
+      frames === null ? buildTimelineWithoutInitial(state, side.sideId) : buildTimeline(frames, state, side.sideId),
+    ]),
+  );
   return {
     schemaVersion: 1,
     sessionId: state.sessionId,
@@ -82,7 +95,7 @@ export function buildCommandDebrief(state: OperationState, initial?: OperationSt
     endAt: state.clock.endAt,
     builtFromSeq,
     checkpoints: checkpointRefs(state),
-    sides: state.scenario.sides.map(side => emptySideDebrief(state, side.sideId)),
+    sides: state.scenario.sides.map(side => fillSideDebrief(state, side.sideId, timelines.get(side.sideId)!)),
     twoTeams: twoTeamsDebrief(state.mode),
     assumptionIds: [],
     limitations,

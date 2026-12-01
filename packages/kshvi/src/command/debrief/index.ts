@@ -2,6 +2,13 @@ export {
   buildCommandDebrief,
 } from './build';
 export {
+  operationFrames,
+  stateAtTime,
+  verifyJournalReplay,
+  type OperationFrame,
+} from './frames';
+export { buildTimeline } from './timeline';
+export {
   brokenObjectivesOf,
   checkpointIndexOf,
   decisionIdOf,

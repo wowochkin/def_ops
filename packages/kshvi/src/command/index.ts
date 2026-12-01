@@ -287,6 +287,10 @@ export type {
 } from './operation';
 export {
   buildCommandDebrief,
+  buildTimeline,
+  operationFrames,
+  stateAtTime,
+  verifyJournalReplay,
   brokenObjectivesOf,
   checkpointIndexOf,
   decisionIdOf,
@@ -302,6 +306,7 @@ export {
   REVEALED_STATUS_LABELS,
   type AreaLoad,
   type CheckpointEntry,
+  type OperationFrame,
   type CheckpointRef,
   type CommandDebrief,
   type DebriefCause,
