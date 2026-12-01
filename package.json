@@ -68,6 +68,7 @@
     "portable:library": "node scripts/portable-release.mjs",
     "atlas:coverage": "tsx scripts/atlas-coverage.ts",
     "command:showcase": "tsx scripts/command-showcase.ts",
+    "command:soak": "node scripts/command-soak.mjs",
     "gis:prepare": "node scripts/cartography-runtime.mjs prepare",
     "gis:windows-wheels": "node scripts/cartography-runtime.mjs windows-wheels"
   },

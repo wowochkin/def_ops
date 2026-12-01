@@ -23,20 +23,22 @@ function parseVariant(raw: string | undefined): ShowcaseVariant {
   throw new Error(`Неизвестный вариант «${raw}»: допустимы show, e2e, soak`);
 }
 
-function parseArgs(argv: readonly string[]): Readonly<{ check: boolean; variant: ShowcaseVariant; atlas: string | null; startAt: string }> {
+function parseArgs(argv: readonly string[]): Readonly<{ check: boolean; variant: ShowcaseVariant; atlas: string | null; startAt: string; soakSpeed?: number }> {
   let check = false;
   let variant: ShowcaseVariant = 'SHOW';
   let atlas: string | null = SHOWCASE_ATLAS;
   let startAt = DEFAULT_START;
+  let soakSpeed: number | undefined;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     if (arg === '--check') check = true;
     else if (arg === '--variant') variant = parseVariant(argv[++i]);
     else if (arg === '--atlas') atlas = argv[++i] ?? null;
     else if (arg === '--at') startAt = argv[++i] ?? startAt;
+    else if (arg === '--soak-speed') soakSpeed = Number(argv[++i] ?? '10') || 10;
     else throw new Error(`Неизвестный аргумент: ${arg}`);
   }
-  return { check, variant, atlas, startAt };
+  return { check, variant, atlas, startAt, soakSpeed };
 }
 
 async function loginCookie(): Promise<string> {
@@ -140,7 +142,12 @@ async function runBuild(options: ReturnType<typeof parseArgs>): Promise<void> {
   try {
     const result = await buildShowcaseExercise(
       { api: httpShowcaseExerciseApi(cookie), cartography },
-      { variant: options.variant, startAt: options.startAt, pinnedAtlasId: options.atlas },
+      {
+        variant: options.variant,
+        startAt: options.startAt,
+        pinnedAtlasId: options.atlas,
+        ...(options.soakSpeed !== undefined ? { soakSpeed: options.soakSpeed } : {}),
+      },
     );
     const line = JSON.stringify(result);
     console.log(line);

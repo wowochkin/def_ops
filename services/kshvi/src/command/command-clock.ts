@@ -43,6 +43,16 @@ export type CommandClockOptions = Readonly<{
 const defaultTimers: ClockTimers = { setInterval, clearInterval };
 const defaultRealNow = (): number => performance.now();
 
+export function developmentAuthEnabled(): boolean {
+  return process.env.KSHVI_DEVELOPMENT_AUTH === '1';
+}
+
+/** Шаг тика часов: 1000 мс на показе или без KSHVI_DEVELOPMENT_AUTH; иначе 24000/tempo. */
+export function tickMsFor(tempo: number, developmentAuth: boolean): number {
+  if (tempo <= 24 || !developmentAuth) return 1000;
+  return 24_000 / tempo;
+}
+
 export class CommandClock {
   private operation: OperationState;
   private readonly port: CommandClockPort;
@@ -77,7 +87,7 @@ export class CommandClock {
     this.timers = options.timers ?? defaultTimers;
     this.prepare = options.prepare;
     this.advance = options.advance ?? ((state, untilAt, weather) => advanceOperation(state, untilAt, 5, weather));
-    this.tickMs = options.tickMs ?? COMMAND_FLOW.clock.tickMs;
+    this.tickMs = options.tickMs ?? tickMsFor(initial.clock.tempo, developmentAuthEnabled());
     this.maxCatchUpRealMs = options.maxCatchUpRealMs ?? COMMAND_FLOW.clock.maxCatchUpRealMs;
     this.persistEveryTicks = options.persistEveryTicks ?? COMMAND_FLOW.clock.persistEveryTicks;
   }
