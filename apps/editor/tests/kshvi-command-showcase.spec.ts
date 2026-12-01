@@ -1,0 +1,472 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  ACTION_TYPES,
+  COMMAND_MODE_LABELS,
+  STAFF_AREAS,
+  type SideProjection,
+} from '@def-ops/kshvi/command';
+import { test, expect } from 'playwright/test';
+import {
+  assertAllCatalogIndicatorsPresent,
+  assertCleanScreens,
+  changedSections,
+  clockSpreadTicks,
+  debriefUrl,
+  hasTextInputs,
+  indicatorValue,
+  loadShowcaseRef,
+  mapCanvasColorStats,
+  reloadAndResync,
+  sessionIdFromPages,
+  SHOWCASE_EXERCISE_TITLE,
+  tickWhenVisible,
+  waitForCheckpointPast,
+  waitForCommandEvent,
+  waitForStatus,
+  type FightContext,
+} from './helpers/command-acceptance';
+import { findForbiddenWords, findLatinTokens } from './helpers/language-scan';
+import {
+  assembleDecision,
+  loginAsCommander,
+  openRoom,
+  readClock,
+  sideProjection,
+  visibleStrings,
+} from './helpers/command-room-driver';
+import { SELECTORS } from './helpers/command-selectors';
+import { DECISION_STATUS_LABELS } from '../src/modern/kshvi/command/screens/decisions/model/labels';
+
+test.describe.configure({ mode: 'serial' });
+test.setTimeout(30 * 60_000);
+
+test.use({
+  viewport: { width: 1920, height: 1080 },
+  colorScheme: 'dark',
+  launchOptions: {
+    args: [
+      '--disable-popup-blocking',
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+    ],
+  },
+});
+
+let fight: FightContext;
+const timeline: {
+  checkpoints: Array<{ index: number; tick: number; projection: SideProjection }>;
+  streamEvents: string[];
+  cleanliness: Array<{ tick: number; text: string }>;
+  skySamples: SideProjection[];
+  enemyActs: number;
+  initialProjection: SideProjection | null;
+} = {
+  checkpoints: [],
+  streamEvents: [],
+  cleanliness: [],
+  skySamples: [],
+  enemyActs: 0,
+  initialProjection: null,
+};
+
+async function kshviInit(page: Parameters<typeof loginAsCommander>[0]): Promise<void> {
+  await loginAsCommander(page);
+}
+
+test.beforeAll(async ({ browser, request }) => {
+  const loaded = await loadShowcaseRef();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await kshviInit(page);
+  const pages = await openRoom(context, { exerciseTitle: SHOWCASE_EXERCISE_TITLE, mode: 'TEAM_VS_COMPUTER', side: 'blue' });
+  const sessionId = sessionIdFromPages(pages);
+  fight = {
+    ref: { exerciseId: loaded.exerciseId, sessionId, atlasId: loaded.atlasId },
+    pages,
+    request,
+  };
+  await expect(pages.main.locator(SELECTORS.inSync)).toBeVisible({ timeout: 60_000 });
+  timeline.initialProjection = await sideProjection(request, fight.ref, 'blue');
+});
+
+test.afterEach(async () => {
+  await assertCleanScreens(fight.pages);
+  const status = (await readClock(fight.pages.main)).status;
+  if (status === 'RUNNING' && timeline.cleanliness.length < 20) {
+    const stats = await mapCanvasColorStats(fight.pages.screen2);
+    timeline.cleanliness.push({
+      tick: (await readClock(fight.pages.main)).tick,
+      text: `colors:${stats.unique}`,
+    });
+  }
+});
+
+test('П20.1: режим выбирается до боя', async ({ browser }) => {
+  const check = await loadShowcaseRef();
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await kshviInit(page);
+  await page.getByRole('button', { name: `Запустить учение ${SHOWCASE_EXERCISE_TITLE}` }).click();
+  await page.getByRole('button', { name: 'Запустить учение', exact: true }).click();
+  await expect(page.locator(SELECTORS.modeSelectTitle)).toBeVisible();
+  await expect(page.locator(SELECTORS.enterRoom)).toBeDisabled();
+  await expect(page.locator(SELECTORS.windowRoot)).toHaveCount(0);
+  await page.getByRole('button', { name: COMMAND_MODE_LABELS.TEAM_VS_COMPUTER }).click();
+  await expect(page.locator(SELECTORS.enterRoom)).toBeEnabled();
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  expect(projection.mode).toBe('TEAM_VS_COMPUTER');
+  const raw = JSON.stringify(projection);
+  expect(raw).not.toMatch(/"sideId"\s*:\s*"red"/);
+  expect(projection.ownUnits.every(unit => unit.sideId === 'blue')).toBe(true);
+  await ctx.close();
+});
+
+test('П20.2: три окна показывают одну операцию', async () => {
+  const sizes = await Promise.all(
+    [fight.pages.main, fight.pages.screen2, fight.pages.screen3].map(async page => page.viewportSize()),
+  );
+  for (const size of sizes) expect(size).toEqual({ width: 1920, height: 1080 });
+  expect(await clockSpreadTicks(fight.pages)).toBeLessThanOrEqual(1);
+  await fight.pages.main.waitForTimeout(5_000);
+  expect(await clockSpreadTicks(fight.pages)).toBeLessThanOrEqual(1);
+  await reloadAndResync(fight.pages);
+});
+
+test('П20.3: первая секунда — своя сторона сценария', async () => {
+  const clock = await readClock(fight.pages.main);
+  expect(clock.tick).toBeLessThanOrEqual(2);
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  expect(projection.clock.now).toBe(projection.clock.startAt);
+  expect(projection.ownUnits.length).toBeGreaterThan(0);
+  expect(projection.ownUnits.every(unit => unit.sideId === 'blue')).toBe(true);
+  expect(projection.reports.every(report => !('isFalse' in report && (report as { isFalse?: boolean }).isFalse))).toBe(true);
+  const opsNow = Date.parse(projection.clock.now);
+  for (const event of projection.events) {
+    expect(Date.parse(event.at)).toBeLessThanOrEqual(opsNow);
+  }
+  const planFilled = projection.plan.every(row => row.values.length > 0);
+  expect(planFilled).toBe(true);
+  expect(projection.contacts.every(contact => !('isFalse' in contact))).toBe(true);
+});
+
+test('П20.4: экран показателей полон', async () => {
+  await fight.pages.main.bringToFront();
+  const indicators = fight.pages.main.locator(SELECTORS.indicators);
+  expect(await indicators.count()).toBeGreaterThanOrEqual(40);
+  await assertAllCatalogIndicatorsPresent(fight.pages.main);
+  const charts = fight.pages.main.locator(SELECTORS.charts);
+  expect(await charts.count()).toBeGreaterThanOrEqual(24);
+  const kinds = await fight.pages.main.locator(SELECTORS.charts).evaluateAll(nodes => [
+    ...new Set(nodes.map(node => node.getAttribute('data-chart-kind')).filter(Boolean)),
+  ]);
+  expect(kinds.length).toBeGreaterThanOrEqual(5);
+  await expect(fight.pages.main.locator(SELECTORS.chartKind('PLAN_FACT')).first()).toBeVisible();
+  await expect(fight.pages.main.locator('[data-forecast-band]').first()).toBeVisible();
+  for (const node of await fight.pages.main.locator('[data-quantity]').all()) {
+    const unit = await node.getAttribute('data-unit');
+    if (unit) expect(unit.length).toBeGreaterThan(0);
+    if ((await node.getAttribute('data-quantity')) === 'unknown') {
+      await expect(node).toContainText('неизвестно');
+    }
+  }
+});
+
+test('П20.5: карта — местность атласа, лист движется', async () => {
+  const tileHits: number[] = [];
+  fight.pages.screen2.on('response', async response => {
+    const url = response.url();
+    if (url.includes('/environment/snapshots/') && url.includes('/atlas/') && url.includes('/tiles/')) {
+      if (fight.ref.atlasId && !url.includes(fight.ref.atlasId)) return;
+      tileHits.push(response.status());
+    }
+  });
+  await fight.pages.screen2.bringToFront();
+  await fight.pages.screen2.reload({ waitUntil: 'domcontentloaded' });
+  await fight.pages.screen2.locator(SELECTORS.mapReady).waitFor({ state: 'visible', timeout: 120_000 });
+  await expect(fight.pages.screen2.locator(SELECTORS.mapLegend)).toBeVisible();
+  expect(tileHits.some(status => status === 200)).toBe(true);
+  const start = await sideProjection(fight.request, fight.ref, 'blue');
+  const positions = start.ownUnits.map(unit => JSON.stringify(unit.position));
+  await fight.pages.main.waitForTimeout(30_000);
+  const moved = await sideProjection(fight.request, fight.ref, 'blue');
+  const changed = moved.ownUnits.some((unit, idx) => JSON.stringify(unit.position) !== positions[idx]);
+  expect(changed).toBe(true);
+  const frames = await fight.pages.screen2.evaluate(() => {
+    return new Promise<number>(resolve => {
+      let count = 0;
+      const until = performance.now() + 3_000;
+      const step = (now: number) => {
+        count += 1;
+        if (now >= until) resolve(count);
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  });
+  expect(frames).toBeGreaterThanOrEqual(20);
+  const before = await mapCanvasColorStats(fight.pages.screen2);
+  await fight.pages.screen2.locator(SELECTORS.skyLayerToggle).click();
+  await fight.pages.screen2.waitForTimeout(400);
+  const mid = await mapCanvasColorStats(fight.pages.screen2);
+  await fight.pages.screen2.locator(SELECTORS.skyLayerToggle).click();
+  await fight.pages.screen2.waitForTimeout(400);
+  const after = await mapCanvasColorStats(fight.pages.screen2);
+  expect(mid.unique !== before.unique || Math.abs(mid.spread - before.spread) > 1).toBe(true);
+  expect(after.unique !== before.unique || Math.abs(after.spread - before.spread) > 1).toBe(true);
+});
+
+test('П20.6: секции экрана решений', async () => {
+  await fight.pages.screen3.bringToFront();
+  const sections = fight.pages.screen3.locator(SELECTORS.sections);
+  expect(await sections.count()).toBeGreaterThanOrEqual(5);
+  for (const section of await sections.all()) {
+    await expect(section).toContainText(/срок/i);
+  }
+  const projectionSections = await sideProjection(fight.request, fight.ref, 'blue');
+  const ordered = [...projectionSections.sections]
+    .map(section => (section.deadlineAt ? Date.parse(section.deadlineAt) : Number.POSITIVE_INFINITY))
+    .sort((left, right) => left - right);
+  for (let i = 1; i < ordered.length; i += 1) {
+    expect(ordered[i]!).toBeGreaterThanOrEqual(ordered[i - 1]!);
+  }
+  await sections.first().click();
+  const first = (await sideProjection(fight.request, fight.ref, 'blue')).sections[0]!;
+  const area = first.area;
+  const draftA = await assembleDecision(fight.pages, { area, actionTypeId: 'artillery-fire-area', resourceShare: 0.6 });
+  await sections.first().click();
+  const draftB = await assembleDecision(fight.pages, { area, actionTypeId: 'mlrs-salvo', resourceShare: 0.5 });
+  await expect(fight.pages.screen3.locator(SELECTORS.compareTray)).toBeVisible();
+  await expect(fight.pages.screen3.locator(SELECTORS.forecastPanel)).toBeVisible();
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  const drafts = projection.decisions.filter(decision => decision.id === draftA || decision.id === draftB);
+  expect(drafts).toHaveLength(2);
+  await expect(fight.pages.screen3.locator(SELECTORS.conflictList)).toBeVisible();
+  const text = await fight.pages.screen3.locator(SELECTORS.sections).first().innerText();
+  expect(Object.values(DECISION_STATUS_LABELS).some(label => text.includes(label))).toBe(true);
+});
+
+test('П20.6а: команда работает на одной мыши', async () => {
+  await fight.pages.screen3.bringToFront();
+  for (const area of STAFF_AREAS) {
+    await expect(fight.pages.screen3.locator(SELECTORS.areaPanel(area))).toBeVisible();
+  }
+  for (let i = 0; i < STAFF_AREAS.length; i += 1) {
+    await fight.pages.screen3.keyboard.press(`Alt+Digit${i + 1}`);
+    await expect(fight.pages.screen3.locator(SELECTORS.focusedArea)).toHaveAttribute('data-focused-area', STAFF_AREAS[i]!);
+  }
+  await fight.pages.screen3.keyboard.press('Alt+Digit2');
+  await fight.pages.screen3.locator(SELECTORS.sections).first().click();
+  const constructor = fight.pages.screen3.locator(SELECTORS.constructor);
+  await constructor.waitFor({ state: 'visible' });
+  const strike = ACTION_TYPES.find(item => item.id === 'artillery-fire-area')!;
+  await fight.pages.screen3.getByRole('button', { name: strike.title, exact: true }).click();
+  await fight.pages.screen3.keyboard.press('Alt+Digit4');
+  await assembleDecision(fight.pages, { area: 'LOGISTICS', actionTypeId: 'supply-convoy', resourceShare: 0.4 });
+  await fight.pages.screen3.keyboard.press('Alt+Digit2');
+  await expect(constructor).toBeVisible();
+  await fight.pages.screen3.getByRole('button', { name: strike.title, exact: true }).click();
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  const drafts = projection.decisions.filter(decision => decision.status === 'DRAFT');
+  expect(drafts.length).toBeGreaterThanOrEqual(2);
+  const commanderBusy = await fight.pages.main.locator(SELECTORS.commanderPanel).innerText();
+  expect(
+    commanderBusy.includes('Столкновение') || commanderBusy.includes('Передано') || commanderBusy.includes('Ждёт командующего'),
+  ).toBe(true);
+  const areaHits: Record<string, number> = Object.fromEntries(STAFF_AREAS.map(area => [area, 0]));
+  const startCheckpoint = (await readClock(fight.pages.main)).checkpoint;
+  for (let sample = 0; sample < 5; sample += 1) {
+    await waitForCheckpointPast(fight, startCheckpoint + sample + 1);
+    const proj = await sideProjection(fight.request, fight.ref, 'blue');
+    timeline.checkpoints.push({ index: proj.clock.checkpointIndex, tick: proj.clock.tick, projection: proj });
+    for (const area of STAFF_AREAS) {
+      const busy =
+        proj.sections.some(section => section.area === area && section.status === 'OPEN')
+        || proj.reports.some(report => report.area === area)
+        || proj.decisions.some(decision => decision.area === area);
+      if (busy) areaHits[area]! += 1;
+    }
+  }
+  for (const area of STAFF_AREAS) expect(areaHits[area]!).toBeGreaterThanOrEqual(4);
+});
+
+test('П20.6б: решение собирается конструктором', async () => {
+  for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
+    expect(await hasTextInputs(page)).toBe(0);
+  }
+  await fight.pages.screen3.bringToFront();
+  await fight.pages.screen3.locator(SELECTORS.sections).first().click();
+  const constructor = fight.pages.screen3.locator(SELECTORS.constructor);
+  await constructor.waitFor({ state: 'visible' });
+  await expect(constructor.getByRole('button', { name: ACTION_TYPES[0]!.title })).toBeVisible();
+  await expect(constructor.locator('input[type="range"]').first()).toBeVisible();
+  await fight.pages.screen3.getByRole('button', { name: 'Указать на карте (экран 2)' }).click();
+  await fight.pages.screen2.bringToFront();
+  await fight.pages.screen2.locator(SELECTORS.mapPickBanner).waitFor({ state: 'visible', timeout: 10_000 });
+  await fight.pages.screen2.locator(SELECTORS.mapHost).click({ position: { x: 480, y: 360 } });
+  await fight.pages.screen3.bringToFront();
+  await expect(constructor.locator(SELECTORS.feasibility)).toBeVisible();
+  await expect(fight.pages.screen3.locator(SELECTORS.forecastPanel)).toContainText('%');
+  const slider = constructor.locator('input[type="range"]').first();
+  await slider.fill('100');
+  const feasibility = await constructor.locator(SELECTORS.feasibility).innerText();
+  expect(feasibility).toMatch(/ресурс|связь|сил|время|границ/i);
+});
+
+test('П20.7: контрольная точка приносит всё сразу', async () => {
+  const beforeClock = await readClock(fight.pages.main);
+  const before = await sideProjection(fight.request, fight.ref, 'blue');
+  const seen = await waitForCheckpointPast(fight, beforeClock.checkpoint + 1);
+  const after = seen.after;
+  const deltaMin =
+    (Date.parse(after.clock.now) - Date.parse(before.clock.now)) / 60_000;
+  expect(deltaMin).toBeGreaterThanOrEqual(300);
+  const newReports = after.reports.length - before.reports.length;
+  expect(newReports).toBeGreaterThanOrEqual(5);
+  const contradictions = after.reports.some(report => report.contradictsReportId);
+  expect(contradictions).toBe(true);
+  const panel = await fight.pages.main.locator(SELECTORS.commanderPanel).innerText();
+  expect(panel).toMatch(/сорван|показатель|задач/i);
+  expect(await clockSpreadTicks(fight.pages)).toBeLessThanOrEqual(1);
+});
+
+test('П20.8: поток идёт между точками', async () => {
+  const startIdx = (await readClock(fight.pages.main)).checkpoint;
+  const start = await sideProjection(fight.request, fight.ref, 'blue');
+  fight.pages.main.on('console', msg => {
+    if (msg.text().includes('"type":"report"') || msg.text().includes('"type":"event"')) timeline.streamEvents.push(msg.text());
+  });
+  await waitForCheckpointPast(fight, startIdx + 1);
+  await waitForCheckpointPast(fight, startIdx + 2);
+  const after = await sideProjection(fight.request, fight.ref, 'blue');
+  const items = [...after.events, ...after.reports.map(report => ({ ...report, kind: 'report' }))].filter(item => {
+    const at = 'at' in item ? item.at : item.receivedAt;
+    return Date.parse(at) > Date.parse(start.clock.now);
+  });
+  const distinctAt = new Set(items.map(item => ('at' in item ? item.at : item.receivedAt)));
+  expect(items.length).toBeGreaterThanOrEqual(10);
+  expect(distinctAt.size).toBeGreaterThanOrEqual(10);
+});
+
+test('П20.9: небо давит весь бой', async () => {
+  for (let i = 0; i < 6; i += 1) {
+    const projection = await sideProjection(fight.request, fight.ref, 'blue');
+    timeline.skySamples.push(projection);
+    const dense = projection.sky.areas.some(area => area.density === 'HIGH' || area.density === 'SATURATED');
+    expect(dense).toBe(true);
+    const uav = indicatorValue(projection, 'sky-density-over-own');
+    expect(uav).not.toBeNull();
+    expect(uav!).toBeGreaterThan(0);
+    await fight.pages.main.waitForTimeout(10_000);
+  }
+  await fight.pages.screen2.bringToFront();
+  await expect(fight.pages.screen2.locator(SELECTORS.skyLayerToggle)).toBeVisible();
+});
+
+test('П20.10: прорыв плотины на всех экранах сразу', async () => {
+  const seen = await waitForCommandEvent(fight, { kind: 'DAM_BREACH', timeoutMs: 15 * 60_000 });
+  const { before, after } = seen;
+  expect(after.terrain.zones.some(zone => zone.kind === 'FLOOD')).toBe(true);
+  expect(indicatorValue(after, 'flooded-area-km2') ?? 0).toBeGreaterThan(indicatorValue(before, 'flooded-area-km2') ?? 0);
+  expect(changedSections(before, after).some(section => section.area === 'ENGINEERING_AND_PROTECTION')).toBe(true);
+  const ticks = await Promise.all(
+    [fight.pages.main, fight.pages.screen2, fight.pages.screen3].map(page => tickWhenVisible(page, SELECTORS.event('DAM_BREACH'))),
+  );
+  expect(Math.max(...ticks) - Math.min(...ticks)).toBeLessThanOrEqual(1);
+});
+
+test('П20.11: МПС срывает план', async () => {
+  await fight.pages.main.bringToFront();
+  const text = await fight.pages.main.locator(SELECTORS.screen1).innerText();
+  expect(text).toContain('Морально-психологическое состояние');
+  const mapText = await fight.pages.screen2.locator(SELECTORS.screen2).innerText();
+  expect(mapText.includes('Сниженное') || mapText.includes('Критическое')).toBe(true);
+});
+
+test('П20.12: агенты дерзки', async () => {
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  const enemyMentions =
+    projection.reports.filter(report => report.kind.includes('enemy') || report.area === 'INTELLIGENCE').length
+    + projection.events.filter(event => event.sideIds.includes('red')).length;
+  timeline.enemyActs = enemyMentions;
+  expect(enemyMentions).toBeGreaterThanOrEqual(3);
+});
+
+test('П20.13: необратимое, недоведённое и устаревшее', async () => {
+  const draftId = await assembleDecision(fight.pages, {
+    area: 'FIRES',
+    actionTypeId: 'missile-strike-node',
+    resourceShare: 0.8,
+    startInMinutes: 30,
+  });
+  await fight.pages.screen3.getByRole('button', { name: /Передать командующему/ }).click();
+  await fight.pages.screen3.getByTestId('propose-menu').getByRole('button', { name: 'Передать командующему' }).click();
+  await fight.pages.main.locator(SELECTORS.commanderPanel).getByRole('button', { name: 'Принять' }).click();
+  const executing = await sideProjection(fight.request, fight.ref, 'blue');
+  const decision = executing.decisions.find(item => item.id === draftId);
+  expect(decision?.status === 'EXECUTING' || decision?.status === 'DONE' || decision?.status === 'DELIVERED').toBe(true);
+  await expect(fight.pages.screen3.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+  const lostUnit = executing.ownUnits.find(unit => unit.comms === 'LOST');
+  if (lostUnit) {
+    const delivered = executing.decisions.find(item => item.unitIds.includes(lostUnit.id));
+    if (delivered) {
+      const label = DECISION_STATUS_LABELS[delivered.status as keyof typeof DECISION_STATUS_LABELS] ?? '';
+      expect(label.includes('Не доведено')).toBe(true);
+    }
+  }
+});
+
+test('П20.15: чистота экранов', async () => {
+  while (timeline.cleanliness.length < 20 && (await readClock(fight.pages.main)).status === 'RUNNING') {
+    for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
+      const text = await visibleStrings(page);
+      expect(findLatinTokens(text)).toEqual([]);
+      expect(findForbiddenWords(text)).toEqual([]);
+    }
+    const stats = await mapCanvasColorStats(fight.pages.screen2);
+    expect(stats.unique).toBeGreaterThanOrEqual(200);
+    expect(stats.spread).toBeGreaterThan(0);
+    const attribution = await fight.pages.screen2.locator(SELECTORS.mapAttribution).innerText();
+    expect(attribution.length).toBeGreaterThan(0);
+    timeline.cleanliness.push({ tick: (await readClock(fight.pages.main)).tick, text: 'probe' });
+    await fight.pages.main.waitForTimeout(8_000);
+  }
+  expect(timeline.cleanliness.length).toBeGreaterThanOrEqual(20);
+});
+
+test('П20.14: разбор после боя', async () => {
+  if ((await readClock(fight.pages.main)).status !== 'COMPLETED') {
+    const early = await fight.request.get(await debriefUrl(fight.ref));
+    expect(early.ok()).toBe(false);
+  }
+  await waitForStatus(fight.pages.main, 'COMPLETED');
+  const after = await fight.request.get(await debriefUrl(fight.ref));
+  expect(after.ok()).toBe(true);
+  const debrief = (await after.json()) as { sides: Array<{ revealed: { agentIntents: unknown[] }; decisions: unknown[] }> };
+  const intents = debrief.sides.flatMap(side => side.revealed.agentIntents);
+  expect(intents.length).toBeGreaterThanOrEqual(3);
+  expect(await after.text()).toMatch(/по устаревшему сведению/i);
+  for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
+    await expect(page.locator(SELECTORS.constructor)).toHaveCount(0);
+    await expect(page.locator(SELECTORS.debriefMap).first()).toBeVisible({ timeout: 60_000 });
+  }
+  await expect(fight.pages.main.locator(SELECTORS.debriefTruthRow).first()).toBeVisible();
+  await expect(fight.pages.main.locator(SELECTORS.debriefPlanRow).first()).toBeVisible();
+  const turnpoints = await fight.pages.main.locator(SELECTORS.debriefCheckpoint).count();
+  expect(turnpoints).toBeGreaterThanOrEqual(1);
+  const people = await fight.pages.main.locator(SELECTORS.debriefPerson).count();
+  const decisions = await sideProjection(fight.request, fight.ref, 'blue');
+  expect(people).toBeGreaterThan(0);
+  expect(decisions.decisions.length).toBeGreaterThan(0);
+  await fight.pages.main.reload({ waitUntil: 'domcontentloaded' });
+  await expect(fight.pages.main.locator(SELECTORS.debriefMap).first()).toBeVisible({ timeout: 60_000 });
+  const archived = await readFile(
+    path.join(process.cwd(), 'outputs/command-showcase/last.json'),
+    'utf8',
+  ).catch(() => '{}');
+  if (archived.includes(fight.ref.exerciseId)) {
+    await fight.pages.main.getByRole('button', { name: 'Открыть разбор' }).click();
+    await expect(fight.pages.main.locator(SELECTORS.debriefMap).first()).toBeVisible();
+  }
+});
