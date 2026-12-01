@@ -41,7 +41,7 @@ export type VariantColumn = Readonly<{
 }>;
 
 function actionTitle(actionTypes: readonly ActionType[], actionTypeId: string): string {
-  return actionTypes.find(item => item.id === actionTypeId)?.title ?? actionTypeId;
+  return actionTypes.find(item => item.id === actionTypeId)?.title ?? 'неизвестно';
 }
 
 export function compareColumns(

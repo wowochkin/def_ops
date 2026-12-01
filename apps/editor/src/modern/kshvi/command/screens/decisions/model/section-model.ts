@@ -4,6 +4,7 @@ import type {
   OperationClock,
   StaffAreaId,
 } from '@def-ops/kshvi/command';
+import { formatQuantity } from '../../../language';
 
 export const URGENT_MINUTES = 15;
 
@@ -94,10 +95,9 @@ export function formatSituationDeadline(iso: string): string {
 }
 
 export function formatSituationFact(fact: DecisionSection['situation'][number]): string {
-  if (fact.value === null) return `${fact.label}: неизвестно`;
   if (typeof fact.value === 'string') return `${fact.label}: ${formatSituationDeadline(fact.value)}`;
-  const unit = fact.unit ? ` ${fact.unit}` : '';
-  return `${fact.label}: ${fact.value}${unit}`;
+  const unit = fact.unit ?? 'ед.';
+  return `${fact.label}: ${formatQuantity(fact.value, unit)}`;
 }
 
 export type AreaSummary = Readonly<{

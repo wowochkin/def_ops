@@ -14,6 +14,10 @@ describe('единый язык и единицы', () => {
     expect(formatQuantity(12345.5, 'км')).toBe('12\u00a0345,5\u00a0км');
   });
 
+  it('неизвестная единица — ошибка', () => {
+    expect(() => formatQuantity(1, 'фантом')).toThrow('Неизвестная единица');
+  });
+
   it('findLatinTokens ловит коды состояний и слова', () => {
     expect(findLatinTokens('Связь CONNECTED, статус draft')).toEqual(['CONNECTED', 'draft']);
     expect(findLatinTokens('Связь установлена, 12 км, UTC+3')).toEqual([]);

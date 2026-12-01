@@ -130,7 +130,7 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
                 <ul className="kshvi-dec-feasibility">
                   {column.feasibility.map((issue, index) => (
                     <li key={`${issue.code}-${index}`}>
-                      {FEASIBILITY_LABELS[issue.code] ?? issue.code}
+                      {FEASIBILITY_LABELS[issue.code] ?? 'неизвестно'}
                       {issue.text ? ` — ${issue.text}` : ''}
                     </li>
                   ))}

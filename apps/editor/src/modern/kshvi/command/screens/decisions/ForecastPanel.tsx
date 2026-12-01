@@ -93,7 +93,7 @@ export function ForecastPanel(props: ForecastPanelProps): JSX.Element {
               <h4>Затронутые секции</h4>
               <ul>
                 {forecast.affectedSectionIds.map(id => (
-                  <li key={id}>{props.sectionTitles[id] ?? id}</li>
+                  <li key={id}>{props.sectionTitles[id] ?? 'неизвестно'}</li>
                 ))}
               </ul>
             </div>
@@ -106,7 +106,7 @@ export function ForecastPanel(props: ForecastPanelProps): JSX.Element {
         <ul className="kshvi-dec-feasibility">
           {props.decision.feasibility.map((issue, index) => (
             <li key={`${issue.code}-${index}`}>
-              <span>{FEASIBILITY_LABELS[issue.code] ?? issue.code}</span>
+              <span>{FEASIBILITY_LABELS[issue.code] ?? 'неизвестно'}</span>
               {issue.text ? <span className="kshvi-dec-muted"> — {issue.text}</span> : null}
             </li>
           ))}

@@ -372,7 +372,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       );
       if (!draft) continue;
       map[section.id] =
-        ACTION_TYPES.find(item => item.id === draft.actionTypeId)?.title ?? draft.actionTypeId;
+        ACTION_TYPES.find(item => item.id === draft.actionTypeId)?.title ?? 'неизвестно';
     }
     return map;
   }, [constructors, decisions, projection, sections]);

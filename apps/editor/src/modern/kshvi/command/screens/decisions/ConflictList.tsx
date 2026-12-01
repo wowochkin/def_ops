@@ -22,7 +22,7 @@ function shortForecast(decision: AssembledDecision): string {
 }
 
 function decisionTitle(decision: AssembledDecision, titles: Readonly<Record<string, string>>): string {
-  return titles[decision.sectionId] ?? decision.id;
+  return titles[decision.sectionId] ?? 'неизвестно';
 }
 
 function sectionOf(decision: AssembledDecision, sections: readonly DecisionSection[]): DecisionSection | null {
