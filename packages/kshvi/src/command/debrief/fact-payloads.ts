@@ -50,6 +50,41 @@ export function intentOf(fact: OperationFact): IntentInfo {
   return { sideId, summary, reasons };
 }
 
+export function sideIdsOf(fact: OperationFact): readonly string[] {
+  const raw = fact.payload.sideIds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string');
+}
+
+export function affectedIndicatorIdsOf(fact: OperationFact): readonly string[] {
+  const raw = fact.payload.affectedIndicatorIds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string');
+}
+
+export function failureCauseOf(fact: OperationFact): string | null {
+  if (fact.type !== 'decision.failed') return null;
+  const cause = fact.payload.cause;
+  return typeof cause === 'string' ? cause : null;
+}
+
+export function failureTextOf(fact: OperationFact): string | null {
+  if (fact.type !== 'decision.failed') return null;
+  const text = fact.payload.text;
+  return typeof text === 'string' ? text : null;
+}
+
+export type MoraleChangeInfo = Readonly<{ unitId: string; from: number; to: number }>;
+
+export function moraleChangeOf(fact: OperationFact): MoraleChangeInfo | null {
+  if (fact.type !== 'morale.changed') return null;
+  const unitId = fact.payload.unitId;
+  const from = fact.payload.from;
+  const to = fact.payload.to;
+  if (typeof unitId !== 'string' || typeof from !== 'number' || typeof to !== 'number') return null;
+  return { unitId, from, to };
+}
+
 export function actorOf(fact: OperationFact): DecisionActor | null {
   const actor = fact.payload.actor;
   if (!actor || typeof actor !== 'object') return null;

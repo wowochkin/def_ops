@@ -10,7 +10,9 @@ import type {
 import { DebriefNotCompletedError } from './types';
 import { checkpointIndexOf } from './fact-payloads';
 import { operationFrames } from './frames';
+import { buildObjectives, buildPlanFact } from './plan-fact';
 import { buildTimeline, buildTimelineWithoutInitial } from './timeline';
+import { buildTurningPoints } from './turning-points';
 
 const NO_INITIAL_LIMITATION = 'Нет исходного состояния: положения и показатели по контрольным точкам неизвестны';
 
@@ -42,13 +44,21 @@ function fillSideDebrief(
   state: OperationState,
   sideId: string,
   timeline: SideDebrief['timeline'],
+  initial: OperationState | undefined,
+  frames: ReturnType<typeof operationFrames> | null,
 ): SideDebrief {
+  const planFact = initial === undefined || frames === null
+    ? { rows: [] as const, objectives: buildObjectives(state, sideId) }
+    : buildPlanFact(initial, state, frames, sideId);
+  const turningPoints = initial === undefined || frames === null
+    ? []
+    : buildTurningPoints(frames, state, sideId, planFact.objectives);
   return {
     sideId,
     controlledBy: controlledBy(state, sideId),
     timeline,
-    planFact: { rows: [], objectives: [] },
-    turningPoints: [],
+    planFact,
+    turningPoints,
     revealed: emptyRevealed(),
     decisions: [],
     delivery: emptyDelivery(),
@@ -95,7 +105,7 @@ export function buildCommandDebrief(state: OperationState, initial?: OperationSt
     endAt: state.clock.endAt,
     builtFromSeq,
     checkpoints: checkpointRefs(state),
-    sides: state.scenario.sides.map(side => fillSideDebrief(state, side.sideId, timelines.get(side.sideId)!)),
+    sides: state.scenario.sides.map(side => fillSideDebrief(state, side.sideId, timelines.get(side.sideId)!, initial, frames)),
     twoTeams: twoTeamsDebrief(state.mode),
     assumptionIds: [],
     limitations,

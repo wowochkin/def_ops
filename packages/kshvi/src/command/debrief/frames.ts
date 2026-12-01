@@ -26,6 +26,30 @@ export function verifyJournalReplay(initial: OperationState, final: OperationSta
   }
 }
 
+const operationFramesCache = new Map<string, readonly OperationFrame[]>();
+
+function framesForPair(initial: OperationState, final: OperationState): readonly OperationFrame[] {
+  const key = pairKey(initial, final);
+  const cached = operationFramesCache.get(key);
+  if (cached) return cached;
+  const frames = operationFrames(initial, final);
+  operationFramesCache.set(key, frames);
+  return frames;
+}
+
+export function stateAtTimeFromFrames(
+  frames: readonly OperationFrame[],
+  _initial: OperationState,
+  _final: OperationState,
+  at: string,
+): OperationState {
+  let base = frames[0]!;
+  for (const frame of frames) {
+    if (frame.at <= at) base = frame;
+  }
+  return base.state;
+}
+
 export function stateAtTime(initial: OperationState, final: OperationState, at: string): OperationState {
   const key = pairKey(initial, final);
   let cache = stateAtTimeCaches.get(key);
@@ -35,8 +59,8 @@ export function stateAtTime(initial: OperationState, final: OperationState, at: 
   }
   const cached = cache.get(at);
   if (cached) return cached;
-  const eligible = final.journal.filter(fact => fact.at <= at);
-  const state = replayOperation(initial, eligible.slice(initial.journal.length));
+  const frames = framesForPair(initial, final);
+  const state = stateAtTimeFromFrames(frames, initial, final, at);
   cache.set(at, state);
   return state;
 }

@@ -286,9 +286,13 @@ export type {
   WeatherSampler,
 } from './operation';
 export {
+  attributeCauses,
   buildCommandDebrief,
+  buildPlanFact,
   buildTimeline,
+  buildTurningPoints,
   operationFrames,
+  rankTurningCandidates,
   stateAtTime,
   verifyJournalReplay,
   brokenObjectivesOf,

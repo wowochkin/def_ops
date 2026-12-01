@@ -1,6 +1,9 @@
 export {
   buildCommandDebrief,
 } from './build';
+export { attributeCauses } from './attribution';
+export { buildPlanFact } from './plan-fact';
+export { buildTurningPoints, rankTurningCandidates } from './turning-points';
 export {
   operationFrames,
   stateAtTime,
