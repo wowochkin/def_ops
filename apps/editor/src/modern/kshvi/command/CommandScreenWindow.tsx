@@ -17,6 +17,8 @@ import { useSideProjection } from './useSideProjection';
 import { DebriefGate } from './debrief/DebriefGate';
 import { OperationMapScreen } from './screens/OperationMapScreen';
 import { DecisionsScreen } from './screens/DecisionsScreen';
+import { AudioToggle } from './audio/AudioToggle';
+import { CommandAudioProvider } from './audio/CommandAudioProvider';
 
 export function CommandScreenWindow(props: Readonly<{
   windowRef: CommandWindowRef;
@@ -175,28 +177,34 @@ export function CommandScreenWindow(props: Readonly<{
   }
 
   return (
-    <CommandRoomProvider view={view}>
-      <div className="command-screen-window">
-        {props.windowRef.screen === 2 ? (
-          <OperationMapScreen
-            projection={projection}
-            exerciseId={props.windowRef.exerciseId}
-            client={props.client}
-            bus={bus}
-          />
-        ) : (
-          <DecisionsScreen
-            sessionId={props.windowRef.sessionId}
-            sideId={props.windowRef.sideId}
-            exerciseId={props.windowRef.exerciseId}
-            client={props.client}
-            bus={bus}
-            projection={projection}
-            link={link}
-            receivedAt={receivedAt}
-          />
-        )}
-      </div>
-    </CommandRoomProvider>
+    <CommandAudioProvider projection={projection}>
+      <CommandRoomProvider view={view}>
+        <div className="command-screen-window">
+          <header className="command-screen-window__header">
+            <span>Экран {props.windowRef.screen}</span>
+            <AudioToggle />
+          </header>
+          {props.windowRef.screen === 2 ? (
+            <OperationMapScreen
+              projection={projection}
+              exerciseId={props.windowRef.exerciseId}
+              client={props.client}
+              bus={bus}
+            />
+          ) : (
+            <DecisionsScreen
+              sessionId={props.windowRef.sessionId}
+              sideId={props.windowRef.sideId}
+              exerciseId={props.windowRef.exerciseId}
+              client={props.client}
+              bus={bus}
+              projection={projection}
+              link={link}
+              receivedAt={receivedAt}
+            />
+          )}
+        </div>
+      </CommandRoomProvider>
+    </CommandAudioProvider>
   );
 }

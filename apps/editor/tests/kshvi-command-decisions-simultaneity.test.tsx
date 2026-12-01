@@ -24,7 +24,7 @@ function projectionAtTick(tick: number, over: Partial<SideProjection> = {}): Sid
 }
 
 function wrapper(play: CommandAudioPort['play']) {
-  const port: CommandAudioPort = { play };
+  const port: CommandAudioPort = { play, cue() {} };
   return ({ children }: { children: ReactNode }) => (
     <CommandAudioContext.Provider value={port}>{children}</CommandAudioContext.Provider>
   );

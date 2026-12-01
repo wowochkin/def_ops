@@ -24,6 +24,8 @@ import { useSideProjection } from './useSideProjection';
 import { DebriefGate } from './debrief/DebriefGate';
 import { IndicatorsScreen } from './screens/IndicatorsScreen';
 import { RoomStatusBar } from './RoomStatusBar';
+import { AudioToggle } from './audio/AudioToggle';
+import { CommandAudioProvider } from './audio/CommandAudioProvider';
 
 export function CommandRoom(
   props: Readonly<{
@@ -235,18 +237,22 @@ export function CommandRoom(
     : null;
 
   return (
-    <CommandRoomProvider view={view}>
-      <div
-        className="command-room"
-        data-focused-area={signals.focusedArea}
-        data-open-draft={signals.openDraftId ?? ''}
-      >
-        <header className="command-room__header">
-          <h1>Командная комната</h1>
-          <p className="command-room__meta">
-            {COMMAND_MODE_LABELS[mode]} · сторона {props.sideTitle ?? props.sideId}
-          </p>
-        </header>
+    <CommandAudioProvider projection={projection}>
+      <CommandRoomProvider view={view}>
+        <div
+          className="command-room"
+          data-focused-area={signals.focusedArea}
+          data-open-draft={signals.openDraftId ?? ''}
+        >
+          <header className="command-room__header">
+            <div className="command-room__header-main">
+              <h1>Командная комната</h1>
+              <p className="command-room__meta">
+                {COMMAND_MODE_LABELS[mode]} · сторона {props.sideTitle ?? props.sideId}
+              </p>
+            </div>
+            <AudioToggle />
+          </header>
         <main className="command-room__main">
           {link === 'DENIED' ? (
             <p className="command-room__connecting">Нет доступа к стороне.</p>
@@ -275,8 +281,9 @@ export function CommandRoom(
         <button type="button" className="command-room__open-screens" onClick={openScreens}>
           Раскрыть экраны 2 и 3
         </button>
-        {props.children}
-      </div>
-    </CommandRoomProvider>
+          {props.children}
+        </div>
+      </CommandRoomProvider>
+    </CommandAudioProvider>
   );
 }
