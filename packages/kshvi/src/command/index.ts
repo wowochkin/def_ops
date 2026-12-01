@@ -299,6 +299,7 @@ export {
   buildPlanFact,
   buildTimeline,
   buildTurningPoints,
+  debriefFrameProjection,
   operationFrames,
   rankTurningCandidates,
   stateAtTime,
