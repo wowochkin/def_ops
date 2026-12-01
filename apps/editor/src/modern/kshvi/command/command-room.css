@@ -26,24 +26,6 @@
   outline: 2px solid currentColor;
 }
 
-.command-commander-panel,
-.command-area-slot {
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  margin: 0.5rem 0;
-}
-
-.command-commander-panel h2,
-.command-area-slot h3 {
-  margin: 0 0 0.5rem;
-  font-size: 28px;
-}
-
-.command-area-slot[data-focused='true'] {
-  background: color-mix(in srgb, currentColor 8%, transparent);
-}
-
 .command-screen-3-layout {
   display: grid;
   gap: 0.75rem;

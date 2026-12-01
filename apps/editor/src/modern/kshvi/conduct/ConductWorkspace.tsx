@@ -7,11 +7,9 @@ import { PlaygroupWorkspace } from './PlaygroupWorkspace';
 import { ProjectorWorkspace } from './ProjectorWorkspace';
 import { TechnicalAdminWorkspace } from './TechnicalAdminWorkspace';
 import { TraineeWorkspace } from './TraineeWorkspace';
-import { ConductSessionMap } from './ConductSessionMap';
 import { WorkspaceState } from './shared/WorkspaceState';
 import type { ConductClient, ConductCommands, ConductProjection, WorkspaceStatus } from './shared/types';
 import { activeSessionProjection, overviewProjection } from './shared/overviewProjection';
-import { conductProjectionFromSession } from './shared/sessionConductProjection';
 import { AutonomyMonitor } from './AutonomyMonitor';
 import { AgentAssignmentPanel } from './AgentAssignmentPanel';
 import { AgentDecisionTraceView } from './AgentDecisionTraceView';
@@ -20,7 +18,6 @@ import { DocumentEditor } from '../documents/DocumentEditor';
 import { CommunicationPanel } from '../communications/CommunicationPanel';
 import type { DocumentRevision } from '@def-ops/kshvi/browser';
 import type { ExerciseCard, ExerciseSession, KshviClient, SessionCommand } from '../kshvi-api';
-import type { InitialSituationMap } from '../../../../../../packages/kshvi/src/scenario/initial-map';
 import './conduct.css';
 
 const draftRevision: DocumentRevision = {
@@ -45,11 +42,6 @@ function errorStatus(cause: unknown): WorkspaceStatus {
   if (status === 404) return 'NO_DATA';
   if (status >= 500 || status === 0) return 'UNAVAILABLE';
   return 'PARTIAL_FAILURE';
-}
-
-function sealedMapFor(card: ExerciseCard | undefined, revision: number): InitialSituationMap | null {
-  const sealed = card?.revisions?.find(item => item.revision === revision)?.sealedArtifact?.initialMap;
-  return sealed ?? null;
 }
 
 export function ConductWorkspace({
@@ -141,10 +133,12 @@ export function ConductWorkspace({
       setLiveSession(result.session);
       onSessionChange?.(result.session);
       setDomains(result.domains);
-      setSessionProjection(conductProjectionFromSession({
-        session: result.session,
-        domains: result.domains,
+      setSessionProjection(activeSessionProjection({
+        sessionId: result.session.id,
         exerciseTitle,
+        revision: result.session.revision,
+        state: result.session.state,
+        confirmedRevision: result.session.confirmedRevision,
         role: role || 'DIRECTOR',
         canReadTruth,
       }));
@@ -177,14 +171,6 @@ export function ConductWorkspace({
   const hasOfficial = !!officialSession || !!legacySession;
   const sessionView = sessionProjection ?? fallbackSessionView;
   const currentSession = liveSession ?? officialSession;
-  const map = currentSession && card ? sealedMapFor(card, currentSession.revision) : null;
-  const mapDomain = domains.Map && typeof domains.Map === 'object' && !Array.isArray(domains.Map)
-    ? domains.Map as Record<string, unknown>
-    : null;
-  const mapSnapshotId = typeof mapDomain?.snapshotId === 'string' ? mapDomain.snapshotId : null;
-  const mapContent = exerciseClient && (map || mapSnapshotId)
-    ? <ConductSessionMap client={exerciseClient} map={map} snapshotId={mapSnapshotId} />
-    : undefined;
 
   if (officialSession && exerciseClient && sessionLoad !== 'READY' && sessionLoad !== 'IDLE' && !sessionProjection) {
     return <main className="kshvi-conduct-workspace">
@@ -228,7 +214,6 @@ export function ConductWorkspace({
       commands={overviewCommands}
       onExecute={runOfficialCommand}
       onHandover={handover}
-      mapContent={mapContent}
       domains={Object.keys(domains).length ? domains : undefined}
       sessionState={currentSession?.state ?? legacySession?.state}
     />;
