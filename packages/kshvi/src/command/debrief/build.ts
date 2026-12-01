@@ -3,7 +3,6 @@ import type {
   CommandDebrief,
   DeliveryCost,
   MoraleChain,
-  RevealedForSide,
   SideDebrief,
   TwoTeamDebrief,
 } from './types';
@@ -12,20 +11,11 @@ import { checkpointIndexOf } from './fact-payloads';
 import { operationFrames } from './frames';
 import { buildObjectives, buildPlanFact } from './plan-fact';
 import { buildTimeline, buildTimelineWithoutInitial } from './timeline';
+import { buildRevealed } from './revealed';
 import { buildTurningPoints } from './turning-points';
+import type { OperationFrame } from './frames';
 
 const NO_INITIAL_LIMITATION = 'Нет исходного состояния: положения и показатели по контрольным точкам неизвестны';
-
-function emptyRevealed(): RevealedForSide {
-  return {
-    agentIntents: [],
-    opposingDecisions: [],
-    falseContacts: [],
-    falseReports: [],
-    truthVsKnowledge: [],
-    unseenEvents: [],
-  };
-}
 
 function emptyDelivery(): DeliveryCost {
   return { items: [], delayedCount: 0, notDeliveredCount: 0, lateCount: 0 };
@@ -37,7 +27,14 @@ function emptyMorale(): MoraleChain {
 
 function controlledBy(state: OperationState, sideId: string): SideDebrief['controlledBy'] {
   const row = state.sideControl?.[sideId];
-  return row === 'AGENT' ? 'AGENTS' : 'TEAM';
+  if (row === 'AGENT') return 'AGENTS';
+  for (const fact of state.journal) {
+    if (fact.type === 'agent.intent' && fact.sideId === sideId) return 'AGENTS';
+  }
+  for (const decision of Object.values(state.decisions)) {
+    if (decision.sideId === sideId && decision.assembledBy.role === 'AGENT') return 'AGENTS';
+  }
+  return 'TEAM';
 }
 
 function fillSideDebrief(
@@ -45,7 +42,7 @@ function fillSideDebrief(
   sideId: string,
   timeline: SideDebrief['timeline'],
   initial: OperationState | undefined,
-  frames: ReturnType<typeof operationFrames> | null,
+  frames: readonly OperationFrame[] | null,
 ): SideDebrief {
   const planFact = initial === undefined || frames === null
     ? { rows: [] as const, objectives: buildObjectives(state, sideId) }
@@ -59,7 +56,7 @@ function fillSideDebrief(
     timeline,
     planFact,
     turningPoints,
-    revealed: emptyRevealed(),
+    revealed: buildRevealed(frames ?? [], state, sideId),
     decisions: [],
     delivery: emptyDelivery(),
     morale: emptyMorale(),

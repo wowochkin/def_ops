@@ -1,6 +1,7 @@
 export {
   buildCommandDebrief,
 } from './build';
+export { buildRevealed } from './revealed';
 export { attributeCauses } from './attribution';
 export { buildPlanFact } from './plan-fact';
 export { buildTurningPoints, rankTurningCandidates } from './turning-points';
@@ -17,6 +18,9 @@ export {
   decisionIdOf,
   eventInfoOf,
   intentOf,
+  intentTargetUnitIdsOf,
+  reportEventIdOf,
+  contradictsReportIdOf,
   actorOf,
   type EventInfo,
   type IntentInfo,

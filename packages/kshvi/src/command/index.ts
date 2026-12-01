@@ -288,6 +288,7 @@ export type {
 export {
   attributeCauses,
   buildCommandDebrief,
+  buildRevealed,
   buildPlanFact,
   buildTimeline,
   buildTurningPoints,
@@ -300,6 +301,9 @@ export {
   decisionIdOf,
   eventInfoOf,
   intentOf,
+  intentTargetUnitIdsOf,
+  reportEventIdOf,
+  contradictsReportIdOf,
   actorOf,
   DEBRIEF_RULES,
   isPlanBroken,

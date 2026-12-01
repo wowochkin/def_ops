@@ -50,6 +50,33 @@ export function intentOf(fact: OperationFact): IntentInfo {
   return { sideId, summary, reasons };
 }
 
+export function intentTargetUnitIdsOf(fact: OperationFact): readonly string[] {
+  if (fact.type !== 'agent.intent') return [];
+  const raw = fact.payload.targetUnitIds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string');
+}
+
+export function reportEventIdOf(fact: OperationFact): string | null {
+  if (fact.type !== 'report') return null;
+  const direct = fact.payload.eventId;
+  if (typeof direct === 'string') return direct;
+  const nested = fact.payload.report;
+  if (!nested || typeof nested !== 'object') return null;
+  const eventId = (nested as Record<string, unknown>).eventId;
+  return typeof eventId === 'string' ? eventId : null;
+}
+
+export function contradictsReportIdOf(fact: OperationFact): string | null {
+  if (fact.type !== 'report') return null;
+  const direct = fact.payload.contradictsReportId;
+  if (typeof direct === 'string') return direct;
+  const nested = fact.payload.report;
+  if (!nested || typeof nested !== 'object') return null;
+  const id = (nested as Record<string, unknown>).contradictsReportId;
+  return typeof id === 'string' ? id : null;
+}
+
 export function sideIdsOf(fact: OperationFact): readonly string[] {
   const raw = fact.payload.sideIds;
   if (!Array.isArray(raw)) return [];
