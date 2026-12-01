@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import type { IndicatorStatus } from '@def-ops/kshvi/command';
+import { COMMAND_NEUTRAL, semanticColor } from '../palette';
 
 export const STATUS_SHAPES: Readonly<Record<IndicatorStatus, 'circle' | 'diamond' | 'crossed-square' | 'ring' | 'dashed-ring'>> = {
   OK: 'circle',
@@ -18,11 +19,11 @@ export const STATUS_LABELS: Readonly<Record<IndicatorStatus, string>> = {
 };
 
 export const STATUS_COLORS: Readonly<Record<IndicatorStatus, string>> = {
-  OK: '#009E73',
-  WARN: '#E69F00',
-  BREAK: '#D55E00',
-  NO_PLAN: '#a7bbb8',
-  UNKNOWN: '#7f9997',
+  OK: COMMAND_NEUTRAL.statusOk,
+  WARN: COMMAND_NEUTRAL.statusWarn,
+  BREAK: semanticColor('PLAN_BROKEN'),
+  NO_PLAN: COMMAND_NEUTRAL.statusNoPlan,
+  UNKNOWN: COMMAND_NEUTRAL.statusUnknown,
 };
 
 export function StatusMark(props: Readonly<{ status: IndicatorStatus; size?: number }>): JSX.Element {
@@ -31,7 +32,7 @@ export function StatusMark(props: Readonly<{ status: IndicatorStatus; size?: num
   const fill = STATUS_COLORS[props.status];
   const label = STATUS_LABELS[props.status];
   const r = size / 2 - 2;
-  const stroke = '#edf5ef';
+  const stroke = COMMAND_NEUTRAL.stroke;
 
   let body: JSX.Element;
   switch (shape) {
@@ -51,6 +52,9 @@ export function StatusMark(props: Readonly<{ status: IndicatorStatus; size?: num
           <rect x={3} y={3} width={size - 6} height={size - 6} fill={fill} stroke={stroke} strokeWidth={1.5} />
           <line x1={5} y1={5} x2={size - 5} y2={size - 5} stroke={stroke} strokeWidth={2} />
           <line x1={size - 5} y1={5} x2={5} y2={size - 5} stroke={stroke} strokeWidth={2} />
+          <text x={size / 2} y={size / 2 + 7} textAnchor="middle" fontSize={Math.max(10, size * 0.55)} fill={stroke} fontWeight={700}>
+            ▲
+          </text>
         </g>
       );
       break;

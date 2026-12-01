@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { heatColor, TV_FONT } from '../chart-geometry';
+import { COMMAND_NEUTRAL } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 
 export type HeatCell = Readonly<{ value: number | null; text: string }>;
@@ -41,7 +42,7 @@ export function HeatMatrix(props: HeatMatrixProps): JSX.Element {
                 x={originX + ci * cellW + cellW / 2}
                 y={originY - 8}
                 textAnchor="middle"
-                fill="#a8b8bc"
+                fill={COMMAND_NEUTRAL.muted}
                 fontSize={TV_FONT.legend}
               >
                 {col}
@@ -54,7 +55,7 @@ export function HeatMatrix(props: HeatMatrixProps): JSX.Element {
                 y={originY + ri * cellH + cellH / 2}
                 textAnchor="end"
                 dominantBaseline="middle"
-                fill="#edf5ef"
+                fill={COMMAND_NEUTRAL.stroke}
                 fontSize={TV_FONT.legend}
               >
                 {row}
@@ -77,7 +78,7 @@ export function HeatMatrix(props: HeatMatrixProps): JSX.Element {
                       height={cellH - 4}
                       rx={4}
                       fill={heatColor(cell.value)}
-                      stroke="#2f4248"
+                      stroke={COMMAND_NEUTRAL.chartAxis}
                       strokeWidth={1}
                     />
                     <text
@@ -85,7 +86,7 @@ export function HeatMatrix(props: HeatMatrixProps): JSX.Element {
                       y={y + (cellH - 4) / 2}
                       textAnchor="middle"
                       dominantBaseline="middle"
-                      fill="#edf5ef"
+                      fill={COMMAND_NEUTRAL.stroke}
                       fontSize={TV_FONT.min}
                     >
                       {cell.text}

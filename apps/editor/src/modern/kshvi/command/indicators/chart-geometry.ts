@@ -244,11 +244,4 @@ export function downsampleMinMax(points: readonly SeriesPoint[], buckets: number
   return points.filter(p => p[1] === null || keep.has(p[0]));
 }
 
-export function heatColor(share: number | null): string {
-  if (share === null) return 'url(#ind-unknown-hatch)';
-  const t = Math.max(0, Math.min(1, share));
-  const r = Math.round(20 + t * 213);
-  const g = Math.round(58 + t * 136);
-  const b = Math.round(64 + t * 74);
-  return `rgb(${r},${g},${b})`;
-}
+export { heatColor } from '../palette';

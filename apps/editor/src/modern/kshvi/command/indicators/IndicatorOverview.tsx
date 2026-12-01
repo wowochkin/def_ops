@@ -1,24 +1,27 @@
 import type { CSSProperties, JSX } from 'react';
 import { COMMAND_INDICATORS, type CommandIndicatorGroup } from '@def-ops/kshvi/command';
+import { COMMAND_NEUTRAL } from '../palette';
 import type { IndicatorView } from './indicator-model';
 import { IndicatorTile } from './IndicatorTile';
 
+const overview = COMMAND_NEUTRAL.indicatorOverview;
+
 export const GROUP_COLORS: Readonly<Record<CommandIndicatorGroup, string>> = {
-  'Личный состав': '#4a9fd4',
-  'Техника': '#7cb87a',
-  'Огонь': '#e07b39',
-  'ГСМ и подвоз': '#c9a227',
-  'Темп и план': '#9b7ed8',
-  'Небо': '#5bc0de',
-  'ПВО': '#6ab04c',
-  'РЭБ и связь': '#8e7cc3',
-  'Разведка и осведомлённость': '#45b7aa',
-  'Инженерия': '#a67c52',
-  'Медицина': '#e17055',
-  'Морально-психологическое состояние': '#b5838d',
-  'Противник по своим сведениям': '#d63031',
-  'Погода и местность': '#74b9ff',
-  'Нагрузка штаба': '#636e72',
+  'Личный состав': overview[0]!,
+  'Техника': overview[1]!,
+  'Огонь': overview[2]!,
+  'ГСМ и подвоз': overview[3]!,
+  'Темп и план': overview[4]!,
+  'Небо': overview[5]!,
+  'ПВО': overview[6]!,
+  'РЭБ и связь': overview[7]!,
+  'Разведка и осведомлённость': overview[8]!,
+  'Инженерия': overview[9]!,
+  'Медицина': overview[10]!,
+  'Морально-психологическое состояние': overview[11]!,
+  'Противник по своим сведениям': overview[12]!,
+  'Погода и местность': overview[13]!,
+  'Нагрузка штаба': overview[14]!,
 };
 
 const CATALOG_ORDER = COMMAND_INDICATORS.map(item => item.id);

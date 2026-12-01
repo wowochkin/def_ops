@@ -1,7 +1,7 @@
 @import '../command-room.css';
 
 .debrief {
-  color: var(--command-fg, #e8eaed);
+  color: var(--cmd-fg);
   font-size: 22px;
   line-height: 1.35;
   padding: 16px 24px;
@@ -23,19 +23,19 @@
 }
 
 .debrief-measure--unknown {
-  color: #9aa0a6;
+  color: var(--cmd-debrief-muted);
 }
 
 .debrief-plan-row--broken {
-  color: #f28b82;
+  color: var(--cmd-debrief-alert);
 }
 
 .debrief-plan-row--expiring {
-  color: #fdd663;
+  color: var(--cmd-debrief-warn);
 }
 
 .debrief-checkpoint {
-  border: 1px solid #3c4043;
+  border: 1px solid var(--cmd-debrief-border);
   border-radius: 8px;
   padding: 12px 16px;
   margin-bottom: 12px;
@@ -50,12 +50,12 @@
 }
 
 .debrief-map-toolbar button[aria-pressed='true'] {
-  outline: 2px solid #8ab4f8;
+  outline: 2px solid var(--cmd-debrief-focus);
 }
 
 .debrief-map-stage {
   min-height: 240px;
-  border: 1px solid #3c4043;
+  border: 1px solid var(--cmd-debrief-border);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -68,7 +68,7 @@
 
 .debrief-truth-table th,
 .debrief-truth-table td {
-  border: 1px solid #3c4043;
+  border: 1px solid var(--cmd-debrief-border);
   padding: 8px 10px;
   text-align: left;
 }
@@ -108,7 +108,7 @@
 }
 
 .debrief-person {
-  border: 1px solid #3c4043;
+  border: 1px solid var(--cmd-debrief-border);
   border-radius: 8px;
   padding: 10px 12px;
   margin-bottom: 8px;

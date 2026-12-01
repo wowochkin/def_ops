@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import type { IndicatorPolarity } from '@def-ops/kshvi/command';
 import { INDICATOR_STATUS_V1 } from '@def-ops/kshvi/command';
 import { bandPath, linePath, type SeriesPoint } from '../chart-geometry';
+import { COMMAND_NEUTRAL, COMMAND_SEMANTICS, semanticColor } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { buildScales, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
 import type { ForecastBand } from './LineChart';
@@ -151,7 +152,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
               <path
                 data-tolerance-band
                 d={tolerancePath}
-                fill="#c8dcd6"
+                fill={COMMAND_NEUTRAL.chartPlan}
                 fillOpacity={0.2}
                 stroke="none"
               />
@@ -161,7 +162,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
               <path
                 data-forecast-band
                 d={bandPath(trimmedForecast.high, trimmedForecast.low, xScale, yScale)}
-                fill="#56B4E9"
+                fill={COMMAND_NEUTRAL.chartForecast}
                 fillOpacity={0.25}
                 stroke="none"
               />
@@ -173,7 +174,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
                 data-plan-line
                 d={seg}
                 fill="none"
-                stroke="#c8dcd6"
+                stroke={COMMAND_NEUTRAL.chartPlan}
                 strokeWidth={2}
                 strokeDasharray="6 4"
               />
@@ -195,7 +196,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
                 data-forecast-line
                 d={linePath(trimmedForecast.line, xScale, yScale)}
                 fill="none"
-                stroke="#56B4E9"
+                stroke={COMMAND_NEUTRAL.chartForecast}
                 strokeWidth={2}
               />
             )}
@@ -213,7 +214,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
                     y={area.top}
                     width={w}
                     height={area.height}
-                    fill="#D55E00"
+                    fill={semanticColor('PLAN_BROKEN')}
                     fillOpacity={0.3}
                   />
                   <g data-break-mark transform={`translate(${mid}, ${area.top + 4})`}>
@@ -222,19 +223,19 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
                       y={0}
                       width={24}
                       height={24}
-                      fill="#1a2a2c"
-                      stroke="#D55E00"
+                      fill={COMMAND_NEUTRAL.chartBreakFill}
+                      stroke={semanticColor('PLAN_BROKEN')}
                       strokeWidth={2}
                     />
                     <text
                       x={0}
                       y={16}
                       textAnchor="middle"
-                      fill="#edf5ef"
+                      fill={COMMAND_NEUTRAL.stroke}
                       fontSize={TV_FONT.legend}
                       fontWeight={700}
                     >
-                      ✕
+                      {COMMAND_SEMANTICS.PLAN_BROKEN.glyph}
                     </text>
                   </g>
                 </g>
@@ -248,14 +249,14 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
                   x2={xScale(cp.x)}
                   y1={area.top}
                   y2={area.bottom}
-                  stroke="#c62828"
+                  stroke={COMMAND_NEUTRAL.chartSevere}
                   strokeWidth={2}
                 />
                 <text
                   x={xScale(cp.x)}
                   y={area.bottom + 14}
                   textAnchor="middle"
-                  fill="#edf5ef"
+                  fill={COMMAND_NEUTRAL.stroke}
                   fontSize={TV_FONT.legend}
                 >
                   {checkpointLabel(cp.broken)}

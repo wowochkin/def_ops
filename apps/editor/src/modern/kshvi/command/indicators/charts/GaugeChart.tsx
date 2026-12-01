@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { formatIndicatorValue } from '../indicator-format';
+import { COMMAND_NEUTRAL } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { TV_FONT } from './chart-plot';
 
@@ -61,7 +62,7 @@ export function GaugeChart(
             <path
               d={describeArc(cx, cy, r, START_DEG, endDeg)}
               fill="none"
-              stroke="#3f555c"
+              stroke={COMMAND_NEUTRAL.chartGaugeTrack}
               strokeWidth={12}
               strokeLinecap="round"
             />
@@ -70,7 +71,7 @@ export function GaugeChart(
                 cx={pointOnArc(cx, cy, r, START_DEG - ((target - min) / span) * ARC_DEG).x}
                 cy={pointOnArc(cx, cy, r, START_DEG - ((target - min) / span) * ARC_DEG).y}
                 r={5}
-                fill="#56B4E9"
+                fill={COMMAND_NEUTRAL.chartForecast}
               />
             )}
             <polygon
@@ -78,13 +79,13 @@ export function GaugeChart(
               points={`${tip.x},${tip.y} ${tailL.x},${tailL.y} ${tailR.x},${tailR.y}`}
               fill="var(--kshvi-accent)"
             />
-            <circle cx={cx} cy={cy} r={6} fill="#1b2d32" stroke="var(--kshvi-accent)" strokeWidth={2} />
+            <circle cx={cx} cy={cy} r={6} fill={COMMAND_NEUTRAL.chartGaugeHub} stroke="var(--kshvi-accent)" strokeWidth={2} />
             <text
               data-gauge-label
               x={cx}
               y={height - 8}
               textAnchor="middle"
-              fill="#edf5ef"
+              fill={COMMAND_NEUTRAL.stroke}
               fontSize={TV_FONT.label}
             >
               {labelText}

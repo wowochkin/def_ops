@@ -1,3 +1,5 @@
+@import './command-tokens.css';
+
 .command-screen-window {
   min-height: 100vh;
   padding: 1.5rem;
@@ -33,12 +35,12 @@
 
 /* Главное окно командной комнаты — тёмная тема командного пункта, 1920×1080 */
 .command-room {
-  --room-bg: #14181c;
-  --room-fg: #e6eaed;
-  --room-sync-ok: #4caf87;
-  --room-sync-lag: #d4a54a;
-  --room-sync-lost: #c95d5d;
-  --room-sync-absent: #8b949a;
+  --room-bg: var(--cmd-room-bg);
+  --room-fg: var(--cmd-fg);
+  --room-sync-ok: var(--cmd-room-sync-ok);
+  --room-sync-lag: var(--cmd-room-sync-lag);
+  --room-sync-lost: var(--cmd-room-sync-lost);
+  --room-sync-absent: var(--cmd-room-sync-absent);
   min-height: 100vh;
   max-width: 1920px;
   margin: 0 auto;

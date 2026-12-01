@@ -1,11 +1,10 @@
 import { useRef, type JSX, type ReactNode } from 'react';
+import { COMMAND_NEUTRAL, STACK_SERIES_COLORS } from '../../palette';
 import { TV_FONT } from '../chart-geometry';
 import { useElementSize } from '../use-element-size';
 
-const STACK_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7'] as const;
-
 function stackPattern(index: number, color: string): JSX.Element {
-  const ink = '#102a2b';
+  const ink = COMMAND_NEUTRAL.chartInk;
   if (index === 1) {
     return (
       <pattern id={`ind-stack-${index}`} patternUnits="userSpaceOnUse" width="10" height="10">
@@ -42,9 +41,9 @@ function stackPattern(index: number, color: string): JSX.Element {
 const CHART_DEFS = (
   <defs>
     <pattern id="ind-unknown-hatch" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#5f6f73" strokeWidth="2" />
+      <line x1="0" y1="0" x2="0" y2="8" stroke={COMMAND_NEUTRAL.dim} strokeWidth="2" />
     </pattern>
-    {STACK_COLORS.map((color, index) => stackPattern(index, color))}
+    {STACK_SERIES_COLORS.map((color, index) => stackPattern(index, color))}
   </defs>
 );
 
@@ -68,7 +67,7 @@ export function ChartFrame(props: ChartFrameProps): JSX.Element {
     >
       {empty ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <span data-empty="true" style={{ fontSize: TV_FONT.label, color: '#8a9a9e' }}>
+          <span data-empty="true" style={{ fontSize: TV_FONT.label, color: COMMAND_NEUTRAL.chartEmpty }}>
             нет данных
           </span>
         </div>

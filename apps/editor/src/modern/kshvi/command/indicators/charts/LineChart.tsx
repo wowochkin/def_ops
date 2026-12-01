@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { areaPath, bandPath, linePath, type SeriesPoint } from '../chart-geometry';
+import { COMMAND_NEUTRAL, semanticColor } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { buildScales, PLOT_MARGIN, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
 
@@ -30,9 +31,9 @@ export type LineChartProps = Readonly<{
 
 const ROLE_STROKE: Record<ChartSeries['role'], string> = {
   FACT: 'var(--kshvi-accent)',
-  PLAN: '#c8dcd6',
-  FORECAST: '#56B4E9',
-  OTHER: '#9ab0aa',
+  PLAN: COMMAND_NEUTRAL.chartPlan,
+  FORECAST: COMMAND_NEUTRAL.chartForecast,
+  OTHER: COMMAND_NEUTRAL.chartOther,
 };
 
 function strokeDash(role: ChartSeries['role']): string | undefined {
@@ -100,7 +101,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
                   return (
                     <g key={row.id} data-legend-series={row.id}>
                       <line x1={area.left} x2={area.left + 28} y1={y} y2={y} stroke={color} strokeWidth={3} />
-                      <text x={area.left + 36} y={y} dominantBaseline="middle" fill="#edf5ef" fontSize={TV_FONT.legend}>
+                      <text x={area.left + 36} y={y} dominantBaseline="middle" fill={COMMAND_NEUTRAL.stroke} fontSize={TV_FONT.legend}>
                         {legendUnit ? `${row.label}, ${legendUnit}` : row.label}
                       </text>
                     </g>
@@ -116,10 +117,10 @@ export function LineChart(props: LineChartProps): JSX.Element {
                   x2={area.left + area.width}
                   y1={yScale(tick)}
                   y2={yScale(tick)}
-                  stroke="#2f4248"
+                  stroke={COMMAND_NEUTRAL.chartAxis}
                   strokeWidth={1}
                 />
-                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill="#a8b8bc" fontSize={TV_FONT.axis}>
+                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
                   {tick}
                 </text>
               </g>
@@ -132,7 +133,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
                 y={rightScales.yScale(tick)}
                 textAnchor="start"
                 dominantBaseline="middle"
-                fill="#E69F00"
+                fill={COMMAND_NEUTRAL.chartHighlight}
                 fontSize={TV_FONT.axis}
               >
                 {tick}
@@ -143,7 +144,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
               <path
                 data-forecast-band
                 d={bandD}
-                fill="#56B4E9"
+                fill={COMMAND_NEUTRAL.chartForecast}
                 fillOpacity={0.25}
                 stroke="none"
               />
@@ -179,7 +180,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
               <path
                 d={linePath(forecast.line, xScale, yScale)}
                 fill="none"
-                stroke="#56B4E9"
+                stroke={COMMAND_NEUTRAL.chartForecast}
                 strokeWidth={2}
                 data-forecast-line
               />
@@ -192,10 +193,10 @@ export function LineChart(props: LineChartProps): JSX.Element {
                   x2={xScale(mark.x)}
                   y1={area.top}
                   y2={area.bottom}
-                  stroke={mark.broken ? '#D55E00' : '#5f6f73'}
+                  stroke={mark.broken ? semanticColor('PLAN_BROKEN') : COMMAND_NEUTRAL.chartMark}
                   strokeWidth={1}
                 />
-                <text x={xScale(mark.x)} y={area.top - 4} textAnchor="middle" fill="#edf5ef" fontSize={TV_FONT.legend}>
+                <text x={xScale(mark.x)} y={area.top - 4} textAnchor="middle" fill={COMMAND_NEUTRAL.stroke} fontSize={TV_FONT.legend}>
                   {mark.label}
                 </text>
               </g>

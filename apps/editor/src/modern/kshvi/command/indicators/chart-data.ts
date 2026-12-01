@@ -8,6 +8,7 @@ import {
   type IndicatorHistory,
   type SideProjection,
 } from '@def-ops/kshvi/command';
+import { MULTI_SERIES_COLORS } from '../palette';
 import { bandPath, type SeriesPoint } from './chart-geometry';
 import {
   aggregateByDirection,
@@ -119,8 +120,6 @@ function signedGapLabel(fact: number, plan: number): string {
   if (pct < 0) return `${String(pct).replace('-', '\u2212')} %`;
   return '0 %';
 }
-
-const MULTI_SERIES_COLORS = ['#56B4E9', '#E69F00', '#009E73', '#CC79A7'] as const;
 
 function buildHistoryLine(
   spec: ChartSpec,

@@ -9,6 +9,7 @@ import { LineChart, type LineChartProps } from './charts/LineChart';
 import { PlanFactBand, type PlanFactProps } from './charts/PlanFactBand';
 import { SparklineTable, type SparkRow } from './charts/SparklineTable';
 import { StackedBarChart } from './charts/StackedBarChart';
+import { COMMAND_NEUTRAL } from '../palette';
 
 export type ChartCardProps = Readonly<{
   spec: ChartSpec;
@@ -22,7 +23,7 @@ function ChartBody(props: ChartCardProps): JSX.Element {
 
   if (data.state === 'no-data') {
     return (
-      <div data-chart-empty style={{ display: 'grid', placeItems: 'center', flex: 1, fontSize: 22, color: '#a8b8bc' }}>
+      <div data-chart-empty style={{ display: 'grid', placeItems: 'center', flex: 1, fontSize: 22, color: COMMAND_NEUTRAL.muted }}>
         нет данных
       </div>
     );
@@ -78,9 +79,9 @@ function ChartCardView(props: ChartCardProps): JSX.Element {
     >
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline' }}>
         <h3 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{spec.title}</h3>
-        {spec.unit && <span style={{ fontSize: 22, color: '#a8b8bc' }}>{spec.unit}</span>}
+        {spec.unit && <span style={{ fontSize: 22, color: COMMAND_NEUTRAL.muted }}>{spec.unit}</span>}
         {forecastMembers !== null && (
-          <span style={{ fontSize: 22, color: '#7f9997' }}>
+          <span style={{ fontSize: 22, color: COMMAND_NEUTRAL.dim }}>
             {`прогноз: ${forecastMembers} прогонов по сведениям стороны`}
           </span>
         )}

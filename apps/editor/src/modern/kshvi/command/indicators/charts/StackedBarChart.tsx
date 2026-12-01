@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { linearScale, niceTicks } from '../chart-geometry';
+import { COMMAND_NEUTRAL } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { PLOT_MARGIN, plotArea, TV_FONT } from './chart-plot';
 
@@ -65,7 +66,7 @@ export function StackedBarChart(
                   return (
                     <g key={part.key} data-legend-part={part.key}>
                       <rect x={x} y={4} width={18} height={18} fill={`url(#ind-stack-${part.hatch})`} />
-                      <text x={x + 24} y={18} fill="#edf5ef" fontSize={TV_FONT.legend}>
+                      <text x={x + 24} y={18} fill={COMMAND_NEUTRAL.stroke} fontSize={TV_FONT.legend}>
                         {part.label}
                       </text>
                     </g>
@@ -80,10 +81,10 @@ export function StackedBarChart(
                   x2={area.left + area.width}
                   y1={yScale(tick)}
                   y2={yScale(tick)}
-                  stroke="#2f4248"
+                  stroke={COMMAND_NEUTRAL.chartAxis}
                   strokeWidth={1}
                 />
-                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill="#a8b8bc" fontSize={TV_FONT.axis}>
+                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
                   {tick}
                 </text>
               </g>
@@ -110,7 +111,7 @@ export function StackedBarChart(
                       />
                     );
                   })}
-                  <text x={cx} y={area.bottom + 22} textAnchor="middle" fill="#a8b8bc" fontSize={TV_FONT.axis}>
+                  <text x={cx} y={area.bottom + 22} textAnchor="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
                     {row.label}
                   </text>
                 </g>

@@ -71,22 +71,14 @@ import { buildWeatherRasters } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
 import { Quantity } from '../Quantity';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
+import { hexToRgbString } from '../palette';
 import './operation-map.css';
-
-function hexToCssRgb(hex: string): string {
-  if (hex.startsWith('rgb')) return hex;
-  const raw = hex.replace('#', '');
-  const r = Number.parseInt(raw.slice(0, 2), 16);
-  const g = Number.parseInt(raw.slice(2, 4), 16);
-  const b = Number.parseInt(raw.slice(4, 6), 16);
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 function ghostBorder(area: RoomArea | null): string | null {
   if (!area) return null;
   const hex = areaColor(area);
   if (!hex) return null;
-  return hexToCssRgb(hex);
+  return hexToRgbString(hex);
 }
 
 function focusLabel(area: RoomArea): string {

@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { formatIndicatorValue } from '../indicator-format';
 import { linearScale, niceTicks } from '../chart-geometry';
+import { COMMAND_NEUTRAL } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { plotArea, TV_FONT } from './chart-plot';
 
@@ -33,10 +34,10 @@ export function BarChart(
                   x2={area.left + area.width}
                   y1={yScale(tick)}
                   y2={yScale(tick)}
-                  stroke="#2f4248"
+                  stroke={COMMAND_NEUTRAL.chartAxis}
                   strokeWidth={1}
                 />
-                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill="#a8b8bc" fontSize={TV_FONT.axis}>
+                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
                   {tick}
                 </text>
               </g>
@@ -57,10 +58,10 @@ export function BarChart(
                     height={Math.max(0, h)}
                     fill="var(--kshvi-accent)"
                   />
-                  <text x={cx} y={area.bottom + 22} textAnchor="middle" fill="#a8b8bc" fontSize={TV_FONT.axis}>
+                  <text x={cx} y={area.bottom + 22} textAnchor="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
                     {row.label}
                   </text>
-                  <text x={cx} y={y - 6} textAnchor="middle" fill="#edf5ef" fontSize={TV_FONT.label}>
+                  <text x={cx} y={y - 6} textAnchor="middle" fill={COMMAND_NEUTRAL.stroke} fontSize={TV_FONT.label}>
                     {labelText}
                   </text>
                 </g>

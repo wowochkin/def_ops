@@ -1,11 +1,13 @@
+@import '../command-tokens.css';
+
 .indicators-screen {
-  --kshvi-ink: #e8f0eb;
-  --kshvi-muted: #a8b8bc;
-  --kshvi-dim: #7f9997;
-  --kshvi-line: #385157;
-  --kshvi-surface: #182b31;
-  --kshvi-surface-deep: #0b181b;
-  --kshvi-accent: #b4dcce;
+  --kshvi-ink: var(--cmd-ink);
+  --kshvi-muted: var(--cmd-muted);
+  --kshvi-dim: var(--cmd-dim);
+  --kshvi-line: var(--cmd-line);
+  --kshvi-surface: var(--cmd-surface);
+  --kshvi-surface-deep: var(--cmd-surface-deep);
+  --kshvi-accent: var(--cmd-accent);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -21,7 +23,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #000;
+  background: var(--cmd-black);
   overflow: hidden;
 }
 
@@ -318,6 +320,6 @@
     box-shadow: 0 0 0 0 transparent;
   }
   50% {
-    box-shadow: 0 0 0 3px #d55e00;
+    box-shadow: 0 0 0 3px var(--cmd-plan-broken);
   }
 }
