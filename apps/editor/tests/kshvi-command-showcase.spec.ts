@@ -450,8 +450,13 @@ test('П20.13: необратимое, недоведённое и устаре�
   );
   expect(irreversible).toBeTruthy();
   expect(/необратимо|не позволяет отменить/i.test(debriefText)).toBe(true);
+  const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  const lostUnitIds = new Set(projection.ownUnits.filter(unit => unit.comms === 'LOST').map(unit => unit.id));
+  expect(lostUnitIds.size).toBeGreaterThan(0);
   const notDelivered = blue!.decisions.find(
-    decision => decision.delivery.notDelivered || decision.status === 'NOT_DELIVERED',
+    decision =>
+      (decision.delivery.notDelivered || decision.status === 'NOT_DELIVERED')
+      && decision.unitIds.some(unitId => lostUnitIds.has(unitId)),
   );
   expect(notDelivered).toBeTruthy();
   expect(DECISION_STATUS_LABELS.NOT_DELIVERED).toContain('Не доведено');
