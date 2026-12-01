@@ -79,6 +79,14 @@ export const ARCHIVE_COMPONENT_RULES: Readonly<Record<string, ArchiveComponentRu
   'exposition.program': json({ 'payload.chapters': 'array' }, ['payload.chapters']),
   'exposition.explanations': json({ 'payload.resources': 'object' }, ['payload.resources']),
   'exposition.audience-policy': json({ 'payload.policy': 'object', 'payload.allowedAudiences': 'array' }, ['payload.policy', 'payload.allowedAudiences']),
+  'command.operation': json(
+    { 'payload.initial': 'object', 'payload.facts': 'array', 'payload.finalStateSha256': 'string' },
+    ['payload.initial', 'payload.facts'],
+  ),
+  'command.debrief': json(
+    { 'payload.debrief': 'object', 'payload.debrief.sessionId': 'string', 'payload.debrief.sides': 'array' },
+    ['payload.debrief.sides'],
+  ),
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {

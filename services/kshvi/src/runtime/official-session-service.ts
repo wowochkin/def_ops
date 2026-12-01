@@ -14,6 +14,7 @@ import { createExpositionProgram } from '../../../../packages/kshvi/src/expositi
 import { startArchiveShow, type ExpositionSession, type OfficialExpositionArchive } from '../../../../packages/kshvi/src/exposition/exposition-session';
 import { createProjectorProfile, projectExpositionForAudience, type AudienceProjection } from '../exposition/exposition-projection';
 import type { ParticipantContext } from '../auth/authorize';
+import type { CommandDebriefService } from '../command/command-debrief-service';
 import type { CommandSessionLifecycle } from '../command/command-lifecycle';
 import { assertSessionCommandAllowed } from '../command/technical-stop';
 import type { ExerciseCard, ExerciseSession, ExerciseStore, SessionCommand } from '../store/exercise-store';
@@ -160,7 +161,11 @@ export class OfficialSessionService {
 
   constructor(
     private readonly store: ExerciseStore,
-    private readonly options: { now?: () => Date; lifecycle?: CommandSessionLifecycle } = {},
+    private readonly options: {
+      now?: () => Date;
+      lifecycle?: CommandSessionLifecycle;
+      commandDebrief?: Pick<CommandDebriefService, 'archiveComponents'>;
+    } = {},
   ) {
     this.now = options.now;
   }
@@ -388,6 +393,17 @@ export class OfficialSessionService {
       'replay.control-points': { data: JSON.stringify(record.archive.controlPoints ?? []) },
       'debriefs.materials': { data: JSON.stringify(await this.buildDebrief({ ...actor, activeRole: 'LEADER', authorities: ['TRUTH_READ'] }, exerciseId, sessionId, 'GENERAL')) },
       ...(record.assessment ? { 'assessments.sheets': { data: JSON.stringify([record.assessment]) } } : {}),
+      ...(session.commandMode && this.options.commandDebrief
+        ? await this.options.commandDebrief.archiveComponents(actor.organizationId, exerciseId, sessionId)
+        : {}),
+    };
+    const componentPaths: Record<string, string> = {
+      'exercise.card': 'exercise/card.json', 'scenario.revisions': 'scenario/revisions.json', 'snapshots.initial': 'snapshots/initial.json',
+      'snapshots.final': 'snapshots/final.json', 'journal.events': 'journal/events.json', 'replay.archive': 'replay/archive.json',
+      'replay.control-points': 'replay/control-points.json', 'debriefs.materials': 'debriefs/materials.json',
+      'assessments.sheets': 'assessments/sheets.json',
+      'command.operation': 'command/operation.json',
+      'command.debrief': 'command/debrief.json',
     };
     const bundle: ArchiveBundle = {
       manifest: createArchiveManifest({
@@ -395,13 +411,9 @@ export class OfficialSessionService {
         versions: record.archive.versions, components,
       }),
       files: Object.fromEntries(Object.entries(components).map(([id, component]) => {
-        const paths: Record<string, string> = {
-          'exercise.card': 'exercise/card.json', 'scenario.revisions': 'scenario/revisions.json', 'snapshots.initial': 'snapshots/initial.json',
-          'snapshots.final': 'snapshots/final.json', 'journal.events': 'journal/events.json', 'replay.archive': 'replay/archive.json',
-          'replay.control-points': 'replay/control-points.json', 'debriefs.materials': 'debriefs/materials.json',
-          'assessments.sheets': 'assessments/sheets.json',
-        };
-        return [paths[id], new TextEncoder().encode(component.data)];
+        const path = componentPaths[id];
+        if (!path) throw new HttpError(500, 'archive_component_path', `Неизвестный путь компонента: ${id}`);
+        return [path, new TextEncoder().encode(component.data)];
       })),
     };
     const verification = verifyArchive(bundle);

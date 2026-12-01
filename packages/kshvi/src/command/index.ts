@@ -289,6 +289,7 @@ export {
   attributeCauses,
   buildAreaLoads,
   buildCommandDebrief,
+  commandArchiveComponents,
   buildDecisionReviews,
   buildMoraleChain,
   buildPersonLoads,

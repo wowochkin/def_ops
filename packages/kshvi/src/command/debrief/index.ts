@@ -1,6 +1,7 @@
 export {
   buildCommandDebrief,
 } from './build';
+export { commandArchiveComponents, verifyCommandOperationArchive } from './archive-components';
 export { buildMoraleChain } from './morale-chain';
 export { buildAreaLoads, buildPersonLoads } from './workload';
 export { buildTwoTeams } from './two-teams';

@@ -54,7 +54,10 @@ function validComponentData(componentId: string): string {
 }
 
 export function completeComponents(includeExposition = false): Record<string, ArchiveComponentInput> {
-  const entries = ARCHIVE_COMPONENTS.filter(component => includeExposition || !component.id.startsWith('exposition.'));
+  const entries = ARCHIVE_COMPONENTS.filter(component => (
+    (includeExposition || !component.id.startsWith('exposition.'))
+    && !component.id.startsWith('command.')
+  ));
   return Object.fromEntries(entries.map(component => {
     const data = validComponentData(component.id);
     if (component.id === 'journal.hash-chain') return [component.id, { data, references: ['journal/events.json'] }];

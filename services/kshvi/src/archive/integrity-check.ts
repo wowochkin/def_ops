@@ -7,6 +7,8 @@ import {
 import { ARCHIVE_COMPONENT_RULES, validateArchiveComponent } from '../../../../packages/kshvi/src/archive/component-schema';
 import { evaluateArchiveOmissions } from '../../../../packages/kshvi/src/archive/archive-omissions';
 import { validateArchivePaths, validateArchiveSchema } from '../../../../packages/kshvi/src/archive/archive-schema';
+import { replayOperation } from '../../../../packages/kshvi/src/command/operation/advance';
+import { sha256Canonical } from '../../../../packages/kshvi/src/archive/file-digest';
 import { restoreAt, type ReplayArchive } from '../../../../packages/kshvi/src/replay/replay-engine';
 import { verifyReplayJournalSemantics } from '../../../../packages/kshvi/src/replay/journal-verifier';
 
@@ -75,6 +77,27 @@ export function verifyArchive(bundle: ArchiveBundle): ArchiveVerification {
       errors.push(...semantic.errors);
     } catch (error) {
       errors.push(`Некорректный журнал реплея: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const commandOperation = manifest.components.find(component => component.id === 'command.operation');
+  const commandFile = commandOperation ? files[commandOperation.path] : undefined;
+  if (commandFile) {
+    try {
+      const body = JSON.parse(new TextDecoder().decode(commandFile)) as {
+        payload?: { initial?: unknown; facts?: unknown[]; finalStateSha256?: string };
+      };
+      const payload = body.payload;
+      if (payload?.initial && Array.isArray(payload.facts) && typeof payload.finalStateSha256 === 'string') {
+        const replayed = replayOperation(
+          payload.initial as Parameters<typeof replayOperation>[0],
+          payload.facts as Parameters<typeof replayOperation>[1],
+        );
+        if (sha256Canonical(replayed) !== payload.finalStateSha256) {
+          errors.push('command.operation: журнал не воспроизводит итоговое состояние');
+        }
+      }
+    } catch (error) {
+      errors.push(`command.operation: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   const rejected = corrupted.length > 0 || brokenReferences.length > 0 || errors.length > 0;

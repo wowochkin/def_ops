@@ -66,4 +66,6 @@ export const ARCHIVE_COMPONENTS: readonly ArchiveComponentDefinition[] = [
   optional('exposition.program', 'exposition/program.json'),
   optional('exposition.explanations', 'exposition/explanations.json'),
   optional('exposition.audience-policy', 'exposition/audience-policy.json'),
+  optional('command.operation', 'command/operation.json'),
+  optional('command.debrief', 'command/debrief.json'),
 ];

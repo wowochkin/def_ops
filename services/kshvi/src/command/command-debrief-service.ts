@@ -1,6 +1,7 @@
 import { HttpError } from '@def-ops/service-kit';
 import {
   buildCommandDebrief,
+  commandArchiveComponents,
   createOperation,
   verifyJournalReplay,
   type CommandDebrief,
@@ -139,6 +140,17 @@ export class CommandDebriefService {
       ? row
       : await this.deps.repository.markOpened(actor.organizationId, sessionId, actor.userId, at);
     return { openedAt: opened.openedAt! };
+  }
+
+  async archiveComponents(
+    organizationId: string,
+    exerciseId: string,
+    sessionId: string,
+  ): Promise<ReturnType<typeof commandArchiveComponents>> {
+    const row = await this.ensure(organizationId, exerciseId, sessionId);
+    const initial = await this.requireInitial(organizationId, exerciseId, sessionId);
+    const final = await this.requireFinal(organizationId, exerciseId, sessionId);
+    return commandArchiveComponents(initial, final, row.debrief);
   }
 
   async ensure(organizationId: string, exerciseId: string, sessionId: string): Promise<StoredDebrief> {
