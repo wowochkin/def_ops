@@ -192,15 +192,24 @@ export type {
 } from './morale';
 export {
   SHOWCASE_ATLAS_REQUIREMENTS,
+  SHOWCASE_FORCE_TABLE,
   REFERENCE_CROSSING_MARKER_IDS,
   atlasSideKm,
+  buildShowcaseDraft,
+  forcePosition,
   orientRiverUpstream,
   placeReferenceMarkers,
   rankShowcaseAtlases,
+  showcaseCommandScenario,
+  showcaseWeatherScenario,
   type ReferenceLayout,
   type RiverAxis,
   type ShowcaseAtlasChoice,
   type ShowcaseAtlasRanking,
+  type ShowcaseForceAnchor,
+  type ShowcaseForceRow,
+  type ShowcaseTerrainInput,
+  type ShowcaseVariant,
 } from './showcase';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {

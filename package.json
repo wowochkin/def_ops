@@ -67,6 +67,7 @@
     "portable:mac": "node --import tsx scripts/portable-build-mac.mjs",
     "portable:library": "node scripts/portable-release.mjs",
     "atlas:coverage": "tsx scripts/atlas-coverage.ts",
+    "command:showcase": "tsx scripts/command-showcase.ts",
     "gis:prepare": "node scripts/cartography-runtime.mjs prepare",
     "gis:windows-wheels": "node scripts/cartography-runtime.mjs windows-wheels"
   },
