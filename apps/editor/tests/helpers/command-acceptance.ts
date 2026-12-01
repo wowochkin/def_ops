@@ -85,24 +85,58 @@ export async function tickWhenVisible(page: Page, selector: string): Promise<num
   return (await readClock(page)).tick;
 }
 
+export async function installProjectionStreamLog(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const win = window as unknown as { __projectionStreamLog?: string[]; __projectionStreamPatched?: boolean };
+    if (win.__projectionStreamPatched) return;
+    win.__projectionStreamLog = [];
+    const Native = window.EventSource;
+    window.EventSource = function Patched(url: string | URL, init?: EventSourceInit) {
+      const es = new Native(url, init);
+      es.addEventListener('projection', event => {
+        win.__projectionStreamLog?.push(String(event.data ?? ''));
+      });
+      return es;
+    } as typeof EventSource;
+    win.__projectionStreamPatched = true;
+  });
+}
+
+export async function readProjectionStreamLog(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => (window as unknown as { __projectionStreamLog?: string[] }).__projectionStreamLog ?? []);
+}
+
+export function enemyActionCount(projection: SideProjection): number {
+  const reports = projection.reports.filter(
+    report => report.kind === 'enemy.activity' || report.kind.includes('enemy'),
+  );
+  const events = projection.events.filter(
+    event => event.sideIds.includes('red') && event.kind !== 'DAM_BREACH',
+  );
+  return reports.length + events.length;
+}
+
 export async function waitForCommandEvent(
   fight: FightContext,
   options: Readonly<{ kind: string; timeoutMs?: number }>,
 ): Promise<Readonly<{ tick: number; before: SideProjection; after: SideProjection }>> {
   const timeoutMs = options.timeoutMs ?? 20 * 60_000;
+  const selector = SELECTORS.event(options.kind);
   const started = Date.now();
   let before = await sideProjection(fight.request, fight.ref, 'blue');
   while (Date.now() - started < timeoutMs) {
     for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
-      const attr = await page.locator(SELECTORS.windowRoot).first().getAttribute('data-command-event');
-      if (attr === options.kind) {
-        const after = await sideProjection(fight.request, fight.ref, 'blue');
-        const tick = (await readClock(fight.pages.main)).tick;
-        return { tick, before, after };
-      }
+      const hook = page.locator(selector).first();
+      const count = await hook.count();
+      if (count === 0) continue;
+      const visible = await hook.isVisible().catch(() => false);
+      if (!visible) continue;
+      const after = await sideProjection(fight.request, fight.ref, 'blue');
+      const tick = (await readClock(page)).tick;
+      return { tick, before, after };
     }
-    await fight.pages.main.waitForTimeout(200);
     before = await sideProjection(fight.request, fight.ref, 'blue');
+    await fight.pages.main.waitForTimeout(200);
   }
   throw new Error(`Событие ${options.kind} не появилось за ${timeoutMs} мс`);
 }

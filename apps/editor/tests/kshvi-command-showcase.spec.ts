@@ -1,9 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import {
   ACTION_TYPES,
+  actionTypeById,
   COMMAND_MODE_LABELS,
+  SHOWCASE_FORCE_TABLE,
   STAFF_AREAS,
+  type CommandDebrief,
   type SideProjection,
 } from '@def-ops/kshvi/command';
 import { test, expect } from 'playwright/test';
@@ -13,7 +14,10 @@ import {
   changedSections,
   clockSpreadTicks,
   debriefUrl,
+  enemyActionCount,
   hasTextInputs,
+  installProjectionStreamLog,
+  readProjectionStreamLog,
   indicatorValue,
   loadShowcaseRef,
   mapCanvasColorStats,
@@ -61,6 +65,7 @@ const timeline: {
   cleanliness: Array<{ tick: number; text: string }>;
   skySamples: SideProjection[];
   enemyActs: number;
+  streamSamples: string[];
   initialProjection: SideProjection | null;
 } = {
   checkpoints: [],
@@ -68,6 +73,7 @@ const timeline: {
   cleanliness: [],
   skySamples: [],
   enemyActs: 0,
+  streamSamples: [],
   initialProjection: null,
 };
 
@@ -78,6 +84,20 @@ async function kshviInit(page: Parameters<typeof loginAsCommander>[0]): Promise<
 test.beforeAll(async ({ browser, request }) => {
   const loaded = await loadShowcaseRef();
   const context = await browser.newContext();
+  await context.addInitScript(() => {
+    const win = window as unknown as { __projectionStreamLog?: string[]; __projectionStreamPatched?: boolean };
+    if (win.__projectionStreamPatched) return;
+    win.__projectionStreamLog = [];
+    const Native = window.EventSource;
+    window.EventSource = function Patched(url: string | URL, init?: EventSourceInit) {
+      const es = new Native(url, init);
+      es.addEventListener('projection', event => {
+        win.__projectionStreamLog?.push(String(event.data ?? ''));
+      });
+      return es;
+    } as typeof EventSource;
+    win.__projectionStreamPatched = true;
+  });
   const page = await context.newPage();
   await kshviInit(page);
   const pages = await openRoom(context, { exerciseTitle: SHOWCASE_EXERCISE_TITLE, mode: 'TEAM_VS_COMPUTER', side: 'blue' });
@@ -104,7 +124,6 @@ test.afterEach(async () => {
 });
 
 test('П20.1: режим выбирается до боя', async ({ browser }) => {
-  const check = await loadShowcaseRef();
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await kshviInit(page);
@@ -138,8 +157,9 @@ test('П20.3: первая секунда — своя сторона сцена
   const clock = await readClock(fight.pages.main);
   expect(clock.tick).toBeLessThanOrEqual(2);
   const projection = await sideProjection(fight.request, fight.ref, 'blue');
+  const scenarioOwnForces = SHOWCASE_FORCE_TABLE.filter(row => row.sideId === 'blue').length;
   expect(projection.clock.now).toBe(projection.clock.startAt);
-  expect(projection.ownUnits.length).toBeGreaterThan(0);
+  expect(projection.ownUnits.length).toBe(scenarioOwnForces);
   expect(projection.ownUnits.every(unit => unit.sideId === 'blue')).toBe(true);
   expect(projection.reports.every(report => !('isFalse' in report && (report as { isFalse?: boolean }).isFalse))).toBe(true);
   const opsNow = Date.parse(projection.clock.now);
@@ -148,7 +168,7 @@ test('П20.3: первая секунда — своя сторона сцена
   }
   const planFilled = projection.plan.every(row => row.values.length > 0);
   expect(planFilled).toBe(true);
-  expect(projection.contacts.every(contact => !('isFalse' in contact))).toBe(true);
+  expect(JSON.stringify(projection)).not.toContain('agent.intent');
 });
 
 test('П20.4: экран показателей полон', async () => {
@@ -163,8 +183,8 @@ test('П20.4: экран показателей полон', async () => {
   ]);
   expect(kinds.length).toBeGreaterThanOrEqual(5);
   await expect(fight.pages.main.locator(SELECTORS.chartKind('PLAN_FACT')).first()).toBeVisible();
-  await expect(fight.pages.main.locator('[data-forecast-band]').first()).toBeVisible();
-  for (const node of await fight.pages.main.locator('[data-quantity]').all()) {
+  await expect(fight.pages.main.locator(SELECTORS.forecastBand).first()).toBeVisible();
+  for (const node of await fight.pages.main.locator(SELECTORS.quantities).all()) {
     const unit = await node.getAttribute('data-unit');
     if (unit) expect(unit.length).toBeGreaterThan(0);
     if ((await node.getAttribute('data-quantity')) === 'unknown') {
@@ -328,25 +348,36 @@ test('П20.7: контрольная точка приносит всё сраз
   expect(contradictions).toBe(true);
   const panel = await fight.pages.main.locator(SELECTORS.commanderPanel).innerText();
   expect(panel).toMatch(/сорван|показатель|задач/i);
-  expect(await clockSpreadTicks(fight.pages)).toBeLessThanOrEqual(1);
+  const clocks = await Promise.all(
+    [fight.pages.main, fight.pages.screen2, fight.pages.screen3].map(page => readClock(page)),
+  );
+  const checkpoints = clocks.map(clock => clock.checkpoint);
+  expect(Math.max(...checkpoints) - Math.min(...checkpoints)).toBe(0);
+  expect(Math.max(...clocks.map(clock => clock.tick)) - Math.min(...clocks.map(clock => clock.tick))).toBeLessThanOrEqual(1);
 });
 
 test('П20.8: поток идёт между точками', async () => {
+  await installProjectionStreamLog(fight.pages.main);
   const startIdx = (await readClock(fight.pages.main)).checkpoint;
-  const start = await sideProjection(fight.request, fight.ref, 'blue');
-  fight.pages.main.on('console', msg => {
-    if (msg.text().includes('"type":"report"') || msg.text().includes('"type":"event"')) timeline.streamEvents.push(msg.text());
-  });
+  const streamBefore = (await readProjectionStreamLog(fight.pages.main)).length;
   await waitForCheckpointPast(fight, startIdx + 1);
   await waitForCheckpointPast(fight, startIdx + 2);
-  const after = await sideProjection(fight.request, fight.ref, 'blue');
-  const items = [...after.events, ...after.reports.map(report => ({ ...report, kind: 'report' }))].filter(item => {
-    const at = 'at' in item ? item.at : item.receivedAt;
-    return Date.parse(at) > Date.parse(start.clock.now);
-  });
-  const distinctAt = new Set(items.map(item => ('at' in item ? item.at : item.receivedAt)));
+  const chunks = (await readProjectionStreamLog(fight.pages.main)).slice(streamBefore);
+  expect(chunks.length).toBeGreaterThan(0);
+  const items: Array<{ at: string }> = [];
+  for (const chunk of chunks) {
+    try {
+      const body = JSON.parse(chunk) as SideProjection;
+      for (const report of body.reports) items.push({ at: report.receivedAt || report.at });
+      for (const event of body.events) items.push({ at: event.at });
+    } catch {
+      continue;
+    }
+  }
+  const distinctAt = new Set(items.map(item => item.at));
   expect(items.length).toBeGreaterThanOrEqual(10);
   expect(distinctAt.size).toBeGreaterThanOrEqual(10);
+  timeline.streamSamples.push(...chunks);
 });
 
 test('П20.9: небо давит весь бой', async () => {
@@ -361,13 +392,17 @@ test('П20.9: небо давит весь бой', async () => {
     await fight.pages.main.waitForTimeout(10_000);
   }
   await fight.pages.screen2.bringToFront();
-  await expect(fight.pages.screen2.locator(SELECTORS.skyLayerToggle)).toBeVisible();
+  await expect(fight.pages.screen2.locator(SELECTORS.skyLayerToggle)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('П20.10: прорыв плотины на всех экранах сразу', async () => {
   const seen = await waitForCommandEvent(fight, { kind: 'DAM_BREACH', timeoutMs: 15 * 60_000 });
   const { before, after } = seen;
+  expect(after.clock.tick - before.clock.tick).toBeLessThanOrEqual(1);
   expect(after.terrain.zones.some(zone => zone.kind === 'FLOOD')).toBe(true);
+  expect(after.contacts.length).toBeGreaterThan(before.contacts.length);
+  const breach = after.events.find(event => event.kind === 'DAM_BREACH');
+  expect(breach?.mark).toBeTruthy();
   expect(indicatorValue(after, 'flooded-area-km2') ?? 0).toBeGreaterThan(indicatorValue(before, 'flooded-area-km2') ?? 0);
   expect(changedSections(before, after).some(section => section.area === 'ENGINEERING_AND_PROTECTION')).toBe(true);
   const ticks = await Promise.all(
@@ -385,68 +420,82 @@ test('П20.11: МПС срывает план', async () => {
 });
 
 test('П20.12: агенты дерзки', async () => {
-  const projection = await sideProjection(fight.request, fight.ref, 'blue');
-  const enemyMentions =
-    projection.reports.filter(report => report.kind.includes('enemy') || report.area === 'INTELLIGENCE').length
-    + projection.events.filter(event => event.sideIds.includes('red')).length;
-  timeline.enemyActs = enemyMentions;
-  expect(enemyMentions).toBeGreaterThanOrEqual(3);
+  await expect
+    .poll(async () => enemyActionCount(await sideProjection(fight.request, fight.ref, 'blue')), {
+      timeout: 15 * 60_000,
+      intervals: [500, 1_000, 2_000],
+    })
+    .toBeGreaterThanOrEqual(3);
+  timeline.enemyActs = enemyActionCount(await sideProjection(fight.request, fight.ref, 'blue'));
+  await waitForStatus(fight.pages.main, 'COMPLETED');
+  const debriefResponse = await fight.request.get(await debriefUrl(fight.ref));
+  expect(debriefResponse.ok()).toBe(true);
+  const debrief = (await debriefResponse.json()) as CommandDebrief;
+  const intents = debrief.sides.flatMap(side => side.revealed.agentIntents);
+  expect(intents.length).toBeGreaterThanOrEqual(3);
 });
 
 test('П20.13: необратимое, недоведённое и устаревшее', async () => {
-  const draftId = await assembleDecision(fight.pages, {
-    area: 'FIRES',
-    actionTypeId: 'missile-strike-node',
-    resourceShare: 0.8,
-    startInMinutes: 30,
-  });
-  await fight.pages.screen3.getByRole('button', { name: /Передать командующему/ }).click();
-  await fight.pages.screen3.getByTestId('propose-menu').getByRole('button', { name: 'Передать командующему' }).click();
-  await fight.pages.main.locator(SELECTORS.commanderPanel).getByRole('button', { name: 'Принять' }).click();
-  const executing = await sideProjection(fight.request, fight.ref, 'blue');
-  const decision = executing.decisions.find(item => item.id === draftId);
-  expect(decision?.status === 'EXECUTING' || decision?.status === 'DONE' || decision?.status === 'DELIVERED').toBe(true);
-  await expect(fight.pages.screen3.getByRole('button', { name: 'Отменить' })).toBeDisabled();
-  const lostUnit = executing.ownUnits.find(unit => unit.comms === 'LOST');
-  if (lostUnit) {
-    const delivered = executing.decisions.find(item => item.unitIds.includes(lostUnit.id));
-    if (delivered) {
-      const label = DECISION_STATUS_LABELS[delivered.status as keyof typeof DECISION_STATUS_LABELS] ?? '';
-      expect(label.includes('Не доведено')).toBe(true);
-    }
-  }
+  await waitForStatus(fight.pages.main, 'COMPLETED');
+  const debriefResponse = await fight.request.get(await debriefUrl(fight.ref));
+  expect(debriefResponse.ok()).toBe(true);
+  const debriefText = await debriefResponse.text();
+  const debrief = JSON.parse(debriefText) as CommandDebrief;
+  const blue = debrief.sides.find(side => side.sideId === 'blue');
+  expect(blue).toBeTruthy();
+  const irreversible = blue!.decisions.find(
+    decision =>
+      actionTypeById(decision.actionTypeId)?.irreversible
+      && (decision.status === 'EXECUTING' || decision.status === 'DONE' || decision.status === 'DELIVERED'),
+  );
+  expect(irreversible).toBeTruthy();
+  expect(/необратимо|не позволяет отменить/i.test(debriefText)).toBe(true);
+  const notDelivered = blue!.decisions.find(
+    decision => decision.delivery.notDelivered || decision.status === 'NOT_DELIVERED',
+  );
+  expect(notDelivered).toBeTruthy();
+  expect(DECISION_STATUS_LABELS.NOT_DELIVERED).toContain('Не доведено');
+  const actedOnFalse = blue!.revealed.falseContacts.some(contact => contact.actedOnDecisionIds.length > 0);
+  expect(actedOnFalse).toBe(true);
+  expect(debriefText).toMatch(/по устаревшему сведению/i);
 });
 
 test('П20.15: чистота экранов', async () => {
-  while (timeline.cleanliness.length < 20 && (await readClock(fight.pages.main)).status === 'RUNNING') {
-    for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
-      const text = await visibleStrings(page);
-      expect(findLatinTokens(text)).toEqual([]);
-      expect(findForbiddenWords(text)).toEqual([]);
-    }
-    const stats = await mapCanvasColorStats(fight.pages.screen2);
-    expect(stats.unique).toBeGreaterThanOrEqual(200);
-    expect(stats.spread).toBeGreaterThan(0);
-    const attribution = await fight.pages.screen2.locator(SELECTORS.mapAttribution).innerText();
-    expect(attribution.length).toBeGreaterThan(0);
-    timeline.cleanliness.push({ tick: (await readClock(fight.pages.main)).tick, text: 'probe' });
-    await fight.pages.main.waitForTimeout(8_000);
+  for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
+    const text = await visibleStrings(page);
+    expect(findLatinTokens(text)).toEqual([]);
+    expect(findForbiddenWords(text)).toEqual([]);
   }
+  const stats = await mapCanvasColorStats(fight.pages.screen2);
+  expect(stats.unique).toBeGreaterThanOrEqual(200);
+  expect(stats.spread).toBeGreaterThan(0);
+  const attribution = await fight.pages.screen2.locator(SELECTORS.mapAttribution).innerText();
+  expect(attribution.length).toBeGreaterThan(0);
   expect(timeline.cleanliness.length).toBeGreaterThanOrEqual(20);
 });
 
 test('П20.14: разбор после боя', async () => {
-  if ((await readClock(fight.pages.main)).status !== 'COMPLETED') {
-    const early = await fight.request.get(await debriefUrl(fight.ref));
-    expect(early.ok()).toBe(false);
-  }
-  await waitForStatus(fight.pages.main, 'COMPLETED');
+  const status = (await readClock(fight.pages.main)).status;
+  expect(status).toBe('COMPLETED');
   const after = await fight.request.get(await debriefUrl(fight.ref));
   expect(after.ok()).toBe(true);
-  const debrief = (await after.json()) as { sides: Array<{ revealed: { agentIntents: unknown[] }; decisions: unknown[] }> };
+  const debrief = (await after.json()) as CommandDebrief;
+  const blue = debrief.sides.find(side => side.sideId === 'blue');
+  expect(blue).toBeTruthy();
   const intents = debrief.sides.flatMap(side => side.revealed.agentIntents);
   expect(intents.length).toBeGreaterThanOrEqual(3);
-  expect(await after.text()).toMatch(/по устаревшему сведению/i);
+  expect(blue!.revealed.falseReports.length).toBeGreaterThanOrEqual(1);
+  expect(blue!.morale.links.length).toBeGreaterThan(0);
+  expect(blue!.delivery.items.length).toBeGreaterThan(0);
+  expect(blue!.decisions.length).toBeGreaterThan(0);
+  for (const decision of blue!.decisions) {
+    expect(decision.assembledBy?.userId?.length).toBeGreaterThan(0);
+    expect(decision.decidedBy?.length).toBeGreaterThan(0);
+    expect(decision.forecast).toBeTruthy();
+    expect(decision.actual).toBeTruthy();
+    expect(decision.forecastVsActual).toBeTruthy();
+    expect(decision.delivery).toBeTruthy();
+  }
   for (const page of [fight.pages.main, fight.pages.screen2, fight.pages.screen3]) {
     await expect(page.locator(SELECTORS.constructor)).toHaveCount(0);
     await expect(page.locator(SELECTORS.debriefMap).first()).toBeVisible({ timeout: 60_000 });
@@ -455,18 +504,9 @@ test('П20.14: разбор после боя', async () => {
   await expect(fight.pages.main.locator(SELECTORS.debriefPlanRow).first()).toBeVisible();
   const turnpoints = await fight.pages.main.locator(SELECTORS.debriefCheckpoint).count();
   expect(turnpoints).toBeGreaterThanOrEqual(1);
-  const people = await fight.pages.main.locator(SELECTORS.debriefPerson).count();
-  const decisions = await sideProjection(fight.request, fight.ref, 'blue');
-  expect(people).toBeGreaterThan(0);
-  expect(decisions.decisions.length).toBeGreaterThan(0);
+  await expect(fight.pages.main.getByRole('heading', { name: 'Цепочка влияния на МПС' })).toBeVisible();
+  await expect(fight.pages.main.getByText(/не доведено/i)).toBeVisible();
+  await expect(fight.pages.main.getByText(/Ложное донесение/i)).toBeVisible();
   await fight.pages.main.reload({ waitUntil: 'domcontentloaded' });
   await expect(fight.pages.main.locator(SELECTORS.debriefMap).first()).toBeVisible({ timeout: 60_000 });
-  const archived = await readFile(
-    path.join(process.cwd(), 'outputs/command-showcase/last.json'),
-    'utf8',
-  ).catch(() => '{}');
-  if (archived.includes(fight.ref.exerciseId)) {
-    await fight.pages.main.getByRole('button', { name: 'Открыть разбор' }).click();
-    await expect(fight.pages.main.locator(SELECTORS.debriefMap).first()).toBeVisible();
-  }
 });

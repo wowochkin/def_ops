@@ -27,6 +27,8 @@ export const SELECTORS = {
     return `[data-chart-id="${id}"]`;
   },
   charts: '[data-chart-id]',
+  forecastBand: '[data-forecast-band]',
+  quantities: '[data-quantity]',
   chartKind(kind: string): string {
     return `[data-chart-kind="${kind}"]`;
   },
