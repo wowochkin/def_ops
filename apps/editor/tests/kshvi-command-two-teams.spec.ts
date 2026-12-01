@@ -5,6 +5,7 @@ import {
   type CommandDebrief,
   type LonLat,
   type OperationEvent,
+  type SideDebrief,
   type SideProjection,
 } from '@def-ops/kshvi/command';
 import { test, expect, type APIRequestContext, type BrowserContext, type Page } from 'playwright/test';
@@ -127,6 +128,33 @@ async function projectionHttp(page: Page, ref: FightRef, side: string): Promise<
 async function debriefOperationHttp(page: Page, ref: FightRef): Promise<Response> {
   const url = `${baseUrl()}/api/kshvi/exercises/${encodeURIComponent(ref.exerciseId)}/sessions/${encodeURIComponent(ref.sessionId)}/command/debrief/operation`;
   return page.request.get(url);
+}
+
+async function waitForDebriefOperation(
+  page: Page,
+  ref: FightRef,
+): Promise<Readonly<{ facts: ReadonlyArray<{ type: string; sideId?: string | null }> }>> {
+  await expect
+    .poll(async () => (await debriefOperationHttp(page, ref)).status(), {
+      timeout: 30 * 60_000,
+      intervals: [500, 1_000, 2_000, 5_000],
+    })
+    .toBe(200);
+  const response = await debriefOperationHttp(page, ref);
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as { facts: ReadonlyArray<{ type: string; sideId?: string | null }> };
+}
+
+function assertNoAgentIntentInJournal(facts: ReadonlyArray<{ type: string }>): void {
+  expect(facts.filter(fact => fact.type === 'agent.intent')).toHaveLength(0);
+}
+
+function assertOtherSideHiddenRevealed(side: SideDebrief): void {
+  expect(side.revealed.opposingDecisions.length).toBeGreaterThan(0);
+  const truthOpened = side.revealed.truthVsKnowledge.some(frame => frame.rows.length > 0);
+  const falseEnemy =
+    side.revealed.falseReports.length > 0 || side.revealed.falseContacts.length > 0;
+  expect(truthOpened || falseEnemy).toBe(true);
 }
 
 async function highlightedTiles(page: Page): Promise<number> {
@@ -308,12 +336,6 @@ test('П20.12: решение живой команды приходит пос�
   expect(sawStrike).toBe(true);
   expect(lagMinutes).toBeGreaterThanOrEqual(deliveryMinutes);
 
-  const journalProbe = await debriefOperationHttp(duel.red.pages.main, duel.ref);
-  if (journalProbe.ok()) {
-    const operation = (await journalProbe.json()) as { facts: Array<{ type: string; sideId?: string }> };
-    expect(operation.facts.some(fact => fact.type === 'agent.intent' && fact.sideId === 'red')).toBe(false);
-  }
-
   const redTickBefore = (await readClock(duel.red.pages.main)).tick;
   const blueBefore = await sideProjection(duel.request, duel.ref, 'blue');
   const executingBlue = blueBefore.decisions.filter(
@@ -333,6 +355,10 @@ test('П20.12: решение живой команды приходит пос�
     expect(after, before.id).toBeTruthy();
     expect(['EXECUTING', 'DELIVERED', 'DONE', 'FAILED']).toContain(after!.status);
   }
+
+  await waitForStatus(duel.red.pages.main, 'COMPLETED');
+  const journal = await waitForDebriefOperation(duel.red.pages.main, duel.ref);
+  assertNoAgentIntentInJournal(journal.facts);
 });
 
 test('П20.14: разбор обеих сторон рядом', async ({ browser }) => {
@@ -368,8 +394,8 @@ test('П20.14: разбор обеих сторон рядом', async ({ browse
   const redSide = debriefBlue.debrief.sides.find(side => side.sideId === 'red');
   expect(blueSide?.controlledBy).toBe('TEAM');
   expect(redSide?.controlledBy).toBe('TEAM');
-  expect(blueSide!.revealed.opposingDecisions.length).toBeGreaterThan(0);
-  expect(redSide!.revealed.opposingDecisions.length).toBeGreaterThan(0);
+  assertOtherSideHiddenRevealed(blueSide!);
+  assertOtherSideHiddenRevealed(redSide!);
   expect(blueSide!.revealed.agentIntents).toHaveLength(0);
   expect(redSide!.revealed.agentIntents).toHaveLength(0);
 
@@ -385,7 +411,12 @@ test('П20.14: разбор обеих сторон рядом', async ({ browse
     }
   }
 
-  const secondBlue = await duel.request.get(await debriefUrl(duel.ref, 'blue'));
-  expect(secondBlue.ok()).toBe(true);
-  expect(await secondBlue.text()).toBe(await firstBlue.text());
+  for (const room of [duel.blue.pages.main, duel.red.pages.main]) {
+    const url = await debriefUrl(duel.ref);
+    const first = await room.request.get(url);
+    const second = await room.request.get(url);
+    expect(first.ok()).toBe(true);
+    expect(second.ok()).toBe(true);
+    expect(await second.text()).toBe(await first.text());
+  }
 });
