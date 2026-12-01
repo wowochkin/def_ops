@@ -29,6 +29,7 @@ describe('доведение и исполнение', () => {
     state = stepMinutes(state, 5);
     expect(state.decisions['dec:red:a']).toMatchObject({ status: 'SENT', dispatch: { deliverAt: '2030-01-01T06:05:00.000Z' } });
     state = stepMinutes(state, 5);
+    state = stepMinutes(state, 30);
     expect(state.decisions['dec:red:a']!.status).toBe('EXECUTING');
     expect(state.units['r-n1']).toMatchObject({ activeDecisionId: 'dec:red:a' });
     expect(state.units['r-n1']!.route).not.toBeNull();
@@ -37,6 +38,19 @@ describe('доведение и исполнение', () => {
     expect(state.decisions['dec:red:a']!.status).toBe('DONE');
     expect(state.units['r-n1']!.activeDecisionId).toBeNull();
     expect(state.journal.map(fact => fact.type)).toEqual(expect.arrayContaining(['decision.accepted', 'decision.delivered', 'decision.executed']));
+    const delivered = state.journal.find(
+      fact => fact.type === 'decision.delivered' && fact.payload.decisionId === 'dec:red:a',
+    );
+    expect(delivered!.payload.baselineCasualties).toEqual(expect.any(Number));
+    const executed = state.journal.filter(
+      fact => fact.type === 'decision.executed' && fact.payload.decisionId === 'dec:red:a',
+    );
+    const lastExecuted = executed[executed.length - 1]!;
+    const actual = lastExecuted.payload.actual as Record<string, unknown>;
+    expect(actual.successful).toBe(true);
+    expect(actual.lossesPersonnel).toEqual(expect.any(Number));
+    expect(actual.resourceSpent).toEqual(expect.any(Number));
+    expect(actual.durationMinutes).toEqual(expect.any(Number));
   });
   it('DEGRADED связь: задержка 30 минут вместо пяти', () => {
     const state = accepted(decisionOperation([dUnit({ id: 'r-n1', sideId: 'red', comms: 'DEGRADED' })]));
@@ -95,7 +109,14 @@ describe('доведение и исполнение', () => {
     state = stepMinutes(state, 10);
     expect(state.decisions['dec:red:s']!.status).toBe('NOT_DELIVERED');
     expect(state.units.m!.stocks.ammoSalvos).toBe(10);
-    expect(state.journal).toContainEqual(expect.objectContaining({ type: 'decision.failed', payload: expect.objectContaining({ decisionId: 'dec:red:s', cause: 'NOT_DELIVERED' }) }));
+    expect(state.journal).toContainEqual(expect.objectContaining({
+      type: 'decision.failed',
+      payload: expect.objectContaining({
+        decisionId: 'dec:red:s',
+        cause: 'NOT_DELIVERED',
+        actual: { successful: false, lossesPersonnel: 0, resourceSpent: 0, durationMinutes: 0 },
+      }),
+    }));
     expect(state.sections.red!.find(item => item.id === north)!.activeDecisionId).toBe('dec:red:standing:dir-n');
   });
   it('искажение при ухудшенной связи записано в факт доведения и меняет конечную точку маршрута', () => {
