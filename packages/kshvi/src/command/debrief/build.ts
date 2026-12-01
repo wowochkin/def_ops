@@ -2,9 +2,7 @@ import type { OperationState } from '../operation/types';
 import type {
   CommandDebrief,
   DeliveryCost,
-  MoraleChain,
   SideDebrief,
-  TwoTeamDebrief,
 } from './types';
 import { DebriefNotCompletedError } from './types';
 import { checkpointIndexOf } from './fact-payloads';
@@ -16,15 +14,15 @@ import { buildTurningPoints } from './turning-points';
 import { buildDecisionReviews } from './decisions-review';
 import { buildDeliveryCost } from './delivery';
 import type { OperationFrame } from './frames';
+import { buildMoraleChain } from './morale-chain';
+import { buildAreaLoads, buildPersonLoads } from './workload';
+import { buildTwoTeams } from './two-teams';
+import { DEBRIEF_RULES } from './rules';
 
 const NO_INITIAL_LIMITATION = 'Нет исходного состояния: положения и показатели по контрольным точкам неизвестны';
 
 function emptyDelivery(): DeliveryCost {
   return { items: [], delayedCount: 0, notDeliveredCount: 0, lateCount: 0 };
-}
-
-function emptyMorale(): MoraleChain {
-  return { links: [], delayedDecisions: [], refusals: [], unknownUnitIds: [], assumptionIds: [] };
 }
 
 function controlledBy(state: OperationState, sideId: string): SideDebrief['controlledBy'] {
@@ -67,9 +65,9 @@ function fillSideDebrief(
     revealed: buildRevealed(frames ?? [], state, sideId),
     decisions,
     delivery,
-    morale: emptyMorale(),
-    areas: [],
-    people: [],
+    morale: buildMoraleChain(state, sideId),
+    areas: buildAreaLoads(state, sideId),
+    people: buildPersonLoads(state, sideId),
   };
 }
 
@@ -82,11 +80,6 @@ function checkpointRefs(state: OperationState): CommandDebrief['checkpoints'] {
     rows.push({ index, at: fact.at, seq: fact.seq });
   }
   return rows;
-}
-
-function twoTeamsDebrief(mode: OperationState['mode']): TwoTeamDebrief | null {
-  if (mode !== 'TEAM_VS_TEAM') return null;
-  return { knowledgeGap: [] };
 }
 
 export function buildCommandDebrief(state: OperationState, initial?: OperationState): CommandDebrief {
@@ -102,6 +95,13 @@ export function buildCommandDebrief(state: OperationState, initial?: OperationSt
       frames === null ? buildTimelineWithoutInitial(state, side.sideId) : buildTimeline(frames, state, side.sideId),
     ]),
   );
+  const sides = state.scenario.sides.map(side =>
+    fillSideDebrief(state, side.sideId, timelines.get(side.sideId)!, initial, frames),
+  );
+  const assumptionIds = new Set<string>([DEBRIEF_RULES.assumptionId]);
+  for (const side of sides) {
+    for (const id of side.morale.assumptionIds) assumptionIds.add(id);
+  }
   return {
     schemaVersion: 1,
     sessionId: state.sessionId,
@@ -110,9 +110,9 @@ export function buildCommandDebrief(state: OperationState, initial?: OperationSt
     endAt: state.clock.endAt,
     builtFromSeq,
     checkpoints: checkpointRefs(state),
-    sides: state.scenario.sides.map(side => fillSideDebrief(state, side.sideId, timelines.get(side.sideId)!, initial, frames)),
-    twoTeams: twoTeamsDebrief(state.mode),
-    assumptionIds: [],
+    sides,
+    twoTeams: buildTwoTeams(sides, state.mode),
+    assumptionIds: [...assumptionIds].sort((a, b) => a.localeCompare(b)),
     limitations,
   };
 }

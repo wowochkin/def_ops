@@ -287,8 +287,12 @@ export type {
 } from './operation';
 export {
   attributeCauses,
+  buildAreaLoads,
   buildCommandDebrief,
   buildDecisionReviews,
+  buildMoraleChain,
+  buildPersonLoads,
+  buildTwoTeams,
   buildDeliveryCost,
   buildRevealed,
   buildPlanFact,

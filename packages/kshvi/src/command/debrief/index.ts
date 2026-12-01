@@ -1,6 +1,9 @@
 export {
   buildCommandDebrief,
 } from './build';
+export { buildMoraleChain } from './morale-chain';
+export { buildAreaLoads, buildPersonLoads } from './workload';
+export { buildTwoTeams } from './two-teams';
 export { buildDecisionReviews } from './decisions-review';
 export { buildDeliveryCost } from './delivery';
 export { buildRevealed } from './revealed';

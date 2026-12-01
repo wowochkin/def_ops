@@ -101,6 +101,38 @@ export function failureTextOf(fact: OperationFact): string | null {
   return typeof text === 'string' ? text : null;
 }
 
+export function failureUnitIdsOf(fact: OperationFact): readonly string[] {
+  if (fact.type !== 'decision.failed') return [];
+  const raw = fact.payload.unitIds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string');
+}
+
+export type MoraleCausePayload = Readonly<{ cause: string; delta: number; ref: string | null }>;
+
+export function moraleCausesOf(fact: OperationFact): readonly MoraleCausePayload[] {
+  if (fact.type !== 'morale.changed') return [];
+  const raw = fact.payload.causes;
+  if (!Array.isArray(raw)) return [];
+  const rows: MoraleCausePayload[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const cause = row.cause;
+    const delta = row.delta;
+    if (typeof cause !== 'string' || typeof delta !== 'number' || !Number.isFinite(delta)) continue;
+    const ref = row.ref;
+    rows.push({ cause, delta, ref: typeof ref === 'string' ? ref : null });
+  }
+  return rows;
+}
+
+export function sectionIdOf(fact: OperationFact): string | null {
+  if (fact.type !== 'section.opened' && fact.type !== 'section.closed') return null;
+  const sectionId = fact.payload.sectionId;
+  return typeof sectionId === 'string' ? sectionId : null;
+}
+
 export type MoraleChangeInfo = Readonly<{ unitId: string; from: number; to: number }>;
 
 export function moraleChangeOf(fact: OperationFact): MoraleChangeInfo | null {
