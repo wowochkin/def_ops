@@ -15,9 +15,7 @@ function rotateRight(value: number, bits: number): number {
   return (value >>> bits) | (value << (32 - bits));
 }
 
-/** Синхронный SHA-256 для чистого браузерного входа без серверных криптографических API. */
-export function sha256Hex(text: string): string {
-  const input = new TextEncoder().encode(text);
+function digestSha256(input: Uint8Array): string {
   const bitLength = input.length * 8;
   const paddedLength = (((input.length + 9) + 63) >> 6) << 6;
   const bytes = new Uint8Array(paddedLength);
@@ -65,6 +63,15 @@ export function sha256Hex(text: string): string {
     state[7] = (state[7] + h) >>> 0;
   }
   return state.map(value => value.toString(16).padStart(8, '0')).join('');
+}
+
+/** Синхронный SHA-256 для чистого браузерного входа без серверных криптографических API. */
+export function sha256Hex(text: string): string {
+  return digestSha256(new TextEncoder().encode(text));
+}
+
+export function sha256HexFromBytes(data: Uint8Array): string {
+  return digestSha256(data);
 }
 
 export function hashCanonical(value: unknown): string {

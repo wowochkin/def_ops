@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
-import { canonicalJson } from '../events/canonical';
+import { hashCanonical, sha256Hex, sha256HexFromBytes } from '../scenario/initial-map-hash';
 
 export function sha256File(data: Uint8Array | string): string {
-  return createHash('sha256').update(typeof data === 'string' ? Buffer.from(data, 'utf8') : data).digest('hex');
+  if (typeof data === 'string') return sha256Hex(data);
+  return sha256HexFromBytes(data);
 }
 
 export function sha256Canonical(value: unknown): string {
-  return createHash('sha256').update(canonicalJson(value)).digest('hex');
+  return hashCanonical(value);
 }

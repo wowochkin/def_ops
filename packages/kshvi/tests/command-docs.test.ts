@@ -34,7 +34,7 @@ describe('раздел 2.2 командного пункта', () => {
   it('в разделе нет кодов состояний вместо русских подписей', () => {
     const prose = section
       .replace(/`[^`]*`/g, '')
-      .replace(/!\[[^\]]*]\([^)]+\)/g, '');
+      .replace(/!\[([^\]]*)]\(img\/[^)]+\)/g, '![$1]()');
     expect(findLatinTokens(prose)).toEqual([]);
   });
 
