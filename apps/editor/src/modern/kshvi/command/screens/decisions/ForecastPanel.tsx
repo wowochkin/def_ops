@@ -1,5 +1,6 @@
 import type { ActionType, AssembledDecision } from '@def-ops/kshvi/command';
 import { useEffect, type JSX } from 'react';
+import { Quantity } from '../../Quantity';
 import './decisions.css';
 import { FEASIBILITY_LABELS, RESOURCE_UNIT_LABELS } from './model/labels';
 import type { SaveState } from './ports/draft-saver';
@@ -12,25 +13,6 @@ export type ForecastPanelProps = Readonly<{
   saveState: SaveState;
   onHighlight(ids: readonly string[]): void;
 }>;
-
-function formatPercent(probability: number): string {
-  return `${Math.round(probability * 100)} %`;
-}
-
-function formatLosses(value: number): string {
-  return `${value} чел.`;
-}
-
-function formatDuration(minutes: number): string {
-  return `${minutes} мин`;
-}
-
-function formatResourceSpent(spent: number, actionType: ActionType | null): string | null {
-  const resource = actionType?.resource;
-  if (!resource) return null;
-  const unit = RESOURCE_UNIT_LABELS[resource];
-  return `${spent} ${unit}`;
-}
 
 export function ForecastPanel(props: ForecastPanelProps): JSX.Element {
   const forecast = props.decision?.forecast ?? null;
@@ -68,21 +50,32 @@ export function ForecastPanel(props: ForecastPanelProps): JSX.Element {
           <dl className="kshvi-dec-forecast-metrics">
             <div className={valueClass}>
               <dt>Вероятность успеха</dt>
-              <dd>{formatPercent(forecast.successProbability)}</dd>
+              <dd>
+                <Quantity value={Math.round(forecast.successProbability * 100)} unit="%" />
+              </dd>
             </div>
             <div className={valueClass}>
               <dt>Потери</dt>
-              <dd>{formatLosses(forecast.lossesPersonnel)}</dd>
+              <dd>
+                <Quantity value={forecast.lossesPersonnel} unit="чел." />
+              </dd>
             </div>
-            {formatResourceSpent(forecast.resourceSpent, props.actionType) !== null && (
+            {props.actionType?.resource && (
               <div className={valueClass}>
                 <dt>Расход</dt>
-                <dd>{formatResourceSpent(forecast.resourceSpent, props.actionType)}</dd>
+                <dd>
+                  <Quantity
+                    value={forecast.resourceSpent}
+                    unit={RESOURCE_UNIT_LABELS[props.actionType.resource]}
+                  />
+                </dd>
               </div>
             )}
             <div className={valueClass}>
               <dt>Время</dt>
-              <dd>{formatDuration(forecast.durationMinutes)}</dd>
+              <dd>
+                <Quantity value={forecast.durationMinutes} unit="мин" />
+              </dd>
             </div>
           </dl>
           {forecast.affectedIndicatorIds.length > 0 && (
@@ -90,7 +83,7 @@ export function ForecastPanel(props: ForecastPanelProps): JSX.Element {
               <h4>Затронутые показатели</h4>
               <ul>
                 {forecast.affectedIndicatorIds.map(id => (
-                  <li key={id}>{props.indicatorTitles[id] ?? id}</li>
+                  <li key={id}>{props.indicatorTitles[id] ?? 'Показатель'}</li>
                 ))}
               </ul>
             </div>

@@ -6,9 +6,10 @@ import {
   type OperationClock,
 } from '@def-ops/kshvi/command';
 import type { JSX } from 'react';
+import { Quantity } from '../../Quantity';
 import './decisions.css';
 import { DECISION_STATUS_LABELS, SECTION_STATUS_LABELS } from './model/labels';
-import { formatCountdown, formatSituationFact, sectionCountdown } from './model/section-model';
+import { formatCountdown, formatSituationDeadline, sectionCountdown } from './model/section-model';
 import type { TypicalVariant } from './model/variants';
 import { variantsOfSection } from './model/variants';
 
@@ -31,7 +32,7 @@ function actionTitle(actionTypes: readonly ActionType[], actionTypeId: string): 
 function deliveryLine(dispatch: DecisionDispatch | null | undefined): string | null {
   if (!dispatch) return null;
   if (dispatch.deliveredAt !== null) {
-    return `Доведено: ${dispatch.deliveredUnitIds.length} частей`;
+    return `Доведено: ${dispatch.deliveredUnitIds.length}`;
   }
   const d = new Date(dispatch.deliverAt);
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -59,7 +60,18 @@ export function SectionDetail(props: SectionDetailProps): JSX.Element {
           <h3>Обстановка</h3>
           <ul>
             {props.section.situation.map((fact, index) => (
-              <li key={`${fact.label}-${index}`}>{formatSituationFact(fact)}</li>
+              <li key={`${fact.label}-${index}`}>
+                {fact.label}:{' '}
+                {fact.value === null ? (
+                  <Quantity value={null} unit={fact.unit ?? 'ед.'} />
+                ) : typeof fact.value === 'string' ? (
+                  formatSituationDeadline(fact.value)
+                ) : fact.unit ? (
+                  <Quantity value={fact.value} unit={fact.unit} />
+                ) : (
+                  String(fact.value)
+                )}
+              </li>
             ))}
           </ul>
         </div>

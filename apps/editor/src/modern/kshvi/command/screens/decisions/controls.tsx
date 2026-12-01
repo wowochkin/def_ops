@@ -1,4 +1,6 @@
 import type { JSX, ReactNode } from 'react';
+import { Quantity } from '../../Quantity';
+import { formatQuantity } from '../../language';
 import './decisions.css';
 
 export function Chips<T extends string>(props: {
@@ -46,11 +48,11 @@ export function RangeField(props: {
   onChange(v: number): void;
   disabled?: boolean;
 }): JSX.Element {
-  const valueText = props.valueText?.(props.value) ?? `${props.value} ${props.unit}`;
+  const valueText = props.valueText?.(props.value) ?? formatQuantity(props.value, props.unit);
   return (
     <div className="kshvi-command-decisions kshvi-dec-range">
       <label className="kshvi-dec-range-label">
-        {props.label}: {props.value} {props.unit}
+        {props.label}: <Quantity value={props.value} unit={props.unit} />
         <input
           type="range"
           min={props.min}
@@ -91,7 +93,7 @@ export function Stepper(props: {
         −
       </button>
       <output aria-live="polite">
-        {props.value} {props.unit}
+        <Quantity value={props.value} unit={props.unit} />
       </output>
       <button type="button" aria-label={`Увеличить ${props.label}`} disabled={props.disabled || props.value >= props.max} onClick={inc}>
         +
@@ -108,7 +110,9 @@ export function Bar(props: { label: string; value: number | null; unit: string }
     <div className="kshvi-command-decisions kshvi-dec-bar">
       <span className="kshvi-dec-range-label">
         {props.label}:{' '}
-        {unknown ? <span data-testid="bar-unknown">неизвестно</span> : `${value} ${props.unit}`}
+        {unknown
+          ? <Quantity value={null} unit={props.unit} />
+          : <Quantity value={value} unit={props.unit} />}
       </span>
       {!unknown && (
         <div className="kshvi-dec-bar-track" aria-hidden="true">

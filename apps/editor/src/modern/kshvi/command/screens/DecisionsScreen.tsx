@@ -6,6 +6,7 @@ import type { JSX } from 'react';
 import type { KshviClient } from '../../kshvi-api';
 import type { CommandBus } from '../command-bus';
 import type { ProjectionLink } from '../room-types';
+import { Quantity } from '../Quantity';
 import { formatCommandClock } from './screen-common';
 import { AreaStrip } from './decisions/AreaStrip';
 import { CommanderPanel } from './decisions/CommanderPanel';
@@ -124,8 +125,14 @@ export function DecisionsScreenView(props: Readonly<{
           Ближайший срок:{' '}
           {screen.nearestDeadline === null ? 'срока нет' : formatCountdown(screen.nearestDeadline)}
         </p>
-        <p>Ждут командующего: {screen.commanderWaiting}</p>
-        <p>Столкновений: {screen.conflictCount}</p>
+        <p>
+          Ждут командующего:{' '}
+          <Quantity value={screen.commanderWaiting} unit="ед." />
+        </p>
+        <p>
+          Столкновений:{' '}
+          <Quantity value={screen.conflictCount} unit="ед." />
+        </p>
         {reconnectLabel && <p className="kshvi-dec-section-warn">{reconnectLabel}</p>}
       </header>
 

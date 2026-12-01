@@ -1,5 +1,6 @@
 import { STAFF_AREAS, STAFF_AREA_LABELS, type StaffAreaId } from '@def-ops/kshvi/command';
 import type { JSX } from 'react';
+import { Quantity } from '../../Quantity';
 import './decisions.css';
 import { AREA_KEYS, COMMANDER_KEY } from './model/labels';
 import type { ScreenActor } from './model/decision-actions';
@@ -48,11 +49,16 @@ export function AreaStrip(props: AreaStripProps): JSX.Element {
                 <div>{STAFF_AREA_LABELS[area]}</div>
                 {isOwn && <div className="kshvi-dec-area-own">Ваша область</div>}
                 <div className="kshvi-dec-section-meta">
-                  <span>Открыто: {summary.open}</span>
+                  <span>
+                    Открыто: <Quantity value={summary.open} unit="ед." />
+                  </span>
                   <span>Срок: {formatCountdown(summary.nextDeadlineMs)}</span>
                   {summary.hasDraft && <span>черновик</span>}
                   {summary.waitingForCommander > 0 && (
-                    <span>Ждут командующего: {summary.waitingForCommander}</span>
+                    <span>
+                      Ждут командующего:{' '}
+                      <Quantity value={summary.waitingForCommander} unit="ед." />
+                    </span>
                   )}
                 </div>
               </button>
@@ -69,7 +75,9 @@ export function AreaStrip(props: AreaStripProps): JSX.Element {
           >
             <div>Командующий</div>
             <div className="kshvi-dec-section-meta">
-              <span>Ждут: {props.commanderWaiting}</span>
+              <span>
+                Ждут: <Quantity value={props.commanderWaiting} unit="ед." />
+              </span>
             </div>
           </button>
         </li>

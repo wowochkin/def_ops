@@ -69,6 +69,7 @@ import {
 } from '../map/useEnvironmentSnapshot';
 import { buildWeatherRasters } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
+import { Quantity } from '../Quantity';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
 import './operation-map.css';
 
@@ -601,7 +602,9 @@ export function OperationMapScreen(props: Readonly<{
           <span className="kshvi-opmap__badge">{`Оперативное время: ${formatOperationalStamp(props.projection.clock.now, timeZone)}`}</span>
         )}
         {props.projection && (
-          <span className="kshvi-opmap__badge">темп {props.projection.clock.tempo} мин за минуту</span>
+          <span className="kshvi-opmap__badge">
+            темп <Quantity value={props.projection.clock.tempo} unit="мин" /> за минуту
+          </span>
         )}
         {layerData?.isNight && <span className="kshvi-opmap__badge">Ночь</span>}
         {ui.focusArea && (

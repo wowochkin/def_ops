@@ -1,5 +1,6 @@
 import { ACTION_TYPES, type AssembledDecision } from '@def-ops/kshvi/command';
 import type { JSX } from 'react';
+import { Quantity } from '../../Quantity';
 import './decisions.css';
 import { DECISION_STATUS_LABELS, FEASIBILITY_LABELS, RESOURCE_UNIT_LABELS } from './model/labels';
 import { MAX_COMPARE, type VariantColumn } from './model/variants';
@@ -25,29 +26,8 @@ function columnIndicatorIds(column: VariantColumn): readonly string[] {
   return column.indicators.map(item => item.indicatorId);
 }
 
-function formatPercent(forecast: VariantColumn['forecast']): string {
-  if (!forecast) return UNKNOWN;
-  return `${Math.round(forecast.successProbability * 100)} %`;
-}
-
-function formatLosses(forecast: VariantColumn['forecast']): string {
-  if (!forecast) return UNKNOWN;
-  return `${forecast.lossesPersonnel} чел.`;
-}
-
-function formatDuration(forecast: VariantColumn['forecast']): string {
-  if (!forecast) return UNKNOWN;
-  return `${forecast.durationMinutes} мин`;
-}
-
-function formatResourceSpent(
-  forecast: VariantColumn['forecast'],
-  decision: AssembledDecision | undefined,
-): string | null {
-  const actionType = actionTypeFor(decision);
-  if (!actionType?.resource) return null;
-  if (!forecast) return UNKNOWN;
-  return `${forecast.resourceSpent} ${RESOURCE_UNIT_LABELS[actionType.resource]}`;
+function comparePickLabel(decision: AssembledDecision, titles: Readonly<Record<string, string>>): string {
+  return actionTypeFor(decision)?.title ?? titles[decision.sectionId] ?? 'Вариант';
 }
 
 export function CompareTray(props: CompareTrayProps): JSX.Element {
@@ -62,7 +42,6 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
       <div className="kshvi-dec-compare-columns">
         {props.columns.map(column => {
           const decision = props.candidates.find(item => item.id === column.decisionId);
-          const resourceLine = formatResourceSpent(column.forecast, decision);
 
           return (
             <article
@@ -80,21 +59,42 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
               <dl className="kshvi-dec-forecast-metrics">
                 <div>
                   <dt>Вероятность</dt>
-                  <dd>{formatPercent(column.forecast)}</dd>
+                  <dd>
+                    {column.forecast
+                      ? <Quantity value={Math.round(column.forecast.successProbability * 100)} unit="%" />
+                      : UNKNOWN}
+                  </dd>
                 </div>
                 <div>
                   <dt>Потери</dt>
-                  <dd>{formatLosses(column.forecast)}</dd>
+                  <dd>
+                    {column.forecast
+                      ? <Quantity value={column.forecast.lossesPersonnel} unit="чел." />
+                      : UNKNOWN}
+                  </dd>
                 </div>
-                {resourceLine !== null && (
+                {decision && actionTypeFor(decision)?.resource && (
                   <div>
                     <dt>Расход</dt>
-                    <dd>{resourceLine}</dd>
+                    <dd>
+                      {column.forecast
+                        ? (
+                          <Quantity
+                            value={column.forecast.resourceSpent}
+                            unit={RESOURCE_UNIT_LABELS[actionTypeFor(decision)!.resource!]}
+                          />
+                        )
+                        : UNKNOWN}
+                    </dd>
                   </div>
                 )}
                 <div>
                   <dt>Время</dt>
-                  <dd>{formatDuration(column.forecast)}</dd>
+                  <dd>
+                    {column.forecast
+                      ? <Quantity value={column.forecast.durationMinutes} unit="мин" />
+                      : UNKNOWN}
+                  </dd>
                 </div>
               </dl>
 
@@ -102,13 +102,7 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
               {column.indicators.length > 0 ? (
                 <ul>
                   {column.indicators.map(item => (
-                    <li key={item.indicatorId}>
-                      {item.title}
-                      {' '}
-                      (
-                      {item.unit}
-                      )
-                    </li>
+                    <li key={item.indicatorId}>{item.title}</li>
                   ))}
                 </ul>
               ) : (
@@ -129,7 +123,7 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
               <p>
                 Столкновений:
                 {' '}
-                {column.conflicts}
+                <Quantity value={column.conflicts} unit="ед." />
               </p>
 
               {column.feasibility.length > 0 ? (
@@ -167,7 +161,7 @@ export function CompareTray(props: CompareTrayProps): JSX.Element {
                   title={disabled ? 'Сравнение — до трёх вариантов' : undefined}
                   onChange={() => props.onToggle(candidate.id)}
                 />
-                {props.titles[candidate.id] ?? candidate.id}
+                {comparePickLabel(candidate, props.titles)}
                 {' '}
                 — В сравнение
               </label>

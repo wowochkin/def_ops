@@ -1,4 +1,6 @@
 import { memo, type JSX } from 'react';
+import { formatQuantity } from '../language';
+import { Quantity } from '../Quantity';
 import type { TrendDirection } from './indicator-model';
 import type { IndicatorView } from './indicator-model';
 import { useRenderProbe } from './render-probe';
@@ -38,7 +40,7 @@ function IndicatorTileView(props: Readonly<{ view: IndicatorView; density: TileD
   useRenderProbe(`tile:${props.view.id}`);
   const { view, density } = props;
   const statusLabel = STATUS_LABELS[view.status];
-  const valuePart = view.unitText ? `${view.valueText} ${view.unitText}` : view.valueText;
+  const valuePart = formatQuantity(view.value, view.unit);
   const ariaLabel = `${view.title}: ${valuePart}, ${statusLabel}`;
   const valueSize = density === 'compact' ? 26 : 52;
 
@@ -56,14 +58,15 @@ function IndicatorTileView(props: Readonly<{ view: IndicatorView; density: TileD
         {view.title}
       </h3>
       <div className="ind-tile__value" style={{ fontSize: valueSize }}>
-        <span className="ind-tile__value-text">{view.valueText}</span>
-        {view.unitText ? <span className="ind-tile__unit">{view.unitText}</span> : null}
+        <Quantity value={view.value} unit={view.unit} />
       </div>
-      {view.deltaText !== null ? (
+      {view.delta !== null ? (
         <p className="ind-tile__delta">
           <span className="ind-tile__delta-label">с контрольной точки</span>
           <TrendArrow trend={view.trend} />
-          <span className="ind-tile__delta-text">{view.deltaText}</span>
+          <span className="ind-tile__delta-text">
+            <Quantity value={view.delta} unit={view.unit} />
+          </span>
         </p>
       ) : null}
       <div className="ind-tile__footer">
@@ -71,7 +74,9 @@ function IndicatorTileView(props: Readonly<{ view: IndicatorView; density: TileD
         {view.stale && view.staleMinutes !== null ? (
           <span className="ind-tile__stale">
             <ClockIcon />
-            <span className="ind-tile__stale-age">{view.staleMinutes} мин</span>
+            <span className="ind-tile__stale-age">
+              <Quantity value={view.staleMinutes} unit="мин" />
+            </span>
           </span>
         ) : null}
       </div>

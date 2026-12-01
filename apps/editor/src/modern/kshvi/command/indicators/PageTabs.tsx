@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { COMMAND_INDICATORS, type CommandIndicatorGroup } from '@def-ops/kshvi/command';
+import { Quantity } from '../Quantity';
 import { CHART_PAGE_GROUPS, type ChartPageId } from './chart-catalog';
 
 export type PageId = 'OVERVIEW' | ChartPageId;
@@ -48,12 +49,12 @@ export function PageTabs(props: Readonly<{
                 <span className="ind-page-tabs__label">{page.label}</span>
                 {badge.breaks > 0 ? (
                   <span className="ind-page-tabs__badge ind-page-tabs__badge--break" data-badge="breaks">
-                    {badge.breaks}
+                    <Quantity value={badge.breaks} unit="ед." />
                   </span>
                 ) : null}
                 {badge.highlighted > 0 ? (
                   <span className="ind-page-tabs__badge ind-page-tabs__badge--highlight" data-badge="highlighted">
-                    {badge.highlighted}
+                    <Quantity value={badge.highlighted} unit="ед." />
                   </span>
                 ) : null}
               </button>
