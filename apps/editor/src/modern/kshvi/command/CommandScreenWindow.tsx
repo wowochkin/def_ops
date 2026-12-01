@@ -19,6 +19,7 @@ import { OperationMapScreen } from './screens/OperationMapScreen';
 import { DecisionsScreen } from './screens/DecisionsScreen';
 import { AudioToggle } from './audio/AudioToggle';
 import { CommandAudioProvider } from './audio/CommandAudioProvider';
+import { commandWindowHookAttrs } from './command-window-hooks';
 
 export function CommandScreenWindow(props: Readonly<{
   windowRef: CommandWindowRef;
@@ -147,22 +148,30 @@ export function CommandScreenWindow(props: Readonly<{
   const mode: CommandMode = projection?.mode ?? 'TEAM_VS_COMPUTER';
   const view = useCommandRoomView(props.windowRef, mode, actor, assignment, bus, props.client);
 
+  const screen = props.windowRef.screen;
+  const hookAttrs = (proj: typeof projection) =>
+    commandWindowHookAttrs(screen, proj, { completed: link === 'COMPLETED' });
+
   if (link === 'DENIED') {
     return (
-      <div className="command-screen-window command-screen-window--denied">
+      <div className="command-screen-window command-screen-window--denied" {...hookAttrs(null)}>
         Нет доступа к стороне. Войдите в главном окне и откройте экран снова.
       </div>
     );
   }
 
   if (!projection) {
-    return <div className="command-screen-window command-screen-window--connecting">Подключение к операции…</div>;
+    return (
+      <div className="command-screen-window command-screen-window--connecting" {...hookAttrs(null)}>
+        Подключение к операции…
+      </div>
+    );
   }
 
   if (link === 'COMPLETED' || projection.status === 'COMPLETED') {
     return (
       <CommandRoomProvider view={view}>
-        <div className="command-screen-window">
+        <div className="command-screen-window" {...hookAttrs(projection)}>
           <DebriefGate
             exerciseId={props.windowRef.exerciseId}
             sessionId={props.windowRef.sessionId}
@@ -179,7 +188,7 @@ export function CommandScreenWindow(props: Readonly<{
   return (
     <CommandAudioProvider projection={projection}>
       <CommandRoomProvider view={view}>
-        <div className="command-screen-window">
+        <div className="command-screen-window" {...hookAttrs(projection)}>
           <header className="command-screen-window__header">
             <span>Экран {props.windowRef.screen}</span>
             <AudioToggle />

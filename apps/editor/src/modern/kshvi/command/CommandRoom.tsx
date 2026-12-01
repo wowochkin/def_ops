@@ -26,6 +26,7 @@ import { IndicatorsScreen } from './screens/IndicatorsScreen';
 import { RoomStatusBar } from './RoomStatusBar';
 import { AudioToggle } from './audio/AudioToggle';
 import { CommandAudioProvider } from './audio/CommandAudioProvider';
+import { commandWindowHookAttrs } from './command-window-hooks';
 
 export function CommandRoom(
   props: Readonly<{
@@ -243,6 +244,7 @@ export function CommandRoom(
           className="command-room"
           data-focused-area={signals.focusedArea}
           data-open-draft={signals.openDraftId ?? ''}
+          {...commandWindowHookAttrs(1, projection, { completed: link === 'COMPLETED' })}
         >
           <header className="command-room__header">
             <div className="command-room__header-main">
