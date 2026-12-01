@@ -20,6 +20,13 @@ import type { AudienceProjectionView } from './exposition/AudienceProjector';
 import type { AdminOverviewService } from '../../../../../services/kshvi/src/admin/admin-overview-service';
 import type { ParticipantReference, ScenarioParticipant } from '../../../../../services/kshvi/src/store/scenario-participants';
 import { clearSessionCsrf, readSessionCsrf, saveSessionCsrf } from './session-csrf';
+import {
+  getCommandDebrief as fetchCommandDebrief,
+  getDebriefOperation as fetchDebriefOperation,
+  openCommandDebrief as postCommandDebriefOpen,
+  type CommandDebriefResponse,
+  type DebriefOperationPayload,
+} from './command/debrief/debrief-client';
 
 export type ExercisePurpose = 'planned' | 'special' | 'inspection' | 'research' | 'exposition' | 'custom';
 export type ExerciseScale = 'tactical' | 'operational' | 'strategic' | 'custom';
@@ -226,6 +233,9 @@ export interface KshviClient {
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord>;
+  getCommandDebrief(exerciseId: string, sessionId: string): Promise<CommandDebriefResponse>;
+  getDebriefOperation(exerciseId: string, sessionId: string): Promise<DebriefOperationPayload>;
+  openCommandDebrief(exerciseId: string, sessionId: string): Promise<{ openedAt: string }>;
   approveAssessment(exerciseId: string, sessionId: string, input: { finalAssessment: string; comment: string; idempotencyKey: string }): Promise<AssessmentRecord>;
   createArchive(exerciseId: string, sessionId: string): Promise<ArchiveRecord>;
   exportArchive(archiveId: string): Promise<unknown>;
@@ -470,6 +480,22 @@ export class ExerciseClient implements KshviClient {
   }
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord> {
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/debrief?scope=${scope}`);
+  }
+  getCommandDebrief(exerciseId: string, sessionId: string): Promise<CommandDebriefResponse> {
+    return fetchCommandDebrief(exerciseId, sessionId, this.debriefClientOptions());
+  }
+  getDebriefOperation(exerciseId: string, sessionId: string): Promise<DebriefOperationPayload> {
+    return fetchDebriefOperation(exerciseId, sessionId, this.debriefClientOptions());
+  }
+  openCommandDebrief(exerciseId: string, sessionId: string): Promise<{ openedAt: string }> {
+    return postCommandDebriefOpen(exerciseId, sessionId, this.debriefClientOptions());
+  }
+  private debriefClientOptions() {
+    return {
+      baseUrl: this.baseUrl,
+      fetch: this.fetcher,
+      csrfToken: () => this.sessionCsrfToken || this.csrfToken(),
+    };
   }
   approveAssessment(exerciseId: string, sessionId: string, input: { finalAssessment: string; comment: string; idempotencyKey: string }): Promise<AssessmentRecord> {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/debrief/assessment`, input);

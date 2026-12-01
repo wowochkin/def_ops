@@ -11,6 +11,7 @@ import {
   type StaffAreaId,
 } from '@def-ops/kshvi/command';
 import { fixtureOperation } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
+import { DebriefFacilitator } from '../src/modern/kshvi/command/debrief/DebriefFacilitator';
 import { DebriefGate } from '../src/modern/kshvi/command/debrief/DebriefGate';
 import { DebriefView } from '../src/modern/kshvi/command/debrief/DebriefView';
 import type { CommandDebriefResponse, DebriefOperationPayload } from '../src/modern/kshvi/command/debrief/debrief-client';
@@ -224,12 +225,35 @@ const duelSides = ['red', 'blue'] as const;
 const areasWithDecisions = [...new Set(teamDebrief.decisions.map(item => item.area).filter(Boolean))] as StaffAreaId[];
 const frameState = initial;
 
-function mockDebrief(status: number, code: string) {
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+const { openRequest } = vi.hoisted(() => ({ openRequest: vi.fn() }));
+
+function debriefPathFromUrl(url: string): string {
+  return url.replace(/^.*\/api\/kshvi/, '/kshvi');
+}
+
+type DebriefMockBody = Pick<CommandDebriefResponse, 'audience' | 'openedAt'>;
+
+function mockDebrief(status: number, second: string | DebriefMockBody) {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
     if (url.includes('/command/debrief/operation')) {
       return new Response(JSON.stringify(operation), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
+    if (url.includes('/command/debrief/open')) {
+      openRequest(method, debriefPathFromUrl(url));
+      return new Response(JSON.stringify({ openedAt: '2030-01-02T01:00:00Z' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.includes('/command/debrief') && method === 'GET' && status === 200 && typeof second === 'object') {
+      return new Response(JSON.stringify({ ...second, debrief }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const code = typeof second === 'string' ? second : 'unknown';
     return new Response(JSON.stringify({ error: { code, message: code } }), {
       status,
       headers: { 'Content-Type': 'application/json' },
@@ -298,5 +322,23 @@ describe('DebriefView', () => {
     expect(knowledge.ownUnits.every(unit => unit.sideId === teamSide)).toBe(true);
     expect(truth.ownUnits.length).toBe(Object.keys(frameState.units).length);
     expect(JSON.stringify(knowledge)).not.toContain('"isFalse"');
+  });
+});
+
+describe('DebriefFacilitator', () => {
+  it('вкладка «Разбор»: руководитель видит разбор и открывает его комнате; участнику кнопки нет', async () => {
+    mockDebrief(200, { audience: 'TRUTH', openedAt: null });
+    render(<DebriefFacilitator exerciseId="ex1" sessionId="s-debrief" canReadTruth />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Открыть разбор комнате' }));
+    expect(openRequest).toHaveBeenCalledWith('POST', '/kshvi/exercises/ex1/sessions/s-debrief/command/debrief/open');
+    expect(await screen.findByText(/Разбор открыт комнате/)).toBeTruthy();
+    cleanup();
+    render(<DebriefFacilitator exerciseId="ex1" sessionId="s-debrief" canReadTruth={false} />);
+    expect(screen.queryByRole('button', { name: 'Открыть разбор комнате' })).toBeNull();
+  });
+  it('бой идёт: сообщение вместо разбора', async () => {
+    mockDebrief(409, 'session_not_completed');
+    render(<DebriefFacilitator exerciseId="ex1" sessionId="s-debrief" canReadTruth />);
+    expect(await screen.findByText('Бой ещё идёт: разбор откроется после завершения')).toBeTruthy();
   });
 });

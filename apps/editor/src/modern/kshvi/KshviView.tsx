@@ -23,6 +23,7 @@ import type { PreparationStep } from './preparation/preparation-steps';
 import { ConductWorkspace } from './conduct/ConductWorkspace';
 import { ReplayWorkspace } from './replay/ReplayWorkspace';
 import { ReviewWorkspace } from './assessment/ReviewWorkspace';
+import { DebriefFacilitator } from './command/debrief/DebriefFacilitator';
 import { ArchiveWorkspace } from './archive/ArchiveWorkspace';
 import { AdminWorkspace } from './admin/AdminWorkspace';
 import { BrowserExpositionApp } from './exposition/browser-entry';
@@ -401,6 +402,10 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
       return () => { current = false; };
     }
     if (activeTab === 'review' && session && selectedExercise) {
+      if (session.commandMode) {
+        setSectionLoading(false);
+        return;
+      }
       let current = true;
       setSectionLoading(true);
       const scope = can('TRUTH_READ') ? 'GENERAL' : 'PRIVATE';
@@ -835,11 +840,21 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
       }}
       onTrace={eventId => setNotice(`Запрошены серверные причинные связи события ${eventId}`)}
     /> : !sectionLoading && <section><h2>Реплей</h2><p>Завершите команду в официальном сеансе и откройте сохранённую серверную проекцию.</p></section>)}
-    {activeTab === 'review' && (debrief && session ? <ReviewWorkspace
-      debrief={debrief} canApprove={can('TRUTH_READ') && (role === 'LEADER' || role === 'DIRECTOR')}
-      onApprove={value => void approveAssessment(value)}
-      onArchive={session.state === 'COMPLETED' && can('exercise:archive') && can('archive.export') ? () => void archiveCompleted() : undefined}
-    /> : !sectionLoading && <section><h2>Разбор</h2><p>Материалы появятся после официального сеанса. Общий разбор доступен по серверному полномочию.</p></section>)}
+    {activeTab === 'review' && (session && selectedExercise
+      ? (session.commandMode
+        ? <DebriefFacilitator
+          exerciseId={selectedExercise.id}
+          sessionId={session.id}
+          canReadTruth={can('TRUTH_READ')}
+        />
+        : debrief
+          ? <ReviewWorkspace
+            debrief={debrief} canApprove={can('TRUTH_READ') && (role === 'LEADER' || role === 'DIRECTOR')}
+            onApprove={value => void approveAssessment(value)}
+            onArchive={session.state === 'COMPLETED' && can('exercise:archive') && can('archive.export') ? () => void archiveCompleted() : undefined}
+          />
+          : !sectionLoading && <section><h2>Разбор</h2><p>Материалы появятся после официального сеанса. Общий разбор доступен по серверному полномочию.</p></section>)
+      : !sectionLoading && <section><h2>Разбор</h2><p>Материалы появятся после официального сеанса. Общий разбор доступен по серверному полномочию.</p></section>)}
     {activeTab === 'exposition' && (exposition?.session && exposition.projection ? <BrowserExpositionApp key={exposition.session.sessionId} initialSession={exposition.session} initialProjection={exposition.projection} />
       : !sectionLoading && <section><h2>Экспозиция</h2><p>{exposition ? 'Сервер вернул неполную экспозиционную проекцию; показ не запущен.' : 'Сначала сформируйте архив завершённого официального сеанса в разборе.'}</p></section>)}
     {activeTab === 'admin' && canAdmin && (adminOverview ? <AdminWorkspace overview={adminOverview}
