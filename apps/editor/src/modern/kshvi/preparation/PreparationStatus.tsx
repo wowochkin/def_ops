@@ -30,7 +30,7 @@ export function preparationStepStates(
   if (!draft) {
     return {
       environment: 'UNAVAILABLE', initialMap: 'UNAVAILABLE', forces: 'UNAVAILABLE', events: 'UNAVAILABLE',
-      readiness: 'UNAVAILABLE', command: 'UNAVAILABLE', launch,
+      command: 'UNAVAILABLE', launch,
     };
   }
   return {
@@ -38,7 +38,6 @@ export function preparationStepStates(
     initialMap: draft.initialMap || ['MAPPED', 'APPROVED'].includes(draft.initialMapStatus) ? 'DATA_PRESENT' : 'NOT_STARTED',
     forces: draft.forces.length || draft.equipment.length || draft.formation || draft.logistics ? 'DATA_PRESENT' : 'NOT_STARTED',
     events: draft.autonomy ? 'DATA_PRESENT' : 'NOT_STARTED',
-    readiness: draft.readinessStage || draft.readinessStates.length ? 'DATA_PRESENT' : 'NOT_STARTED',
     command: commandStepState(draft),
     launch,
   };

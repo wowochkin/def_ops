@@ -9,7 +9,6 @@ import { preparationSteps, stepIndex, type PreparationStep } from './preparation
 import { usePreparationDraft } from './usePreparationDraft';
 import { ForcesStep } from './ForcesStep';
 import { EventsWorkspace } from './EventsWorkspace';
-import { ReadinessWorkspace } from './ReadinessWorkspace';
 import { LaunchChecklist } from './LaunchChecklist';
 import { CommandScenarioStep } from './command/CommandScenarioStep';
 import type { LaunchCommand } from './launch-labels';
@@ -204,6 +203,7 @@ type WorkspaceProps = {
   draft?: PreparationDraft | null;
   confirmedDraft?: PreparationDraft | null;
   role?: string;
+  /** Сохранён для совместимости вызовов; шагам подготовки сейчас не нужен. */
   userId?: string;
   onCard?(card: ExerciseCard): void;
   initialStep?: PreparationStep;
@@ -221,7 +221,7 @@ type WorkspaceProps = {
 };
 
 export function PreparationWorkspace({
-  card, client, draft = null, confirmedDraft = null, role = '', userId = '', onCard, initialStep = 'environment',
+  card, client, draft = null, confirmedDraft = null, role = '', onCard, initialStep = 'environment',
   dirty = false, saving = false, environment, feedback, onSave, onStartOfficial, onLaunchAction, onValidate, launchLocked = false, onDraftChange, onStepChange,
 }: WorkspaceProps) {
   const [step, setStep] = useState(initialStep);
@@ -268,9 +268,6 @@ export function PreparationWorkspace({
       {step === 'events' && draft && card && client && onCard
         ? <EventsWorkspace card={card} draft={draft} client={client} onCard={onCard} onDraftChange={onDraftChange} />
         : step === 'events' && <p className="preparation-empty">Для работы с событиями требуется серверное подключение.</p>}
-      {step === 'readiness' && draft && card && client && onCard
-        ? <ReadinessWorkspace card={card} draft={draft} client={client} actorId={userId} onCard={onCard} />
-        : step === 'readiness' && <p className="preparation-empty">Для работы с готовностью требуется серверное подключение.</p>}
       {step === 'command' && draft && onDraftChange
         ? <CommandScenarioStep draft={draft} onChange={onDraftChange} disabled={saving} />
         : step === 'command' && <p className="preparation-empty">Черновик недоступен для редактирования проведения.</p>}

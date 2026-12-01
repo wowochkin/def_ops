@@ -6,8 +6,9 @@ import type { StaffAreaId } from '../command-scenario';
 import type { OperationEvent, OperationState, OperationSystem, StepContext } from '../operation/types';
 import { areaLoadWeights } from './area-load';
 import { COMMAND_FLOW } from './coefficients';
-import { applyOperationEvent, buildEventChanges, pickEventUnit } from './event-apply';
-import { AREA_EVENT_CATEGORY, buildCommandEventTemplates } from './event-templates';
+import { AREA_MARK, applyOperationEvent, buildEventChanges, pickEventUnit } from './event-apply';
+import { autonomousIncident, pruneAutonomousIncidents } from './autonomous-impact';
+import { AREA_EVENT_CATEGORY, autonomousImpactOf, buildCommandEventTemplates } from './event-templates';
 import { ensureFlow } from './flow-state';
 import { commandModeProfile, escalationIntensityAt, reactionFactor } from './profile';
 import type { EventSeverity } from './types';
@@ -58,9 +59,36 @@ function applyCreatedEvent(
   const areaId = created.target.areaId as StaffAreaId;
   const sideId = created.target.sideId;
   const severity = severityFromCost(template?.severity.cost ?? 1);
+  const at = eventOperationalAt(state.clock.startAt, intervalStartSecond, created.eventId);
+  const impact = autonomousImpactOf(created.templateId);
+  const incident = impact ? autonomousIncident(state, { eventId: created.eventId, sideId, area: areaId, impact, at }) : null;
+  if (incident) {
+    // Воздействие на местности: запись ставится в очередь вводных и срабатывает тем же кодом в этом же шаге.
+    const event: OperationEvent = {
+      id: created.eventId,
+      kind: created.templateId,
+      at,
+      sideIds: [sideId],
+      payload: {
+        eventId: created.eventId, kind: created.templateId, areaId, severity, affectedUnitIds: [],
+        templateId: created.templateId, parameters: created.parameters, traceHash,
+        incidentKind: incident.incidentKind, incidentId: incident.id, point: incident.point,
+      },
+      tick: state.clock.tick,
+      templateId: created.templateId,
+      areaId,
+      directionId: null,
+      severity,
+      affectedUnitIds: [],
+      changes: [],
+      mark: { layer: AREA_MARK[areaId].layer, position: [incident.point[0], incident.point[1]], radiusKm: AREA_MARK[areaId].radiusKm, label: template?.title ?? created.templateId },
+      causeEventIds: [...created.causeEventIds],
+    };
+    const queued: OperationState = { ...state, modernWar: { ...state.modernWar!, scripted: [...pruneAutonomousIncidents(state.modernWar!.scripted, at), incident] } };
+    return applyOperationEvent(queued, event);
+  }
   const unit = pickEventUnit(state, sideId, areaId, created.eventId);
   const built = unit ? buildEventChanges(unit, template!, created.parameters) : { changes: [], mark: null };
-  const at = eventOperationalAt(state.clock.startAt, intervalStartSecond, created.eventId);
   const basePayload: Record<string, unknown> = {
     eventId: created.eventId,
     kind: created.templateId,

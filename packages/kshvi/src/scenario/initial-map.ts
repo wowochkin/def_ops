@@ -72,6 +72,8 @@ export type MapMarker = Readonly<{
   symbol: MapSymbolUse;
   /** Куда перетащили подпись. Пока пусто, подпись стоит рядом со знаком. */
   captionAt?: Position;
+  /** Куда перетащили флажок района. Пока пусто, флажок стоит внутри области. */
+  flagAt?: Position;
   loadTonnes?: number;
   crossingCapacityTonnes?: number;
   speedKph?: number;
@@ -227,7 +229,13 @@ export function shiftInitialMapMarkers(map: InitialSituationMap, markerIds: read
     if (!selected.has(item.id) && linkedSelected) throw new Error('GROUP_SHIFT_LINKS');
   }
   const shifted = map.markers.map(item => selected.has(item.id) && item.geometry
-    ? { ...item, revision: item.revision + 1, geometry: shiftGeometry(item.geometry, delta) }
+    ? {
+      ...item,
+      revision: item.revision + 1,
+      geometry: shiftGeometry(item.geometry, delta),
+      ...(item.captionAt ? { captionAt: [item.captionAt[0] + delta.lon, item.captionAt[1] + delta.lat] as Position } : {}),
+      ...(item.flagAt ? { flagAt: [item.flagAt[0] + delta.lon, item.flagAt[1] + delta.lat] as Position } : {}),
+    }
     : item);
   const issues = shifted.flatMap(marker => markerErrors(map, marker, options));
   if (issues.length) throw new Error(issues.map(issue => issue.code).join(', '));

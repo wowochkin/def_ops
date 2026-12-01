@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import { addInitialMapMarker, type InitialSituationMap, type MapMarker, type Position } from '../../../../../../packages/kshvi/src/scenario/initial-map';
+import { addInitialMapMarker, type InitialSituationMap, type MapMarker, type MapSymbolUse, type Position } from '../../../../../../packages/kshvi/src/scenario/initial-map';
 import { DateTimeField } from '../../DateTimeField';
 import { defaultMapReferenceZoom, markerDisplayTitle } from './map-forces-sync';
 import { isStaffMapBannerId } from './staff-map-banners';
@@ -22,6 +22,18 @@ type TacticalIncidentPreset = Readonly<{
   defaultEffect: string;
   severity: 'Лёгкая' | 'Средняя' | 'Тяжёлая';
   blocksRoute?: boolean;
+  /** Знак из библиотеки условных знаков, которым вводная наносится на карту. */
+  sign: TacticalIncidentSign;
+}>;
+
+type TacticalIncidentSign = Readonly<{
+  id: string;
+  sourceDocument: string;
+  sourcePage: number;
+  /** Надписи образца: одна получает время и дату вводной, остальные убираются. */
+  inscriptionIds: readonly string[];
+  /** Надпись под время и дату; по умолчанию первая. */
+  stampId?: string;
 }>;
 
 export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
@@ -31,6 +43,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Артобстрел района сосредоточения (152-мм / РСЗО)',
     defaultEffect: 'Потери до 5–8% техники, укрытие личного состава, задержка выдвижения на 45 мин',
     severity: 'Средняя',
+    sign: { id: 'source-110-1', sourceDocument: '04 СВ.doc', sourcePage: 3, inscriptionIds: ['inscription-1'] },
   },
   {
     kind: 'MINING',
@@ -39,6 +52,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     defaultEffect: 'Участок перекрыт ПТМ; требуется инженерная разведка и проделывание прохода (УР-77 / ИМР)',
     severity: 'Средняя',
     blocksRoute: true,
+    sign: { id: 'source-302-1', sourceDocument: '0906Инженер. обесп..doc', sourcePage: 2, inscriptionIds: ['inscription-1'] },
   },
   {
     kind: 'DRONE_SWARM',
@@ -46,6 +60,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Массированный налёт ударных и FPV-дронов',
     defaultEffect: 'Угроза колоннам и открытым стоянкам техники; перевод расчётов ПВО и постов ВН в готовность № 1',
     severity: 'Средняя',
+    sign: { id: 'source-133-5', sourceDocument: '05 ВВС.doc', sourcePage: 1, inscriptionIds: [] },
   },
   {
     kind: 'BRIDGE_DEMOLITION',
@@ -54,6 +69,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     defaultEffect: 'Основной мост разрушен; перенаправление колонн снабжения в обход или наведение ПП-2005',
     severity: 'Тяжёлая',
     blocksRoute: true,
+    sign: { id: 'source-294-1', sourceDocument: '0906Инженер. обесп..doc', sourcePage: 2, inscriptionIds: [] },
   },
   {
     kind: 'MISSILE_STRIKE',
@@ -61,6 +77,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Ракетный удар по пункту управления / полевому складу',
     defaultEffect: 'Нарушение работы основного КП или потеря до 25% запасов ГСМ; переход на запасной КП',
     severity: 'Тяжёлая',
+    sign: { id: 'source-105-1', sourceDocument: '04 СВ.doc', sourcePage: 3, inscriptionIds: ['inscription-1', 'inscription-2', 'inscription-3', 'inscription-4'], stampId: 'inscription-2' },
   },
   {
     kind: 'EW_JAMMING',
@@ -68,6 +85,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Подавление радиосвязи УКВ и спутниковой навигации',
     defaultEffect: 'Потеря открытых радиосетей и ГНСС в полосе бригады на 1,5 ч; переход на резервные частоты и проводную связь',
     severity: 'Средняя',
+    sign: { id: 'source-230-1', sourceDocument: '0903 РЭБ.doc', sourcePage: 1, inscriptionIds: ['inscription-1'] },
   },
   {
     kind: 'SABOTAGE_AMBUSH',
@@ -75,6 +93,7 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Выход ДРГ и огневая засада на пути подвоза',
     defaultEffect: 'Остановка тыловой колонны, бой охранения, запрос резерва для зачистки участка',
     severity: 'Средняя',
+    sign: { id: 'source-190-2', sourceDocument: '0901Разведка.doc', sourcePage: 1, inscriptionIds: ['inscription-1', 'inscription-2'], stampId: 'inscription-2' },
   },
   {
     kind: 'SMOKE_CBRN',
@@ -82,16 +101,60 @@ export const TACTICAL_INCIDENT_PRESETS: readonly TacticalIncidentPreset[] = [
     title: 'Участок задымления / аэрозольного и химического заражения',
     defaultEffect: 'Снижение скорости движения на 40%, действия личного состава в средствах защиты',
     severity: 'Лёгкая',
+    sign: { id: 'source-338-1', sourceDocument: '0907РХБЗ.doc', sourcePage: 2, inscriptionIds: ['inscription-1', 'inscription-2', 'inscription-3'], stampId: 'inscription-2' },
   },
 ];
 
 const SOURCE_PREFIX = 'tactical-event:';
+const SIGN_VERSION = '3.0.0';
+const SIGN_SCALE = 0.5;
+
+/** Время и дата вводной в принятой на картах записи: «06.00 03.09». */
+export function tacticalIncidentStamp(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const date = new Date(ts);
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${two(date.getUTCHours())}.${two(date.getUTCMinutes())} ${two(date.getUTCDate())}.${two(date.getUTCMonth() + 1)}`;
+}
+
+/** Знак вводной на карте: свой для каждого вида воздействия, из библиотеки условных знаков. */
+export function tacticalIncidentSymbol(kind: TacticalIncidentKind, input: Readonly<{
+  sideId: string;
+  referenceZoom: number;
+  triggerAt: string;
+  title: string;
+  targetLabel: string;
+  severity: string;
+  blockedRouteId?: string;
+}>): MapSymbolUse {
+  const preset = TACTICAL_INCIDENT_PRESETS.find(item => item.kind === kind) ?? TACTICAL_INCIDENT_PRESETS[0]!;
+  const stamp = tacticalIncidentStamp(input.triggerAt);
+  return {
+    id: preset.sign.id,
+    version: SIGN_VERSION,
+    sideId: input.sideId,
+    status: 'APPROVED',
+    sourceDocument: preset.sign.sourceDocument,
+    sourcePage: preset.sign.sourcePage,
+    referenceZoom: input.referenceZoom,
+    scale: SIGN_SCALE,
+    labels: {
+      ...Object.fromEntries(preset.sign.inscriptionIds.map(id => [id, id === (preset.sign.stampId ?? preset.sign.inscriptionIds[0]) ? stamp : ''])),
+      title: input.title.slice(0, 60),
+      target: input.targetLabel.slice(0, 60),
+      severity: input.severity,
+      ...(input.blockedRouteId ? { blockedRouteId: input.blockedRouteId } : {}),
+    },
+  };
+}
 
 type TargetOption = Readonly<{
   id: string;
   label: string;
   isRoute: boolean;
   point: Position | null;
+  sideId: string | null;
 }>;
 
 function extractPoint(marker: MapMarker): Position | null {
@@ -119,6 +182,7 @@ function collectTargetOptions(draft: PreparationDraft): readonly TargetOption[] 
       label: `${prefix}: ${markerDisplayTitle(draft, marker.id)}`,
       isRoute,
       point: extractPoint(marker),
+      sideId: marker.sideId ?? null,
     });
   }
   for (const force of draft.forces) {
@@ -131,6 +195,7 @@ function collectTargetOptions(draft: PreparationDraft): readonly TargetOption[] 
       label: `Подразделение: ${force.identity.type}`,
       isRoute: false,
       point,
+      sideId: force.identity.sideId ?? null,
     });
   }
   return options;
@@ -165,6 +230,8 @@ export function TacticalEventsPlanner({
   const [targetId, setTargetId] = useState(targets[0]?.id ?? '');
   const [triggerAt, setTriggerAt] = useState(() => new Date(Date.parse(draft.updatedAt) + 2 * 3600000).toISOString());
   const [blockRoute, setBlockRoute] = useState(false);
+  const sides = draft.sides ?? draft.initialMap?.sides ?? [];
+  const [actorSideChoice, setActorSideChoice] = useState('');
   const [localIncidents, setLocalIncidents] = useState<readonly Readonly<{
     id: string;
     kind: TacticalIncidentKind;
@@ -202,6 +269,9 @@ export function TacticalEventsPlanner({
     }));
 
   const activeTarget = targets.find(item => item.id === targetId);
+  // Воздействие наносит противник цели; руководитель может выбрать сторону сам.
+  const opponentOfTarget = sides.find(side => activeTarget?.sideId && side.id !== activeTarget.sideId)?.id;
+  const actorSideId = actorSideChoice || opponentOfTarget || sides[0]?.id || 'red';
 
   function choosePreset(preset: TacticalIncidentPreset) {
     setSelectedKind(preset.kind);
@@ -247,7 +317,7 @@ export function TacticalEventsPlanner({
       Number(((s + n) / 2).toFixed(5)),
     ];
     const coords = chosenTarget?.point ?? fallbackPoint;
-    const sideId = map.sides?.[0]?.id ?? 'red';
+    const sideId = actorSideId;
     const linkedMarkerId = targetId.startsWith('marker:') ? targetId.slice('marker:'.length) : undefined;
     const linkedForceId = targetId.startsWith('force:') ? targetId.slice('force:'.length) : undefined;
 
@@ -273,22 +343,16 @@ export function TacticalEventsPlanner({
         ...(linkedMarkerId ? { linkedMarkerIds: [linkedMarkerId] } : {}),
       },
       sideId,
-      symbol: {
-        id: 'source-3-1',
-        version: '1',
+      symbol: tacticalIncidentSymbol(selectedKind, {
         sideId,
-        status: 'APPROVED',
-        sourceDocument: 'Журнал вводных руководителя учения',
-        sourcePage: 1,
         referenceZoom: defaultMapReferenceZoom(map.bounds),
-        scale: 0.85,
-        labels: {
-          title: title.trim().slice(0, 60),
-          target: targetLabel.slice(0, 60),
-          severity,
-          ...(blockRoute && linkedMarkerId ? { blockedRouteId: linkedMarkerId } : {}),
-        },
-      },
+        triggerAt: triggerAt || map.initialOperationalAt,
+        title: title.trim(),
+        targetLabel,
+        severity,
+        ...(blockRoute && linkedMarkerId ? { blockedRouteId: linkedMarkerId } : {}),
+      }),
+      ...(blockRoute && linkedMarkerId ? { passable: false } : {}),
     };
 
     try {
@@ -357,6 +421,11 @@ export function TacticalEventsPlanner({
             value={triggerAt.slice(0, 16)}
             onChange={value => setTriggerAt(value ? `${value}:00Z` : '')}
           />
+          {sides.length > 1 && <label>Кто наносит воздействие
+            <select value={actorSideId} onChange={event => setActorSideChoice(event.target.value)}>
+              {sides.map(side => <option key={side.id} value={side.id}>{side.name}</option>)}
+            </select>
+          </label>}
           <label>Тяжесть последствий
             <select value={severity} onChange={event => setSeverity(event.target.value as 'Лёгкая' | 'Средняя' | 'Тяжёлая')}>
               <option value="Лёгкая">Лёгкая (локальная задержка)</option>

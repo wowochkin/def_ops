@@ -68,9 +68,6 @@ export function preparationDraftCompleteness(draft: PreparationDraft): Readonly<
     !!draft.formation,
     !!(draft.logistics?.requests?.length),
     !!draft.autonomy,
-    !!draft.readinessStage
-      && draft.readinessStates.length > 0
-      && draft.readinessStates.every(state => state.status === 'READY' || (state.authorizations?.length ?? 0) > 0),
   ];
   const passed = checks.filter(Boolean).length;
   return { ready: passed === checks.length, passed, total: checks.length };
@@ -231,6 +228,7 @@ const marker = object({
   loadTonnes: optional(nonnegative), crossingCapacityTonnes: optional(nonnegative), speedKph: optional(nonnegative), crossingMinutes: optional(nonnegative), passable: optional(boolean),
   routeId: optional(nullable(id)), offRoadJustification: optional(string), geometryRequired: optional(boolean),
   captionAt: optional(position),
+  flagAt: optional(position),
 });
 const side = object({ id, name: id, country: optional(nullable(id)), color: oneOf('red', 'blue') });
 const initialMap = object({

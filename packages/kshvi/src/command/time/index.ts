@@ -3,8 +3,12 @@ export { areaLoadWeights } from './area-load';
 export {
   AREA_EVENT_CATEGORY,
   AREA_UNIT_SERVICES,
+  autonomousImpactOf,
   buildCommandEventTemplates,
+  COMMAND_EVENT_KINDS,
 } from './event-templates';
+export type { AutonomousImpact } from './event-templates';
+export { autonomousIncident } from './autonomous-impact';
 export {
   applyOperationEvent,
   buildEventChanges,

@@ -4037,6 +4037,29 @@
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-flow-impacts",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/time/coefficients.ts",
+      "title": "Автономные воздействия на местности в проведении КШВИ (учебное допущение)",
+      "description": "Перерыв между воздействиями одного вида по одной стороне, срок минного поля автономного минирования, срок хранения записей о воздействиях.",
+      "source": "Учебное допущение FLOW-COMMAND-V1",
+      "parameters": {
+        "cooldownHours": {
+          "ARTILLERY_STRIKE": 2,
+          "DRONE_SWARM": 2,
+          "EW_JAMMING": 3,
+          "SABOTAGE_AMBUSH": 6,
+          "SMOKE_CBRN": 12,
+          "MINING": 12,
+          "MISSILE_STRIKE": 24,
+          "BRIDGE_DEMOLITION": 48
+        },
+        "minefieldHours": 24,
+        "retentionHours": 48
+      },
+      "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-flow-reports",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/time/coefficients.ts",

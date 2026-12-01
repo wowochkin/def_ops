@@ -8,7 +8,7 @@ import type { EventMapMark, EventUnitChange } from './types';
 
 const COMMS_RANK: Record<CommsState, number> = { CONNECTED: 0, DEGRADED: 1, LOST: 2 };
 
-const AREA_MARK: Readonly<Record<StaffAreaId, Readonly<{ layer: EventMapMark['layer']; radiusKm: number }>>> = {
+export const AREA_MARK: Readonly<Record<StaffAreaId, Readonly<{ layer: EventMapMark['layer']; radiusKm: number }>>> = {
   DIRECTIONS: { layer: 'FORCES', radiusKm: 5 },
   INTELLIGENCE: { layer: 'RECON', radiusKm: 10 },
   FIRES: { layer: 'STRIKES', radiusKm: 5 },

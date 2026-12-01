@@ -70,7 +70,7 @@ export function createZoomProjection(zoom: number): MapProjection {
 export function mapScaledSizeExpr(base: number, minVal: number, maxVal: number, defaultZoomFactor = Math.pow(2, -9)): ExpressionSpecification {
   const stops: unknown[] = [];
   for (let z = 2; z <= 20; z += 1) {
-    stops.push(z, ['min', maxVal, ['max', minVal, ['*', base * Math.pow(2, z), ['coalesce', ['get', 'zoomFactor'], defaultZoomFactor]]]]);
+    stops.push(z, ['min', ['coalesce', ['get', 'sizeCeil'], maxVal], ['max', ['coalesce', ['get', 'sizeFloor'], minVal], ['*', base * Math.pow(2, z), ['coalesce', ['get', 'zoomFactor'], defaultZoomFactor]]]]);
   }
   return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 }
@@ -84,6 +84,7 @@ export function buildInitialMarkerStyleLayers(
   const sideColor: ExpressionSpecification = ['match', ['get', 'sideId'], 'red', '#b42318', 'blue', '#175cd3', '#475467'];
   const signColor: ExpressionSpecification = ['case', ['has', 'stroke'], ['get', 'stroke'], sideColor];
   const lineWidthExpr = mapScaledSizeExpr(2, 0.7, 14, defaultZoomFactor);
+  const areaLineWidthExpr = mapScaledSizeExpr(1.15, 0.7, 2.2, defaultZoomFactor);
   const iconSizeExpr = mapScaledSizeExpr(1, 0.05, 20, defaultZoomFactor);
   const circleRadiusExpr = mapScaledSizeExpr(7, 1.5, 80, defaultZoomFactor);
   const textSizeExpr = mapScaledSizeExpr(13, 10, 20, defaultZoomFactor);
@@ -193,7 +194,7 @@ export function buildInitialMarkerStyleLayers(
       source: 'kshvi-initial-markers',
       filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'dash']], ['!', ['has', 'bare']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': signColor, 'line-width': lineWidthExpr },
+      paint: { 'line-color': signColor, 'line-width': areaLineWidthExpr },
     },
     {
       id: 'kshvi-initial-hit-lines',
@@ -697,12 +698,6 @@ export function buildCrossArrowsAlongLine(
     );
   }
   return features;
-}
-
-function shiftPointPixels(canvas: MapProjection, at: readonly [number, number], dx: number, dy: number): [number, number] {
-  const p = canvas.project(at as [number, number]);
-  const moved = canvas.unproject([p.x + dx, p.y + dy]);
-  return [moved.lng, moved.lat];
 }
 
 /** Строит геометрически изменяемые и вращаемые элементы площадных тактических знаков (56.1, 57.1, 328.1, 40.*, 62.1, 202.1, 392.*). */
@@ -1238,6 +1233,17 @@ export function mapCaption(marker: { name?: string | null; symbol: { labels?: Re
   return name.length > 0 && name.length <= 48 ? name : '';
 }
 
+/** Подпись на карте. Своя надпись, даже пустая, не подменяется образцом из каталога. */
+export function placedCaption(
+  marker: { name?: string | null; symbol: { labels?: Readonly<Record<string, string>> } },
+  sample: string,
+  suppressCenterBadges = false,
+): string {
+  const own = mapCaption(marker, suppressCenterBadges);
+  const wroteLabels = marker.symbol.labels != null && Object.keys(marker.symbol.labels).length > 0;
+  return wroteLabels || suppressCenterBadges ? own : (own || sample);
+}
+
 export function annotationFont(style: StyleSpecification): string[] | null {
   if (!style.glyphs) return null;
   for (const layer of style.layers) {
@@ -1501,7 +1507,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
         const properties = {
           id: marker.id, markerId: marker.id, name: marker.name ?? marker.id,
           // У точечных знаков с fullIcon внутренние надписи уже врисованы в SVG-иконку — не дублируем их поверх знака!
-          caption: isPointWithFullIcon ? '' : (mapCaption(marker, suppressCenterBadges) || inscribed),
+          caption: isPointWithFullIcon ? '' : placedCaption(marker, inscribed, suppressCenterBadges),
           kind: marker.kind, sideId: marker.sideId,
           scale,
           ...(geometry.type === 'Point' && rotation ? { rotate: rotation } : {}),
@@ -1512,18 +1518,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
           ...(isPointWithFullIcon ? { icon: fullIcon } : {}),
         };
         const feature = { type: 'Feature' as const, geometry, properties };
-        if (isPointWithFullIcon) {
-          if (!customOnlyCaption) return [feature];
-          const labelPos = marker.captionAt ?? shiftPointPixels(markerProj, geometry.coordinates as [number, number], 0, (iconSize.height * 0.52 + 10) * scale);
-          return [
-            feature,
-            {
-              type: 'Feature' as const,
-              geometry: { type: 'Point' as const, coordinates: labelPos },
-              properties: { id: marker.id, markerId: marker.id, caption: customOnlyCaption, labelAnchor: 1, scale },
-            },
-          ];
-        }
+        if (isPointWithFullIcon) return [feature];
         const coordinates = geometry.type === 'LineString' ? geometry.coordinates : geometry.type === 'Polygon' ? geometry.coordinates[0] : undefined;
         const closed = !!coordinates && coordinates.length > 2 && coordinates[0]![0] === coordinates.at(-1)![0] && coordinates[0]![1] === coordinates.at(-1)![1];
 
@@ -1543,11 +1538,24 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
                 properties: { id: marker.id, markerId: marker.id, caption: '', icon: vtxId, scale },
               }))
               : [];
-            const centerPos = polygonCenter(coordinates as (readonly [number, number])[]);
+            const ringPoints = coordinates as (readonly [number, number])[];
+            const centerPos = polygonCenter(ringPoints);
+            const lons = ringPoints.map(point => point[0]);
+            const areaWidthDeg = Math.max(...lons) - Math.min(...lons);
+            const pxPerDeg = (512 * Math.pow(2, refZoom)) / 360;
+            const areaWidthPx = Math.max(areaWidthDeg * pxPerDeg, 1);
+            // В образце флажок — около четверти ширины района и растёт вместе с ним, а не отдельной картинкой.
+            const interiorImage = intReady ? canvas.getImage(intId) : null;
+            const interiorWidth = interiorImage ? interiorImage.data.width / (interiorImage.pixelRatio || 1) : 40;
+            const flagScale = Math.min(scale, (areaWidthPx * 0.22) / Math.max(interiorWidth, 40));
+            const lats = ringPoints.map(point => point[1]);
+            const minLat = Math.min(...lats);
+            const maxLat = Math.max(...lats);
+            const flagAt = marker.flagAt ?? [centerPos[0], minLat + (maxLat - minLat) * 0.72];
             const interiorFeatures = intReady ? [{
               type: 'Feature' as const,
-              geometry: { type: 'Point' as const, coordinates: centerPos },
-              properties: { id: marker.id, markerId: marker.id, caption: '', icon: intId, scale, rotate: rotation },
+              geometry: { type: 'Point' as const, coordinates: flagAt },
+              properties: { id: marker.id, markerId: marker.id, caption: '', icon: intId, scale: flagScale, rotate: rotation, flagAnchor: 1 },
             }] : [];
             const customBadge = areaPattern?.edgeBadgeText
               ? (Object.values(marker.symbol.labels ?? {}).map(v => v.trim()).find(Boolean) ?? areaPattern.edgeBadgeText)
@@ -1576,9 +1584,9 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
                 markerId: marker.id,
                 caption: properties.caption,
                 labelAnchor: 1,
-                ...(intReady && !marker.captionAt ? { belowIcon: 1 } : {}),
-                scale,
-                stroke: strokeColor,
+                scale: Math.min(scale, (areaWidthPx * 0.16) / 13),
+                sizeFloor: 0,
+                sizeCeil: 400,
               },
             }] : [];
             return [baseAreaFeature, ...hatchFeatures, ...tactical.extraFeatures, ...vertexFeatures, ...interiorFeatures, ...areaLabelFeatures];
@@ -1594,12 +1602,18 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
           const rotate = rotation || (anchor && geometry.type === 'LineString' && iconSize.width >= iconSize.height * 1.25
             ? uprightAngle(anchor.angle)
             : 0);
+          let iconScale = scale;
+          if (geometry.type === 'Polygon') {
+            const lons = (coordinates as (readonly [number, number])[]).map(point => point[0]);
+            const areaWidthPx = (Math.max(...lons) - Math.min(...lons)) * (512 * Math.pow(2, refZoom)) / 360;
+            iconScale = Math.min(scale, Math.max(areaWidthPx * 0.6, 1) / Math.max(iconSize.width, 1));
+          }
           return [
             { ...feature, properties: { ...properties, bare: 1, caption: '' } },
             ...(anchor ? [{
               type: 'Feature' as const,
               geometry: { type: 'Point' as const, coordinates: anchor.at },
-              properties: { id: marker.id, markerId: marker.id, caption: '', icon: fullIcon, scale, rotate },
+              properties: { id: marker.id, markerId: marker.id, caption: '', icon: fullIcon, scale: iconScale, rotate },
             }] : []),
             ...(customOnlyCaption && anchor ? [{
               type: 'Feature' as const,
@@ -1922,6 +1936,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
       }),
     } as unknown as GeoJSON.GeoJSON;
     const lineWidthExpr = mapScaledSizeExpr(2, 0.7, 14, defaultZoomFactor);
+    const areaLineWidthExpr = mapScaledSizeExpr(1.15, 0.7, 2.2, defaultZoomFactor);
     const iconSizeExpr = mapScaledSizeExpr(1, 0.05, 20, defaultZoomFactor);
     const circleRadiusExpr = mapScaledSizeExpr(7, 1.5, 80, defaultZoomFactor);
     const textSizeExpr = mapScaledSizeExpr(13, 3, 64, defaultZoomFactor);
@@ -2022,7 +2037,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
       if (canvas.getLayer('kshvi-initial-area-icons')) canvas.removeLayer('kshvi-initial-area-icons');
       if (canvas.getLayer('kshvi-initial-area-outlines')) {
         canvas.setFilter('kshvi-initial-area-outlines', ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'dash']], ['!', ['has', 'bare']]] );
-        canvas.setPaintProperty('kshvi-initial-area-outlines', 'line-width', lineWidthExpr);
+        canvas.setPaintProperty('kshvi-initial-area-outlines', 'line-width', areaLineWidthExpr);
       }
       if (canvas.getLayer('kshvi-initial-lines')) {
         canvas.setFilter('kshvi-initial-lines', ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['has', 'bare']], ['!', ['has', 'dash']]]);

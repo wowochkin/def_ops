@@ -132,8 +132,8 @@ export function MapObjectInspector({ value, symbol, layers, forces, audiences, s
           opLine1: '1-я строка заголовка операции',
           opLine2: '2-я строка заголовка операции',
           opDates: 'Даты / период операции (3-я строка)',
-          frontTitle: 'Наименование фронта / объединения (над чертой)',
-          frontUnits: 'Состав объединений и армий (под чертой)',
+          frontTitle: 'Наименование (над чертой)',
+          frontUnits: 'Состав подчинённых (под чертой)',
         };
         const fieldCaption = bannerLabels[inscription.id] ?? `Надпись «${cleanDefault}»`;
         return <div key={inscription.id}>

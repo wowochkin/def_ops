@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { areaSignPattern, getSymbol, lineSignPattern, renderSymbol, sanitizeSampleLabel, signMode, symbolSet } from '@def-ops/tactical-symbols';
+import { renderStaffBannerSvg, STAFF_FRONT_SYMBOL_ID, STAFF_OPERATION_SYMBOL_ID } from '../src/modern/kshvi/preparation/staff-map-banners';
 import {
   buildBracketLineFeatures,
   buildCrossArrowsAlongLine,
@@ -12,6 +13,7 @@ import {
   fitEnvironmentBounds,
   hatchPolygonLines,
   mapCaption,
+  placedCaption,
   paintSvgForSide,
   polygonCenter,
   polygonVertices,
@@ -38,6 +40,42 @@ it('выносит на карту только короткую подпись,
   expect(mapCaption({ name: '5 гв. ТА', symbol })).toBe('5 гв. ТА');
   expect(mapCaption({ name: '', symbol: { labels: { unit: 'Воронежский фронт' } } })).toBe('Воронежский фронт');
   expect(mapCaption({ name: '', symbol: { labels: { 'inscription-1': '1, 2, 3 тд; 3 ТА 4 мсд;5 3 арбр ТА' } } })).toBe('1, 2, 3 тд; 3 ТА 4 мсд;5 3 арбр ТА');
+});
+
+it('пустая своя надпись района не подменяется текстом образца', () => {
+  const sample = '1, 2, 3 тд; 3 ТА 4 мсд;5 3 арбр ТА';
+  expect(placedCaption({
+    name: 'Район расположения (сосредоточения) 38-й общевойсковой армии',
+    symbol: { labels: { 'inscription-1': '' } },
+  }, sample)).toBe('');
+  expect(placedCaption({ name: '67-я гвардейская мотострелковая дивизия', symbol: { labels: { 'inscription-1': '67 гв. мсд' } } }, sample)).toBe('67 гв. мсд');
+  expect(placedCaption({ name: '', symbol: { labels: {} } }, sample)).toBe(sample);
+});
+
+it('длинная надпись остаётся внутри флага и не вылезает исходным кеглем', () => {
+  const definition = getSymbol('source-6-1');
+  const size = symbolRasterSize(definition);
+  const paint = (text: string) => renderSymbol({ ...definition, labels: { 'inscription-1': text } }, size);
+  const font = (svg: string) => Number(/data-inscription="inscription-1"[^>]*font-size="([^"]+)"/.exec(svg)?.[1]);
+  const short = paint('38 ОА');
+  const long = paint('2 А ВВС и ПВО');
+  expect(short).toContain('38 ОА');
+  expect(long).toContain('2 А ВВС и ПВО');
+  expect(font(long)).toBeLessThan(font(short));
+  const stacked = paint('КП\nк исх. 3.9');
+  expect(stacked).toContain('>КП</tspan>');
+  expect(stacked).toContain('>к исх. 3.9</tspan>');
+});
+
+it('титр операции крупнее надписи группировки', () => {
+  const operation = renderStaffBannerSvg(STAFF_OPERATION_SYMBOL_ID, {
+    labels: { opLine1: 'Белгородское направление', opLine2: 'группировка войск «Север»', opDates: '(с 22.11.2026)' },
+  }, false);
+  const grouping = renderStaffBannerSvg(STAFF_FRONT_SYMBOL_ID, {
+    labels: { frontTitle: 'Группировка войск «Север»', frontUnits: '38, 40 А' },
+  }, false);
+  expect(operation.svg).toContain('font-size="46"');
+  expect(operation.height).toBeGreaterThan(grouping.height);
 });
 
 it('показывает область с учётом минимального масштаба векторных тайлов', () => {

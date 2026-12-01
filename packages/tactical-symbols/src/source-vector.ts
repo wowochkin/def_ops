@@ -1361,7 +1361,6 @@ export function areaSignPattern(symbol: {
   }
 
   let interiorCandidates = remainingAfterHatch.filter(el => !shellSet.has(el));
-
   // Зона ответственности за ведение разведки (202.1): одинаковые буквенные отметки («Ф») в разрывах по сторонам контура.
   const sameSideBadges = (symbol.inscriptions ?? []).filter(ins => ins.text.trim().length > 0 && ins.text.trim().length <= 3);
   if (largestShell && sameSideBadges.length >= 3 && new Set(sameSideBadges.map(i => i.text.trim())).size === 1) {
@@ -1434,6 +1433,8 @@ export function areaSignPattern(symbol: {
 
   // Никогда не оставляем пустые белые прямоугольные рамки контура внутри полигона.
   interiorCandidates = interiorCandidates.filter(el => !(isWhiteHex(elementFill(el)) && el.width >= 28 && el.height >= 20));
+  // Длинная черта под образцовой подписью — не флажок района. Полосы самого флажка короче и остаются.
+  interiorCandidates = interiorCandidates.filter(el => Math.min(el.width, el.height) >= 1.5 || Math.max(el.width, el.height) < 40);
   if (patternTiles.length >= 10) {
     // Для заштрихованных зон заграждений и маскировки (236.1, 291.1, 292.1) убираем внешние рамки полосы образца.
     interiorCandidates = interiorCandidates.filter(el => Math.max(el.width, el.height) < 36);
@@ -1557,10 +1558,29 @@ export function renderSourceVector(pageId: string, viewBox: string, options: Sou
     if (indices.some(index => !Number.isInteger(index) || index < 0 || index >= page.elements.length)) throw new Error('Некорректный индекс элемента векторной страницы');
     const replacements = (options.inscriptions ?? []).filter(inscription => Object.hasOwn(options.labels ?? {}, inscription.id) && options.labels?.[inscription.id] !== inscription.text);
     const removed = new Set(replacements.flatMap(inscription => inscription.elements));
+    const viewRight = numbers[0]! + numbers[2]!;
     const replacementText = replacements.map(inscription => {
       const value = options.labels?.[inscription.id];
       if (value === null || value === '') return '';
-      return `<text data-inscription="${escapeXml(inscription.id)}" x="${inscription.x}" y="${inscription.y}" fill="${escapeXml(inscription.fill)}" font-family="${escapeXml(inscription.fontFamily ?? 'sans-serif')}" font-size="${inscription.fontSize}" font-weight="${escapeXml(inscription.fontWeight ?? '400')}" font-style="${escapeXml(inscription.fontStyle ?? 'normal')}">${escapeXml(String(value))}</text>`;
+      const lines = String(value).split('\n').map(line => line.trim()).filter(Boolean);
+      if (!lines.length) return '';
+      const slot = Math.max(inscription.width, viewRight - inscription.x - 1);
+      const fontOf = (line: string) => {
+        let units = 0;
+        for (const ch of line) units += ch === ' ' ? 0.33 : 0.58;
+        const natural = units * inscription.fontSize;
+        return natural > slot && units > 0 ? inscription.fontSize * (slot / natural) : inscription.fontSize;
+      };
+      const attrs = `data-inscription="${escapeXml(inscription.id)}" x="${inscription.x}" y="${inscription.y}" fill="${escapeXml(inscription.fill)}" font-family="${escapeXml(inscription.fontFamily ?? 'sans-serif')}" font-weight="${escapeXml(inscription.fontWeight ?? '400')}" font-style="${escapeXml(inscription.fontStyle ?? 'normal')}"`;
+      if (lines.length === 1) {
+        return `<text ${attrs} font-size="${fontOf(lines[0]!)}">${escapeXml(lines[0]!)}</text>`;
+      }
+      const rows = lines.map((line, index) => {
+        const fontSize = fontOf(line);
+        const dy = index === 0 ? 0 : Number((fontSize * 1.15).toFixed(2));
+        return `<tspan x="${inscription.x}" dy="${dy}" font-size="${fontSize}">${escapeXml(line)}</tspan>`;
+      }).join('');
+      return `<text ${attrs} font-size="${inscription.fontSize}">${rows}</text>`;
     }).join('');
     content = `<defs>${pageDefinitions(page)}</defs>${indices.filter(index => !removed.has(index)).map(index => page.elements[index]!.html).join('')}${replacementText}`;
   }

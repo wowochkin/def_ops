@@ -2,6 +2,7 @@ import type { CatalogEffect } from '../../../../kshvi-events/src/model/event-eff
 import type { EventCategory, EventParameter, EventTemplate } from '../../../../kshvi-events/src/model/event-template';
 import type { CommandUnit } from '../operation/types';
 import type { CommandScenario, StaffAreaId } from '../command-scenario';
+import type { InfrastructureNode, ScriptedIncidentKind } from '../modern-war/types';
 import { COMMAND_FLOW } from './coefficients';
 
 export const AREA_EVENT_CATEGORY: Readonly<Record<StaffAreaId, EventCategory>> = {
@@ -33,33 +34,43 @@ type CommandEventRow = Readonly<{
   kindId: string;
   title: string;
   effects: readonly Readonly<{ kind: EffectKind; min?: number; max?: number; forceContradiction?: boolean }>[];
+  /** Событие происходит на местности как воздействие; effects действуют, только если цели на карте нет. */
+  impact?: AutonomousImpact;
+}>;
+
+export type AutonomousImpact = Readonly<{
+  incidentKind: ScriptedIncidentKind;
+  blocksRoute?: boolean;
+  nodeKinds?: readonly InfrastructureNode['kind'][];
 }>;
 
 const COMMAND_EVENT_ROWS: readonly CommandEventRow[] = [
   { area: 'DIRECTIONS', kindId: 'dir-counterattack', title: 'Контратака противника на направлении', effects: [{ kind: 'P', min: 0.002, max: 0.015 }] },
-  { area: 'DIRECTIONS', kindId: 'dir-ambush', title: 'Засада на колонну', effects: [{ kind: 'E', min: 0.01, max: 0.05 }] },
+  { area: 'DIRECTIONS', kindId: 'dir-ambush', title: 'Засада на колонну', effects: [{ kind: 'E', min: 0.01, max: 0.05 }], impact: { incidentKind: 'SABOTAGE_AMBUSH' } },
   { area: 'DIRECTIONS', kindId: 'dir-flank', title: 'Давление на стык объединений', effects: [{ kind: 'P', min: 0.001, max: 0.008 }] },
   { area: 'INTELLIGENCE', kindId: 'int-contact-lost', title: 'Потеряно наблюдение за противником', effects: [{ kind: 'I' }] },
   { area: 'INTELLIGENCE', kindId: 'int-false-position', title: 'Ложное положение противника в донесениях', effects: [{ kind: 'I', forceContradiction: true }] },
   { area: 'INTELLIGENCE', kindId: 'int-recon-loss', title: 'Потеряна разведывательная группа', effects: [{ kind: 'P', min: 0.001, max: 0.004 }] },
-  { area: 'FIRES', kindId: 'fir-counterbattery', title: 'Ответный огонь по батарее', effects: [{ kind: 'E', min: 0.02, max: 0.1 }] },
+  { area: 'FIRES', kindId: 'fir-counterbattery', title: 'Ответный огонь по батарее', effects: [{ kind: 'E', min: 0.02, max: 0.1 }], impact: { incidentKind: 'ARTILLERY_STRIKE' } },
   { area: 'FIRES', kindId: 'fir-ammo-burn', title: 'Перерасход боеприпасов', effects: [{ kind: 'A', min: 0.05, max: 0.2 }] },
-  { area: 'FIRES', kindId: 'fir-strike-node', title: 'Удар по узлу в глубине', effects: [{ kind: 'P', min: 0.002, max: 0.01 }] },
+  { area: 'FIRES', kindId: 'fir-strike-node', title: 'Удар по узлу в глубине', effects: [{ kind: 'P', min: 0.002, max: 0.01 }], impact: { incidentKind: 'MISSILE_STRIKE' } },
   { area: 'AIR_AND_AIR_DEFENSE', kindId: 'air-raid', title: 'Налёт авиации', effects: [{ kind: 'P', min: 0.001, max: 0.01 }] },
   { area: 'AIR_AND_AIR_DEFENSE', kindId: 'air-ad-gap', title: 'Удар через дыру в ПВО', effects: [{ kind: 'E', min: 0.02, max: 0.08 }] },
   { area: 'AIR_AND_AIR_DEFENSE', kindId: 'air-sortie-loss', title: 'Потеря самолётов на вылете', effects: [{ kind: 'E', min: 0.02, max: 0.06 }] },
-  { area: 'DRONES_AND_EW', kindId: 'ew-comms-jam', title: 'Подавление связи', effects: [{ kind: 'D' }] },
+  { area: 'DRONES_AND_EW', kindId: 'ew-comms-jam', title: 'Подавление связи', effects: [{ kind: 'D' }], impact: { incidentKind: 'EW_JAMMING' } },
   { area: 'DRONES_AND_EW', kindId: 'ew-nav-spoof', title: 'Подмена навигации', effects: [{ kind: 'D' }] },
   { area: 'DRONES_AND_EW', kindId: 'drone-swarm-loss', title: 'Потеря беспилотников', effects: [{ kind: 'E', min: 0.05, max: 0.2 }] },
+  { area: 'DRONES_AND_EW', kindId: 'drone-strike-raid', title: 'Налёт ударных беспилотников', effects: [{ kind: 'E', min: 0.01, max: 0.05 }], impact: { incidentKind: 'DRONE_SWARM' } },
   { area: 'LOGISTICS', kindId: 'log-convoy-delay', title: 'Задержка колонны подвоза', effects: [{ kind: 'F', min: 0.05, max: 0.15 }] },
-  { area: 'LOGISTICS', kindId: 'log-depot-hit', title: 'Удар по складу', effects: [{ kind: 'A', min: 0.1, max: 0.3 }] },
-  { area: 'LOGISTICS', kindId: 'log-road-closed', title: 'Закрыта дорога подвоза', effects: [{ kind: 'F', min: 0.05, max: 0.2 }] },
+  { area: 'LOGISTICS', kindId: 'log-depot-hit', title: 'Удар по складу', effects: [{ kind: 'A', min: 0.1, max: 0.3 }], impact: { incidentKind: 'MISSILE_STRIKE', nodeKinds: ['DEPOT'] } },
+  { area: 'LOGISTICS', kindId: 'log-road-closed', title: 'Закрыта дорога подвоза', effects: [{ kind: 'F', min: 0.05, max: 0.2 }], impact: { incidentKind: 'MINING', blocksRoute: true } },
   { area: 'COMMUNICATIONS', kindId: 'com-node-down', title: 'Потеря узла связи', effects: [{ kind: 'L' }] },
   { area: 'COMMUNICATIONS', kindId: 'com-delay', title: 'Задержка доведения приказов', effects: [{ kind: 'D' }] },
   { area: 'COMMUNICATIONS', kindId: 'com-radio-silence', title: 'Подразделение не выходит на связь', effects: [{ kind: 'L' }] },
-  { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-minefield', title: 'Подрыв на минном поле', effects: [{ kind: 'E', min: 0.01, max: 0.04 }, { kind: 'P', min: 0.001, max: 0.004 }] },
-  { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-bridge-damage', title: 'Повреждена переправа', effects: [{ kind: 'I' }] },
+  { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-minefield', title: 'Подрыв на минном поле', effects: [{ kind: 'E', min: 0.01, max: 0.04 }, { kind: 'P', min: 0.001, max: 0.004 }], impact: { incidentKind: 'MINING' } },
+  { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-bridge-damage', title: 'Повреждена переправа', effects: [{ kind: 'I' }], impact: { incidentKind: 'BRIDGE_DEMOLITION' } },
   { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-obstacle', title: 'Заграждение на маршруте', effects: [{ kind: 'F', min: 0.03, max: 0.1 }] },
+  { area: 'ENGINEERING_AND_PROTECTION', kindId: 'eng-smoke-cbrn', title: 'Задымление или заражение участка', effects: [{ kind: 'I' }], impact: { incidentKind: 'SMOKE_CBRN' } },
 ];
 
 const DEFAULT_BOUNDING_BOX = { minLatitude: 49, maxLatitude: 51, minLongitude: 29.5, maxLongitude: 30.5 };
@@ -200,3 +211,17 @@ export function buildCommandEventTemplates(scenario: CommandScenario): readonly 
   }
   return templates;
 }
+
+/** Воздействие на местности, которым происходит событие шаблона; null — событие штабное. */
+export function autonomousImpactOf(templateId: string): AutonomousImpact | null {
+  const row = COMMAND_EVENT_ROWS.find(item => templateId.endsWith(`-${item.kindId}`));
+  return row?.impact ?? null;
+}
+
+/** Перечень автономных событий проведения для экрана подготовки. */
+export const COMMAND_EVENT_KINDS: readonly Readonly<{
+  kindId: string; title: string; area: StaffAreaId; category: EventCategory; incidentKind: ScriptedIncidentKind | null;
+}>[] = COMMAND_EVENT_ROWS.map(row => ({
+  kindId: row.kindId, title: row.title, area: row.area, category: AREA_EVENT_CATEGORY[row.area],
+  incidentKind: row.impact?.incidentKind ?? null,
+}));

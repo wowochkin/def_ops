@@ -216,6 +216,9 @@ it('распознаёт сужающиеся стрелы (сплошную и 
   expect(counterprep.tacticalShape).toBe('counterprep');
   expect(counterprep.interiorSvg).toBeNull();
 
+  expect(areaSignPattern(getSymbol('source-37-1'))?.interiorSvg).toContain('<svg');
+  expect(areaSignPattern(getSymbol('source-37-1'))?.fill).toBeNull();
+
   const tankDef = areaSignPattern(getSymbol('source-40-1'))!;
   const motorDef = areaSignPattern(getSymbol('source-40-2'))!;
   expect(tankDef.edgeTeeth).toBe('front');

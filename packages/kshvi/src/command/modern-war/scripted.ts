@@ -85,7 +85,7 @@ function applyMining(state: OperationState, ctx: StepContext, incident: Scripted
     polygon: circlePolygon(incident.point, radius),
     speedFactor: 1,
     since: state.clock.now,
-    until: null,
+    until: incident.zoneMinutes ? new Date(Date.parse(state.clock.now) + incident.zoneMinutes * 60_000).toISOString() : null,
     intensity: 1,
     public: false,
     knownBySideIds: [ownerId],

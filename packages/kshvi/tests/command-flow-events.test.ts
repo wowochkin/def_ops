@@ -6,15 +6,15 @@ import { AT, flowOperation, flowUnit } from './helpers/command-flow-fixture';
 describe('шаблоны событий областей штаба', () => {
   const state = flowOperation();
   const templates = buildCommandEventTemplates(state.scenario);
-  it('48 шаблонов: две стороны × восемь областей × три вида; все проходят проверку шаблона', () => {
-    expect(templates).toHaveLength(48);
-    expect(templates.filter(item => validateEventTemplate(item).valid)).toHaveLength(48);
-    expect(new Set(templates.map(item => item.templateId)).size).toBe(48);
+  it('52 шаблона: две стороны × 26 видов по восьми областям; все проходят проверку шаблона', () => {
+    expect(templates).toHaveLength(52);
+    expect(templates.filter(item => validateEventTemplate(item).valid)).toHaveLength(52);
+    expect(new Set(templates.map(item => item.templateId)).size).toBe(52);
   });
   it('у каждой области одна категория, у каждого шаблона одна сторона', () => {
     for (const area of STAFF_AREAS) {
       const own = templates.filter(item => item.applicability.geography.areaIds[0] === area);
-      expect(own).toHaveLength(6);
+      expect(own).toHaveLength(area === 'DRONES_AND_EW' || area === 'ENGINEERING_AND_PROTECTION' ? 8 : 6);
       expect(new Set(own.map(item => item.category))).toEqual(new Set([AREA_EVENT_CATEGORY[area]]));
     }
     expect(templates.every(item => item.applicability.sideIds.length === 1)).toBe(true);

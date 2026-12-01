@@ -197,6 +197,10 @@ export type ScriptedIncident = Readonly<{
   severity: number;
   blocksRoute: boolean;
   firedAt: string | null;
+  /** Воздействие создано автономным наращиванием, а не руководителем. */
+  autonomous?: boolean;
+  /** Срок действия созданной зоны; не задан — зона остаётся до конца. */
+  zoneMinutes?: number;
 }>;
 
 export type ModernWarState = Readonly<{

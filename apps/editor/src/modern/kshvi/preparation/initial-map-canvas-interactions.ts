@@ -42,6 +42,7 @@ type DragBase = { originPx: { x: number; y: number }; moved: boolean };
 type Drag =
   | (DragBase & { kind: 'objects'; ids: readonly string[]; pickedId: string; point: Position })
   | (DragBase & { kind: 'label'; id: string })
+  | (DragBase & { kind: 'flag'; id: string })
   | (DragBase & { kind: 'rotate'; id: string; anchorPx: { x: number; y: number }; lastAngle: number })
   | (DragBase & { kind: 'vertex'; id: string; vertex: number; ring: number })
   | (DragBase & { kind: 'pendingVertex'; vertex: number; ring: number })
@@ -224,6 +225,8 @@ export function attachEditorInteractions(canvas: MapLibreMap, getInteraction: ()
       drag = { kind: 'vertex', id: vertex.markerId, vertex: Number(vertex.vertex), ring: Number(vertex.ring), originPx, moved: false };
     } else if (grabbed && picked) {
       drag = { kind: 'vertex', id: picked, vertex: grabbed.vertex, ring: grabbed.ring, originPx, moved: false };
+    } else if (feature?.flagAnchor && picked) {
+      drag = { kind: 'flag', id: picked, originPx, moved: false };
     } else if (feature?.labelAnchor && !feature?.edgeBadge && picked) {
       drag = { kind: 'label', id: picked, originPx, moved: false };
     } else if (picked) {
@@ -289,7 +292,7 @@ export function attachEditorInteractions(canvas: MapLibreMap, getInteraction: ()
     const didDrag = previous.moved || distPx >= DRAG_THRESHOLD_PX;
     const additive = Boolean(event.originalEvent?.shiftKey || event.originalEvent?.ctrlKey || event.originalEvent?.metaKey);
     if (!didDrag) {
-      if (distPx > 2 && (previous.kind === 'objects' || previous.kind === 'label')) {
+      if (distPx > 2 && (previous.kind === 'objects' || previous.kind === 'label' || previous.kind === 'flag')) {
         const targetId = previous.kind === 'objects' ? previous.pickedId : previous.id;
         if (visible.has(targetId)) {
           config.onSelect(targetId, additive);
@@ -307,6 +310,9 @@ export function attachEditorInteractions(canvas: MapLibreMap, getInteraction: ()
     } else if (previous.kind === 'label' && visible.has(previous.id)) {
       if (!config.selectedIds.includes(previous.id)) config.onSelect(previous.id, false);
       config.onMoveCaption(previous.id, point(event)); ignoreClickUntil = performance.now() + 200;
+    } else if (previous.kind === 'flag' && visible.has(previous.id)) {
+      if (!config.selectedIds.includes(previous.id)) config.onSelect(previous.id, false);
+      config.onMoveFlag?.(previous.id, point(event)); ignoreClickUntil = performance.now() + 200;
     } else if (previous.kind === 'vertex' && visible.has(previous.id)) {
       config.onMoveVertex(previous.id, previous.vertex, previous.ring, point(event)); ignoreClickUntil = performance.now() + 200;
     } else if (previous.kind === 'objects' && previous.ids.every(id => visible.has(id))) {

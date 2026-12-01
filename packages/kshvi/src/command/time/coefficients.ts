@@ -8,6 +8,13 @@ export const COMMAND_FLOW = {
     personnelKilledShare: 0.3, cooldownSeconds: 300,
     occurrenceRetentionMinutes: 360, eventRetentionMinutes: 720,
   },
+  impacts: {
+    cooldownHours: {
+      ARTILLERY_STRIKE: 2, DRONE_SWARM: 2, EW_JAMMING: 3, SABOTAGE_AMBUSH: 6,
+      SMOKE_CBRN: 12, MINING: 12, MISSILE_STRIKE: 24, BRIDGE_DEMOLITION: 48,
+    },
+    minefieldHours: 24, retentionHours: 48,
+  },
   reports: {
     perAreaPerOperationalHourBase: 15, intensityOffset: 0.5, minPerAreaPerOperationalHour: 4,
     lagMinutes: { CONNECTED: 2, DEGRADED: 15, LOST: 90 }, lagJitter: 0.5,
@@ -21,6 +28,7 @@ export const COMMAND_FLOW = {
 
 export const FLOW_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof COMMAND_FLOW, 'assumptionId' | 'templateSetVersion'>>> = {
   'kshvi-flow-events': 'events',
+  'kshvi-flow-impacts': 'impacts',
   'kshvi-flow-reports': 'reports',
   'kshvi-flow-checkpoints': 'checkpoints',
   'kshvi-flow-completion': 'completion',

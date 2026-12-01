@@ -27,9 +27,6 @@ function areasFor(draft: PreparationDraft, card?: ExerciseCard): readonly Launch
     || card?.state === 'SEALED';
   const mapPresent = !!draft.environmentSnapshotId && !!draft.initialMap;
   const forcesReady = draft.forces.length > 0 && draft.equipment.length > 0;
-  const readinessReady = !!draft.readinessStage
-    && draft.readinessStates.length > 0
-    && draft.readinessStates.every(state => state.status === 'READY' || (state.authorizations?.length ?? 0) > 0);
 
   return [
     {
@@ -75,16 +72,6 @@ function areasFor(draft: PreparationDraft, card?: ExerciseCard): readonly Launch
       title: 'Профиль событий',
       status: draft.autonomy ? 'ready' : 'missing',
       detail: draft.autonomy ? 'Профиль автономных событий сохранён' : 'На шаге «События» сохраните профиль интенсивности',
-    },
-    {
-      step: 'readiness',
-      title: 'Боевая готовность сил',
-      status: readinessReady ? 'ready' : draft.readinessStage ? 'action' : 'missing',
-      detail: readinessReady
-        ? 'Доклады получены, силы готовы или допущены частично'
-        : draft.readinessStage
-          ? 'На шаге «Готовность» нажмите «Подтвердить получение сигнала и все доклады в 1 клик»'
-          : 'Выберите шаблон БГ и сохраните этап готовности',
     },
   ];
 }

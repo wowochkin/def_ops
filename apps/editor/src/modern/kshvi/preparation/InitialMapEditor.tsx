@@ -58,6 +58,7 @@ export type MapEditorInteractions = Readonly<{
   onDeleteVertex(id: string, vertex: number, ring: number): void;
   onInsertVertex(id: string, point: Position): void;
   onMoveCaption(id: string, point: Position): void;
+  onMoveFlag?(id: string, point: Position): void;
   onRotate?(id: string, rotation: number): void;
   onZoomChange?(zoom: number): void;
   selectedIds: readonly string[];
@@ -306,12 +307,12 @@ export function InitialMapEditor({ map, symbols, audiences, truthAuthorized, rol
       }
       : isBlueFront
         ? {
-          frontTitle: 'Группа армий «Юг»',
-          frontUnits: '4 ТА, ОГ «Кемпф», 1 ТА, 6 А',
+          frontTitle: 'Объединение',
+          frontUnits: 'состав',
         }
         : {
-          frontTitle: 'Степной фронт',
-          frontUnits: '53, 69 А, 7 гв. А, 5 ВА',
+          frontTitle: '57 ОА',
+          frontUnits: '64, 68 мск',
         };
     const name = isOperation ? labels.opLine1! : labels.frontTitle!;
     const marker: MapMarker = {
@@ -362,7 +363,7 @@ export function InitialMapEditor({ map, symbols, audiences, truthAuthorized, rol
       setError('');
       setNotice(isOperation
         ? 'Заголовок операции добавлен сверху карты — отредактируйте текст справа или перетащите мышью'
-        : 'Надпись объединения добавлена — измените название и состав под чертой справа');
+        : 'Надпись добавлена — измените наименование и состав под чертой справа');
     } catch (cause) {
       showError(cause);
     }
@@ -469,8 +470,8 @@ export function InitialMapEditor({ map, symbols, audiences, truthAuthorized, rol
       <button type="button" disabled={disabled || (!history.past.length && !history.pending)} onClick={undoAction}>Отменить действие</button>
       <button type="button" disabled={disabled || !!history.pending || !history.future.length} onClick={redoAction}>Повторить действие</button>
       <button type="button" disabled={disabled} title="Разместить крупный заголовок операции с датами у верхней рамки карты" onClick={() => placeStaffBanner('operation')}>+ Заголовок операции</button>
-      <button type="button" disabled={disabled} title="Нанести наименование фронта или группировки своих войск с составом под чертой" onClick={() => placeStaffBanner('front-red')}>+ Фронт (свои)</button>
-      <button type="button" disabled={disabled} title="Нанести наименование группы армий или объединения противника синим курсивом с составом под чертой" onClick={() => placeStaffBanner('front-blue')}>+ Группа армий (синие)</button>
+      <button type="button" disabled={disabled} title="Надпись своих: группировка, армия или корпус, под чертой состав" onClick={() => placeStaffBanner('front-red')}>+ Надпись (свои)</button>
+      <button type="button" disabled={disabled} title="Надпись противника синим курсивом, под чертой состав" onClick={() => placeStaffBanner('front-blue')}>+ Надпись (синие)</button>
       {history.pending && <><button type="button" disabled={disabled} onClick={finish}>Завершить нанесение</button>
         <button type="button" disabled={disabled} onClick={cancelDrawing}>Отменить нанесение</button></>}
       <span role="status">{notice && <span>{notice} </span>}{history.pending ? `Нанесение: вершин ${history.pending.points.length}` : selection.length ? `Выбрано: ${selection.length}` : 'Выберите знак слева, затем укажите его на карте'}</span>
@@ -497,6 +498,7 @@ export function InitialMapEditor({ map, symbols, audiences, truthAuthorized, rol
           },
           onInsertVertex: (id, position) => { act({ type: 'INSERT_VERTEX', markerId: id, point: position }); },
           onMoveCaption: (id, position) => { act({ type: 'UPDATE_ATTRIBUTES', markerId: id, patch: { captionAt: position } }); },
+          onMoveFlag: (id, position) => { act({ type: 'UPDATE_ATTRIBUTES', markerId: id, patch: { flagAt: position } }); },
           onRotate: rotateMarker,
           onZoomChange: zoom => { mapZoomRef.current = zoom; },
           selectedIds: selection, drawing: history.pending && { ...history.pending, marker: form ?? history.pending.marker },

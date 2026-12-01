@@ -90,22 +90,22 @@ export const STAFF_OPERATION_SYMBOL: SymbolDefinition = {
 export const STAFF_FRONT_SYMBOL: SymbolDefinition = {
   id: STAFF_FRONT_SYMBOL_ID,
   version: '1',
-  name: 'Фронт / группа армий (надпись с составом под чертой)',
+  name: 'Надпись с составом под чертой',
   code: 'STAFF-FRONT-BANNER',
-  purpose: 'Оперативное наименование фронта, группы армий или группировки войск с подчёркиванием и перечнем объединений',
+  purpose: 'Наименование группировки, армии или корпуса: сверху имя, под чертой перечень подчинённых',
   kind: 'POINT',
   frame: 'NONE',
   affiliation: 'FRIENDLY',
   forceType: 'COMMAND_POSTS',
-  objectType: 'FRONT_BANNER',
-  organizationalLevel: 'FRONT',
+  objectType: 'COMPOSITION_LABEL',
+  organizationalLevel: null,
   modifiers: [],
   allowedModifierIds: [],
   labels: {},
   inscriptions: [
     {
       id: 'frontTitle',
-      text: 'Степной фронт',
+      text: '57 ОА',
       elements: [],
       x: 0,
       y: 0,
@@ -119,7 +119,7 @@ export const STAFF_FRONT_SYMBOL: SymbolDefinition = {
     },
     {
       id: 'frontUnits',
-      text: '53, 69 А, 7 гв. А, 5 ВА',
+      text: '64, 68 мск',
       elements: [],
       x: 0,
       y: 38,
@@ -184,19 +184,25 @@ export function renderStaffBannerSvg(
     const line2 = (usage?.labels?.opLine2 ?? 'на главном операционном направлении').trim();
     const dates = (usage?.labels?.opDates ?? '').trim();
     const lines = [
-      ...(line1 ? [{ text: line1, size: 25, style: usage?.inscriptionStyles?.opLine1 }] : []),
-      ...(line2 ? [{ text: line2, size: 25, style: usage?.inscriptionStyles?.opLine2 }] : []),
-      ...(dates ? [{ text: dates, size: 21, style: usage?.inscriptionStyles?.opDates }] : []),
+      ...(line1 ? [{ text: line1, size: 46, style: usage?.inscriptionStyles?.opLine1 }] : []),
+      ...(line2 ? [{ text: line2, size: 40, style: usage?.inscriptionStyles?.opLine2 }] : []),
+      ...(dates ? [{ text: dates, size: 32, style: usage?.inscriptionStyles?.opDates }] : []),
     ];
-    if (!lines.length) lines.push({ text: 'Название операции', size: 25, style: undefined });
-    const maxTextW = Math.max(180, ...lines.map(item => estimateCondensedWidth(item.text, item.size)));
-    const width = Math.min(920, maxTextW + 36);
-    const lineStep = 30;
-    const height = lines.length * lineStep + 18;
+    if (!lines.length) lines.push({ text: 'Название операции', size: 46, style: undefined });
+    const maxTextW = Math.max(280, ...lines.map(item => estimateCondensedWidth(item.text, item.size)));
+    const width = Math.min(1100, maxTextW + 48);
+    let cursor = 6;
+    const placed = lines.map(item => {
+      cursor += item.size;
+      const y = cursor;
+      cursor += 10;
+      return { ...item, y };
+    });
+    const height = cursor + 8;
     const cx = Math.round(width / 2);
     const ink = '#151716';
-    const textEls = lines.map((item, index) => {
-      const y = 28 + index * lineStep;
+    const textEls = placed.map(item => {
+      const y = item.y;
       const italic = item.style?.fontStyle === 'italic' ? 'italic' : 'normal';
       const weight = item.style?.fontWeight === '400' ? '700' : '900';
       return `<text x="${cx}" y="${y}" text-anchor="middle" font-family="${fontStack}" font-stretch="condensed" font-size="${item.size}" font-weight="${weight}" font-style="${italic}" letter-spacing="0.2" fill="${ink}" stroke="#f6f4ec" stroke-width="4.2" stroke-linejoin="round" paint-order="stroke fill">${escapeXml(item.text)}</text>`;
@@ -206,8 +212,8 @@ export function renderStaffBannerSvg(
   }
 
   // Надпись фронта / группы армий с чертой и составом армий снизу (как на образцах штабных карт)
-  const defaultTitle = isBlue ? 'Группа армий «Юг»' : 'Степной фронт';
-  const defaultUnits = isBlue ? '4 ТА, ОГ «Кемпф», 1 ТА, 6 А' : '53, 69 А, 7 гв. А, 5 ВА';
+  const defaultTitle = isBlue ? 'Объединение' : '57 ОА';
+  const defaultUnits = isBlue ? 'состав' : '64, 68 мск';
   const rawTitle = usage?.labels?.frontTitle;
   const rawUnits = usage?.labels?.frontUnits;
   const title = (rawTitle !== undefined ? rawTitle : defaultTitle).trim() || defaultTitle;
@@ -232,7 +238,7 @@ export function renderStaffBannerSvg(
   const ruleX2 = cx + ruleHalf;
   const ruleY = 37;
 
-  const underlineSvg = isBlue
+  const underlineSvg = !units ? '' : isBlue
     ? `<line x1="${ruleX1}" y1="${ruleY}" x2="${ruleX2}" y2="${ruleY}" stroke="#f6f4ec" stroke-width="4.4" stroke-linecap="round"/><line x1="${ruleX1}" y1="${ruleY}" x2="${ruleX2}" y2="${ruleY}" stroke="${ink}" stroke-width="1.9" stroke-linecap="round"/>`
     : `<line x1="${ruleX1}" y1="${ruleY}" x2="${ruleX2}" y2="${ruleY}" stroke="#f6f4ec" stroke-width="5.5" stroke-linecap="square"/><line x1="${ruleX1}" y1="${ruleY - 1.1}" x2="${ruleX2}" y2="${ruleY - 1.1}" stroke="${ink}" stroke-width="1.6"/><line x1="${ruleX1}" y1="${ruleY + 1.5}" x2="${ruleX2}" y2="${ruleY + 1.5}" stroke="${ink}" stroke-width="1.1"/>`;
 
@@ -259,8 +265,8 @@ export function renderStaffBannerPreviewSvg(symbolId: string): string {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 44" width="64" height="32">`
     + `<rect x="2" y="2" width="84" height="40" rx="3" fill="#f3f1e8"/>`
-    + `<text x="44" y="19" text-anchor="middle" font-family="Arial Narrow, sans-serif" font-size="11" font-weight="900" fill="#161817">Степной фронт</text>`
+    + `<text x="44" y="19" text-anchor="middle" font-family="Arial Narrow, sans-serif" font-size="11" font-weight="900" fill="#161817">57 ОА</text>`
     + `<line x1="10" y1="23.5" x2="78" y2="23.5" stroke="#161817" stroke-width="1.5"/>`
-    + `<text x="44" y="34" text-anchor="middle" font-family="Arial Narrow, sans-serif" font-size="7.5" font-weight="800" fill="#161817">53, 69 А, 7 гв. А, 5 ВА</text>`
+    + `<text x="44" y="34" text-anchor="middle" font-family="Arial Narrow, sans-serif" font-size="7.5" font-weight="800" fill="#161817">64, 68 мск</text>`
     + `</svg>`;
 }
