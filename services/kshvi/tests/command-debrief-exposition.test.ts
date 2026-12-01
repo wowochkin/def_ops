@@ -242,7 +242,7 @@ async function setupArchiveSession(commandMode: 'TEAM_VS_COMPUTER' | null, debri
   return { service, archive, created, session };
 }
 
-async function expositionOf(archiveId: string, commandMode: 'TEAM_VS_COMPUTER' | null, debriefPayload?: CommandDebrief) {
+async function expositionOf(commandMode: 'TEAM_VS_COMPUTER' | null, debriefPayload?: CommandDebrief) {
   const { service, archive } = await setupArchiveSession(commandMode, debriefPayload);
   return service.exposition(actor, archive.archiveId);
 }
@@ -270,12 +270,12 @@ describe('показ из разбора проведения', () => {
         }],
       }],
     }));
-    const record = await expositionOf('command-archive', 'TEAM_VS_COMPUTER', debrief);
+    const record = await expositionOf('TEAM_VS_COMPUTER', debrief);
     expect(JSON.stringify(record.projection)).not.toMatch(/agentIntents|Замысел|truthVsKnowledge/);
   });
 
   it('архив без команды: показ прежний', async () => {
-    const record = await expositionOf('plain-archive', null);
+    const record = await expositionOf(null);
     expect(record.session.program.chapters[0]!.title).toBe('Официальный журнал');
   });
 });
