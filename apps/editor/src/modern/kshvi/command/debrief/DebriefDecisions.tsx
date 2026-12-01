@@ -6,7 +6,7 @@ import {
   type DecisionReview,
   type SideDebrief,
   type StaffAreaId,
-} from '@def-ops/kshvi/command';
+} from './debrief-package';
 import type { JSX } from 'react';
 import { formatDebriefMeasure } from './format-measure';
 

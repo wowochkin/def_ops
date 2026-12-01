@@ -3,7 +3,7 @@ import {
   STAFF_AREA_LABELS,
   type CommandDebrief,
   type SideDebrief,
-} from '@def-ops/kshvi/command';
+} from './debrief-package';
 import type { JSX } from 'react';
 import { formatDebriefMeasure, formatEnemyKnown } from './format-measure';
 

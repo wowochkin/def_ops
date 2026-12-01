@@ -1,4 +1,4 @@
-import type { DebriefMeasure } from '@def-ops/kshvi/command';
+import type { DebriefMeasure } from './debrief-package';
 
 export function formatDebriefMeasure(value: DebriefMeasure, unit?: string): string {
   if (value === null) return 'неизвестно';
