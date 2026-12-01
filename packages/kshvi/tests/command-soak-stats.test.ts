@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COMMAND_BUDGETS, evaluateSoak, linearSlope, percentile } from '../../../scripts/lib/command-soak-stats.mjs';
+import {
+  COMMAND_BUDGETS,
+  combinePhaseVerdicts,
+  evaluateSoak,
+  linearSlope,
+  percentile,
+  soakPreparePlan,
+} from '../../../scripts/lib/command-soak-stats.mjs';
 
 function report(over: Readonly<{
   payloadMaxBytes?: number;
@@ -56,5 +63,28 @@ describe('command-soak-stats', () => {
     const r = evaluateSoak(report({ resyncMs: 7000 }));
     expect(r.ok).toBe(false);
     expect(r.breaches).toContain('Окно 2: возврат после обрыва 7 с при пределе 5 с');
+  });
+
+  it('план prepare: all — кадры на 1, длительность на запрошенной скорости', () => {
+    expect(soakPreparePlan('all', 10)).toEqual([
+      { phase: 'frames', soakSpeed: 1 },
+      { phase: 'duration', soakSpeed: 10 },
+    ]);
+    expect(soakPreparePlan('frames', 10)).toEqual([{ phase: 'frames', soakSpeed: 1 }]);
+    expect(soakPreparePlan('duration', 7)).toEqual([{ phase: 'duration', soakSpeed: 7 }]);
+  });
+
+  it('combinePhaseVerdicts: кадр судится только в фазе кадров', () => {
+    const frames = evaluateSoak(report({ frame: 41, slope: 0, payloadMaxBytes: 0 }));
+    const durationOnly = evaluateSoak({
+      windows: report({ slope: 61, frame: 50, payloadMaxBytes: 0 }).windows.map(w => ({ ...w, frameP95Ms: null })),
+    });
+    expect(durationOnly.breaches.some(line => line.includes('95-й процентиль'))).toBe(false);
+    const combined = combinePhaseVerdicts([frames, durationOnly]);
+    expect(combined.ok).toBe(false);
+    expect(combined.breaches).toEqual(expect.arrayContaining([
+      expect.stringContaining('95-й процентиль кадра 41'),
+      expect.stringContaining('рост кучи 61'),
+    ]));
   });
 });

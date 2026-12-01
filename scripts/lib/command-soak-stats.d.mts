@@ -25,3 +25,12 @@ export type SoakReport = Readonly<{
 export declare function evaluateSoak(
   report: SoakReport,
 ): Readonly<{ ok: boolean; breaches: readonly string[] }>;
+
+export declare function soakPreparePlan(
+  phase: 'frames' | 'duration' | 'all',
+  durationSpeed: number,
+): ReadonlyArray<Readonly<{ phase: 'frames' | 'duration'; soakSpeed: number }>>;
+
+export declare function combinePhaseVerdicts(
+  parts: readonly Readonly<{ ok: boolean; breaches: readonly string[] }>[],
+): Readonly<{ ok: boolean; breaches: readonly string[] }>;

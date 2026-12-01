@@ -9,7 +9,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { COMMAND_BUDGETS, evaluateSoak, percentile } from './lib/command-soak-stats.mjs';
+import {
+  COMMAND_BUDGETS,
+  combinePhaseVerdicts,
+  evaluateSoak,
+  percentile,
+  soakPreparePlan,
+} from './lib/command-soak-stats.mjs';
 
 const SHOW_HOUR_TICKS = 3600;
 const WARMUP_TICKS = 1800;
@@ -30,7 +36,10 @@ function parseArgs(argv) {
   let cpu = 2;
   let phase = 'all';
   let prepare = false;
-  let exerciseId = process.env.SOAK_EXERCISE_ID ?? '';
+  let exerciseFrames = process.env.SOAK_EXERCISE_FRAMES ?? process.env.SOAK_EXERCISE_ID ?? '';
+  let exerciseDuration = process.env.SOAK_EXERCISE_DURATION ?? '';
+  let sessionFrames = process.env.SOAK_SESSION_FRAMES ?? '';
+  let sessionDuration = process.env.SOAK_SESSION_DURATION ?? '';
   let sessionId = process.env.SOAK_SESSION_ID ?? '';
   let sideId = process.env.SOAK_SIDE ?? 'red';
   for (let i = 0; i < argv.length; i += 1) {
@@ -40,34 +49,62 @@ function parseArgs(argv) {
     else if (arg === '--cpu') cpu = Number(argv[++i] ?? cpu) || cpu;
     else if (arg === '--phase') phase = argv[++i] ?? phase;
     else if (arg === '--prepare') prepare = true;
-    else if (arg === '--exercise') exerciseId = argv[++i] ?? exerciseId;
-    else if (arg === '--session') sessionId = argv[++i] ?? sessionId;
+    else if (arg === '--exercise-frames') exerciseFrames = argv[++i] ?? exerciseFrames;
+    else if (arg === '--exercise-duration') exerciseDuration = argv[++i] ?? exerciseDuration;
+    else if (arg === '--session-frames') sessionFrames = argv[++i] ?? sessionFrames;
+    else if (arg === '--session-duration') sessionDuration = argv[++i] ?? sessionDuration;
+    else if (arg === '--exercise') {
+      const value = argv[++i] ?? '';
+      if (phase === 'frames') exerciseFrames = value;
+      else if (phase === 'duration') exerciseDuration = value;
+      else throw new Error('Для --phase all укажите --exercise-frames и --exercise-duration');
+    } else if (arg === '--session') sessionId = argv[++i] ?? sessionId;
     else if (arg === '--side') sideId = argv[++i] ?? sideId;
     else throw new Error(`Неизвестный аргумент: ${arg}`);
   }
   if (!['frames', 'duration', 'all'].includes(phase)) {
     throw new Error(`Фаза «${phase}» недопустима: frames, duration или all`);
   }
-  return { hours, speed, cpu, phase, prepare, exerciseId, sessionId, sideId };
+  if (sessionId) {
+    if (phase === 'frames') sessionFrames = sessionFrames || sessionId;
+    else if (phase === 'duration') sessionDuration = sessionDuration || sessionId;
+  }
+  return {
+    hours,
+    speed,
+    cpu,
+    phase,
+    prepare,
+    sideId,
+    exerciseFrames,
+    exerciseDuration,
+    sessionFrames,
+    sessionDuration,
+    preparePlan: soakPreparePlan(phase, speed),
+  };
 }
 
 async function loadPrepared() {
   try {
     const raw = await readFile(PREPARED_PATH, 'utf8');
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (parsed?.frames || parsed?.duration) return parsed;
+    if (parsed?.exerciseId) return { frames: parsed, duration: parsed };
+    return parsed;
   } catch {
     try {
       const raw = await readFile(SHOWCASE_PATH, 'utf8');
-      return JSON.parse(raw);
+      const legacy = JSON.parse(raw);
+      return legacy?.exerciseId ? { frames: legacy, duration: legacy } : null;
     } catch {
       return null;
     }
   }
 }
 
-async function runPrepare(phaseSpeed) {
+async function runPrepare(soakSpeed) {
   const script = path.join(process.cwd(), 'scripts', 'command-showcase.ts');
-  const child = spawn('npx', ['tsx', script, '--variant', 'soak', '--soak-speed', String(phaseSpeed), '--at', '2030-01-01T06:00:00Z'], {
+  const child = spawn('npx', ['tsx', script, '--variant', 'soak', '--soak-speed', String(soakSpeed), '--at', '2030-01-01T06:00:00Z'], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: process.env,
   });
@@ -83,10 +120,23 @@ async function runPrepare(phaseSpeed) {
   });
   const line = lines.trim().split('\n').filter(Boolean).pop();
   if (!line) throw new Error('command-showcase не вернул учение');
-  const result = JSON.parse(line);
+  return { ...JSON.parse(line), soakSpeed };
+}
+
+/**
+ * @param {ReadonlyArray<Readonly<{ phase: 'frames' | 'duration'; soakSpeed: number }>>} plan
+ */
+async function runPreparePlan(plan) {
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  for (const step of plan) {
+    const prepared = await runPrepare(step.soakSpeed);
+    out[step.phase] = prepared;
+    console.log(`prepare:${step.phase}: ${prepared.exerciseId} (soak-speed ${step.soakSpeed})`);
+  }
   await mkdir(path.dirname(PREPARED_PATH), { recursive: true });
-  await writeFile(PREPARED_PATH, `${JSON.stringify(result)}\n`, 'utf8');
-  return result;
+  await writeFile(PREPARED_PATH, `${JSON.stringify(out)}\n`, 'utf8');
+  return out;
 }
 
 function windowUrl(screen, ref) {
@@ -285,6 +335,54 @@ function printVerdict(verdict) {
   }
 }
 
+function sessionRefs(options, cached) {
+  return {
+    frames: {
+      exerciseId: options.exerciseFrames || cached?.frames?.exerciseId || '',
+      sessionId: options.sessionFrames,
+      soakSpeed: 1,
+    },
+    duration: {
+      exerciseId: options.exerciseDuration || cached?.duration?.exerciseId || '',
+      sessionId: options.sessionDuration,
+      soakSpeed: options.speed,
+    },
+  };
+}
+
+function missingSessions(options, refs) {
+  /** @type {string[]} */
+  const need = [];
+  if (options.phase === 'frames' || options.phase === 'all') {
+    if (!refs.frames.exerciseId || !refs.frames.sessionId) need.push('frames: --exercise-frames и --session-frames');
+  }
+  if (options.phase === 'duration' || options.phase === 'all') {
+    if (!refs.duration.exerciseId || !refs.duration.sessionId) need.push('duration: --exercise-duration и --session-duration');
+  }
+  if (options.phase === 'all' && refs.frames.sessionId && refs.duration.sessionId) {
+    if (refs.frames.sessionId === refs.duration.sessionId) {
+      need.push('all: сеансы кадров и длительности должны различаться');
+    }
+    if (refs.frames.exerciseId === refs.duration.exerciseId
+      && refs.frames.sessionId === refs.duration.sessionId) {
+      need.push('all: нельзя один exerciseId+sessionId на обе фазы');
+    }
+  }
+  return need;
+}
+
+async function launchBrowser() {
+  return chromium.launch({
+    args: [
+      '--enable-precise-memory-info',
+      '--js-flags=--expose-gc',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+    ],
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  });
+}
+
 async function loginCookie() {
   const response = await fetch(`${KSHVI_URL}/auth/login`, {
     method: 'POST',
@@ -302,47 +400,34 @@ async function loginCookie() {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.prepare) {
-    const soakSpeed = options.phase === 'frames' ? 1 : options.speed;
-    const prepared = await runPrepare(soakSpeed);
-    await mkdir(path.dirname(REPORT_PATH), { recursive: true });
-    await writeFile(PREPARED_PATH, `${JSON.stringify(prepared)}\n`, 'utf8');
-    options.exerciseId = prepared.exerciseId;
-    console.log(`prepare: ${prepared.exerciseId}`);
-    if (!options.sessionId) {
-      console.log('prepare: укажите --session после запуска сеанса');
+    await runPreparePlan(options.preparePlan);
+    const needSessions = options.phase === 'frames'
+      ? !options.sessionFrames
+      : options.phase === 'duration'
+        ? !options.sessionDuration
+        : !(options.sessionFrames && options.sessionDuration);
+    if (needSessions) {
+      console.log('prepare: укажите отдельные --session-frames / --session-duration после запуска сеансов');
       process.exit(0);
     }
   }
 
-  if (!options.exerciseId) {
-    const cached = await loadPrepared();
-    if (cached?.exerciseId) options.exerciseId = cached.exerciseId;
-  }
-  if (!options.exerciseId || !options.sessionId) {
-    console.error('Укажите --exercise и --session (или --prepare при наличии атласа)');
+  const cached = await loadPrepared();
+  const refs = sessionRefs(options, cached);
+  const missing = missingSessions(options, refs);
+  if (missing.length) {
+    console.error(missing.join('; '));
     process.exit(2);
   }
 
   const cookie = await loginCookie().catch(() => process.env.SOAK_COOKIE ?? '');
-  const browser = await chromium.launch({
-    args: [
-      '--enable-precise-memory-info',
-      '--js-flags=--expose-gc',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-    ],
-    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
-  });
-  const context = await browser.newContext();
 
-  /** @type {import('./lib/command-soak-stats.mjs').SoakReport} */
-  const fullReport = { phase: options.phase, windows: [] };
-  /** @type {string[]} */
-  const allBreaches = [];
+  /** @type {Record<string, { soakSpeed: number; exerciseId: string; sessionId: string; windows: unknown[]; verdict: { ok: boolean; breaches: string[] }; frameNotes?: string[] }>} */
+  const phaseReports = {};
+  /** @type {Array<{ ok: boolean; breaches: readonly string[] }>} */
+  const verdictParts = [];
 
-  const runOpts = {
-    exerciseId: options.exerciseId,
-    sessionId: options.sessionId,
+  const baseRunOpts = {
     sideId: options.sideId,
     cookie,
     cpu: options.cpu,
@@ -351,69 +436,72 @@ async function main() {
   };
 
   if (options.phase === 'frames' || options.phase === 'all') {
-    const windows = await runPhase(context, { ...runOpts, judgeFrames: true });
+    const browser = await launchBrowser();
+    const context = await browser.newContext();
+    const windows = await runPhase(context, {
+      ...baseRunOpts,
+      exerciseId: refs.frames.exerciseId,
+      sessionId: refs.frames.sessionId,
+      judgeFrames: true,
+    });
     const verdict = verdictForPhase(windows, true);
-    fullReport.windows.push(...windows);
+    phaseReports.frames = {
+      soakSpeed: refs.frames.soakSpeed,
+      exerciseId: refs.frames.exerciseId,
+      sessionId: refs.frames.sessionId,
+      windows,
+      verdict,
+    };
     printVerdict(verdict);
-    if (!verdict.ok) allBreaches.push(...verdict.breaches);
-    if (options.phase === 'all') await context.close(), await browser.close();
-  }
-
-  if (options.phase === 'duration' || options.phase === 'all') {
-    if (options.phase === 'all') {
-      const browser2 = await chromium.launch({
-        args: ['--enable-precise-memory-info', '--js-flags=--expose-gc', '--use-gl=angle', '--use-angle=swiftshader'],
-        ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
-      });
-      const context2 = await browser2.newContext();
-      const windows = await runPhase(context2, { ...runOpts, judgeFrames: false });
-      const verdict = verdictForPhase(windows, false);
-      for (const window of windows) {
-        if (window.frameP95Ms != null) {
-          console.log(`справка: окно ${window.screen}, 95-й процентиль кадра ${window.frameP95Ms} мс (нагрузочный режим)`);
-        }
-      }
-      printVerdict(verdict);
-      if (!verdict.ok) allBreaches.push(...verdict.breaches);
-      fullReport.windows = windows;
-      await context2.close();
-      await browser2.close();
-    } else {
-      const windows = await runPhase(context, { ...runOpts, judgeFrames: false });
-      const verdict = verdictForPhase(windows, false);
-      for (const window of windows) {
-        if (window.frameP95Ms != null) {
-          console.log(`справка: окно ${window.screen}, 95-й процентиль кадра ${window.frameP95Ms} мс (нагрузочный режим)`);
-        }
-      }
-      printVerdict(verdict);
-      if (!verdict.ok) allBreaches.push(...verdict.breaches);
-      fullReport.windows = windows;
-      await context.close();
-      await browser.close();
-    }
-  } else if (options.phase === 'frames') {
+    verdictParts.push(verdict);
     await context.close();
     await browser.close();
   }
 
-  const finalVerdict = evaluateSoak({
-    windows: fullReport.windows.map(window => ({
-      screen: window.screen,
-      payloadMaxBytes: window.payloadMaxBytes,
-      heapSamples: window.heapSamples,
-      frameP95Ms: options.phase === 'duration' ? null : window.frameP95Ms,
-      resyncMs: window.resyncMs,
-    })),
-  });
-  await mkdir(path.dirname(REPORT_PATH), { recursive: true });
-  await writeFile(REPORT_PATH, `${JSON.stringify({
-    ...fullReport,
-    budgets: COMMAND_BUDGETS,
-    verdict: { ok: allBreaches.length === 0 && finalVerdict.ok, breaches: [...new Set([...allBreaches, ...finalVerdict.breaches])] },
-  }, null, 2)}\n`, 'utf8');
+  if (options.phase === 'duration' || options.phase === 'all') {
+    const browser = await launchBrowser();
+    const context = await browser.newContext();
+    const windows = await runPhase(context, {
+      ...baseRunOpts,
+      exerciseId: refs.duration.exerciseId,
+      sessionId: refs.duration.sessionId,
+      judgeFrames: false,
+    });
+    const verdict = verdictForPhase(windows, false);
+    /** @type {string[]} */
+    const frameNotes = [];
+    for (const window of windows) {
+      if (window.frameP95Ms != null) {
+        const note = `справка: окно ${window.screen}, 95-й процентиль кадра ${window.frameP95Ms} мс (нагрузочный режим)`;
+        frameNotes.push(note);
+        console.log(note);
+      }
+    }
+    phaseReports.duration = {
+      soakSpeed: refs.duration.soakSpeed,
+      exerciseId: refs.duration.exerciseId,
+      sessionId: refs.duration.sessionId,
+      windows,
+      verdict,
+      frameNotes,
+    };
+    printVerdict(verdict);
+    verdictParts.push(verdict);
+    await context.close();
+    await browser.close();
+  }
 
-  process.exit(allBreaches.length === 0 ? 0 : 1);
+  const verdict = combinePhaseVerdicts(verdictParts);
+  const fullReport = {
+    phase: options.phase,
+    phases: phaseReports,
+    budgets: COMMAND_BUDGETS,
+    verdict,
+  };
+  await mkdir(path.dirname(REPORT_PATH), { recursive: true });
+  await writeFile(REPORT_PATH, `${JSON.stringify(fullReport, null, 2)}\n`, 'utf8');
+
+  process.exit(verdict.ok ? 0 : 1);
 }
 
 const entry = process.argv[1];
@@ -426,8 +514,11 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
 
 export {
   COMMAND_BUDGETS,
+  combinePhaseVerdicts,
   evaluateSoak,
   parseArgs,
+  sessionRefs,
   SHOW_HOUR_TICKS,
+  soakPreparePlan,
   windowUrl,
 };

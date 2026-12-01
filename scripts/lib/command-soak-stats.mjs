@@ -67,6 +67,30 @@ function heapGrowthMbPerShowHour(samples) {
 /**
  * @param {SoakReport} report
  */
+/**
+ * @param {'frames' | 'duration' | 'all'} phase
+ * @param {number} durationSpeed
+ */
+export function soakPreparePlan(phase, durationSpeed) {
+  /** @type {ReadonlyArray<Readonly<{ phase: 'frames' | 'duration'; soakSpeed: number }>>} */
+  const plan = [];
+  if (phase === 'frames' || phase === 'all') plan.push({ phase: 'frames', soakSpeed: 1 });
+  if (phase === 'duration' || phase === 'all') plan.push({ phase: 'duration', soakSpeed: durationSpeed });
+  return plan;
+}
+
+/**
+ * @param {readonly Readonly<{ ok: boolean; breaches: readonly string[] }>[]} parts
+ */
+export function combinePhaseVerdicts(parts) {
+  /** @type {string[]} */
+  const breaches = [];
+  for (const part of parts) {
+    if (!part.ok) breaches.push(...part.breaches);
+  }
+  return { ok: breaches.length === 0, breaches };
+}
+
 export function evaluateSoak(report) {
   /** @type {string[]} */
   const breaches = [];
