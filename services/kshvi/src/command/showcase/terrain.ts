@@ -1,7 +1,7 @@
 import { PbfReader } from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
 import { tileRange } from '@def-ops/core';
-import type { Bounds } from '../../../../packages/kshvi/src/environment/provider';
+import type { Bounds } from '../../../../../packages/kshvi/src/environment/provider';
 import {
   orientRiverUpstream,
   placeReferenceMarkers,
@@ -20,7 +20,7 @@ const ORIENT_SAMPLES = 7;
 const ELEVATION_KEY_SCALE = 1e6;
 
 export type ShowcaseCartography = Readonly<{
-  listAtlases(): Promise<readonly import('../../../../packages/kshvi/src/environment/provider').AtlasMeta[]>;
+  listAtlases(): Promise<readonly import('../../../../../packages/kshvi/src/environment/provider').AtlasMeta[]>;
   tile(atlasId: string, z: number, x: number, y: number): Promise<Uint8Array | null>;
   elevations(atlasId: string, points: readonly LonLat[]): Promise<readonly (number | null)[]>;
 }>;
@@ -43,8 +43,9 @@ function elevationKey(point: LonLat): string {
 }
 
 function pickTileZoom(bounds: Bounds, minzoom: number, maxzoom: number): number {
+  const box: [number, number, number, number] = [bounds[0], bounds[1], bounds[2], bounds[3]];
   for (let z = maxzoom; z >= minzoom; z--) {
-    if (tileRange(bounds, z).count <= MAX_TILES) return z;
+    if (tileRange(box, z).count <= MAX_TILES) return z;
   }
   return minzoom;
 }
@@ -60,8 +61,8 @@ function endpointsClose(a: LonLat, b: LonLat): boolean {
 }
 
 function lineStringsFromFeature(geo: GeoJSON.Geometry): readonly LonLat[][] {
-  if (geo.type === 'LineString') return [geo.coordinates as LonLat[]];
-  if (geo.type === 'MultiLineString') return geo.coordinates as LonLat[][];
+  if (geo.type === 'LineString') return [geo.coordinates as unknown as LonLat[]];
+  if (geo.type === 'MultiLineString') return geo.coordinates as unknown as LonLat[][];
   return [];
 }
 
@@ -243,8 +244,9 @@ export async function loadShowcaseTerrain(
   let lastReason: string | null = null;
   for (const choice of ranking.ranked) {
     const bounds = choice.vector.bounds;
+    const box: [number, number, number, number] = [bounds[0], bounds[1], bounds[2], bounds[3]];
     const zoom = pickTileZoom(bounds, choice.vector.minzoom, choice.vector.maxzoom);
-    const range = tileRange(bounds, zoom);
+    const range = tileRange(box, zoom);
     const tiles = new Map<string, Uint8Array>();
     for (let x = range.x0; x <= range.x1; x++) {
       for (let y = range.y0; y <= range.y1; y++) {

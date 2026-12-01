@@ -45,6 +45,7 @@ export function sideProjection(tick = 0, over: Partial<SideProjection> = {}): Si
     checkpoint: null,
     checkpoints: [],
     forecast: null,
+    environment: null,
     morale: {
       summary: {
         side: { value: null, knownShare: null, unknownUnitIds: [], lowUnitCount: 0, criticalUnitCount: 0 },
@@ -54,7 +55,7 @@ export function sideProjection(tick = 0, over: Partial<SideProjection> = {}): Si
       units: [],
     },
     ...over,
-  };
+  } as SideProjection;
 }
 
 export function jsonResponse(body: unknown, status = 200): Response {

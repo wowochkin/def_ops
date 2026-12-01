@@ -1,5 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import type { AtlasMeta } from '../../../../packages/kshvi/src/environment/provider';
+import type { AtlasMeta } from '../../../../../packages/kshvi/src/environment/provider';
 import type { LonLat } from '@def-ops/kshvi/command';
 import type { ShowcaseCartography } from './terrain';
 
@@ -19,7 +19,8 @@ export function httpShowcaseCartography(
   fetchImpl: typeof fetch = fetch,
 ): ShowcaseCartography {
   const root = baseUrl.replace(/\/$/, '');
-  const headers = tenant ? { 'x-tenant-id': tenant } : {};
+  const headers: Record<string, string> = {};
+  if (tenant) headers['x-tenant-id'] = tenant;
 
   async function listAtlases(): Promise<readonly AtlasMeta[]> {
     const response = await fetchImpl(`${root}/atlas`, { headers });

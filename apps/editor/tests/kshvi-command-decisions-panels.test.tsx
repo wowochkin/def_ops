@@ -15,7 +15,7 @@ import {
   COMMANDER_KEY,
 } from '../src/modern/kshvi/command/screens/decisions/model/labels';
 import type { AreaSummary } from '../src/modern/kshvi/command/screens/decisions/model/section-model';
-import { fixtureClock, fixtureDecision, fixtureSection } from '../src/modern/kshvi/command/screens/decisions/fixtures';
+import { fixtureClock, fixtureSection } from '../src/modern/kshvi/command/screens/decisions/fixtures';
 
 afterEach(() => {
   cleanup();

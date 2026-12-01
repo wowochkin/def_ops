@@ -88,6 +88,7 @@ export function DecisionsScreenView(props: Readonly<{
       : null;
   const areaUnits = selected ? unitsForArea(projection.ownUnits, selected.area) : [];
 
+  const menu = screen.menu;
   const verdict = screen.draftView?.verdict ?? null;
   const suggest = screen.draftView?.suggested ?? [];
   const forced = screen.draftView?.forced ?? [];
@@ -256,7 +257,7 @@ export function DecisionsScreenView(props: Readonly<{
                     sections={projection.sections}
                     titles={screen.sectionTitles}
                     onCommands={commands => void screen.sendCommands(commands)}
-                    onPropose={id => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
+                    onPropose={() => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
                   />
 
                   {verdict && !screen.readOnlyWorkspace && screen.activeDraft && (
@@ -298,10 +299,10 @@ export function DecisionsScreenView(props: Readonly<{
           onCancel={() => screen.setMenu(null)}
         />
       )}
-      {screen.menu?.kind === 'reject' && (
+      {menu?.kind === 'reject' && (
         <RejectMenu
           onSubmit={reason => {
-            void screen.sendCommands([rejectCommand(screen.menu!.decisionId, reason)]);
+            void screen.sendCommands([rejectCommand(menu.decisionId, reason)]);
             screen.setMenu(null);
           }}
           onCancel={() => screen.setMenu(null)}

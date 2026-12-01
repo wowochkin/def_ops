@@ -10,7 +10,7 @@ function strengthPercent(share: number | null): number | null {
   return Math.round(share * 100);
 }
 
-function stockLabel(fuelKm: number | undefined, ammoSalvos: number | undefined): JSX.Element {
+function stockLabel(fuelKm: number | null | undefined, ammoSalvos: number | null | undefined): JSX.Element {
   return (
   <div className="kshvi-dec-section-meta">
       <span>

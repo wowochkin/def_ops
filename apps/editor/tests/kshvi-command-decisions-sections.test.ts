@@ -23,7 +23,7 @@ describe('модель секций', () => {
 
   it('срок короче контрольной точки — URGENT и beforeCheckpoint', () => {
     const clock = fixtureClock('2030-01-01T06:00:00Z');
-    const section = fixtureSection({ deadlineAt: '2030-01-01T06:20:00Z' });
+    const section = fixtureSection({ id: 'urgent', deadlineAt: '2030-01-01T06:20:00Z' });
     const countdown = sectionCountdown(section, clock);
     expect(countdown.level).toBe('URGENT');
     expect(countdown.beforeCheckpoint).toBe(true);
@@ -35,14 +35,14 @@ describe('модель секций', () => {
       ...fixtureClock('2030-01-01T06:00:00Z'),
       nextCheckpointAt: '2030-01-01T06:10:00Z',
     };
-    const normal = sectionCountdown(fixtureSection({ deadlineAt: '2030-01-01T06:40:00Z' }), clock);
+    const normal = sectionCountdown(fixtureSection({ id: 'normal', deadlineAt: '2030-01-01T06:40:00Z' }), clock);
     expect(normal.level).toBe('NORMAL');
     expect(normal.beforeCheckpoint).toBe(false);
 
-    const none = sectionCountdown(fixtureSection({ deadlineAt: null }), clock);
+    const none = sectionCountdown(fixtureSection({ id: 'none', deadlineAt: null }), clock);
     expect(none.level).toBe('NONE');
 
-    const expired = sectionCountdown(fixtureSection({ deadlineAt: '2030-01-01T05:00:00Z' }), clock);
+    const expired = sectionCountdown(fixtureSection({ id: 'expired', deadlineAt: '2030-01-01T05:00:00Z' }), clock);
     expect(expired.level).toBe('EXPIRED');
   });
 

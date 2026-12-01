@@ -57,7 +57,7 @@ function fakeClient(): KshviClient {
     commandProjection: async () => sideProjection(),
     commandStreamUrl: () => 'http://test/stream',
     getIndicatorHistory: async () => ({ strideTicks: 5, samples: [] }),
-  } as KshviClient;
+  } as unknown as KshviClient;
 }
 
 function fakeWindows() {

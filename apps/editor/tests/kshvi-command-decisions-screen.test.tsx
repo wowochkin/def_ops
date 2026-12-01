@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import {
-  ACTION_TYPES,
   STAFF_AREA_LABELS,
   actionTypeById,
   type DecisionCommand,
@@ -8,7 +7,7 @@ import {
   type StaffAreaId,
 } from '@def-ops/kshvi/command';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CommandAudioContext, silentAudio } from '../src/modern/kshvi/command/audio-port';
 import { memoryCommandBus } from '../src/modern/kshvi/command/command-bus';
 import { CommandRoomProvider } from '../src/modern/kshvi/command/room-context';
@@ -17,7 +16,6 @@ import { DecisionsScreenView } from '../src/modern/kshvi/command/screens/Decisio
 import type { DecisionsScreenDeps } from '../src/modern/kshvi/command/screens/decisions/decisions-adapter';
 import { wireDecisionCommand } from '../src/modern/kshvi/command/screens/decisions/decisions-adapter';
 import {
-  fixtureClock,
   fixtureDecision,
   fixtureProjection,
   fixtureSection,
@@ -242,7 +240,7 @@ describe('экран 3 в сборе', () => {
     const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
     const chosen = fixtureDecision({ id: 'd-chosen', sectionId: section.id, status: 'PROPOSED', forecast });
     const sibling = fixtureDecision({ id: 'd-sib', sectionId: section.id, status: 'PROPOSED', forecast });
-    const port = { send: vi.fn(async () => {}) };
+    const port = { send: vi.fn(async (_command: DecisionCommand) => {}) };
     const deps: DecisionsScreenDeps = {
       ...makeDeps({
         projection: fixtureProjection({ sections: [section], decisions: [chosen, sibling] }),

@@ -18,12 +18,13 @@ import {
 } from './helpers/showcase-terrain-fixture';
 
 function forceCentroid(forces: readonly ScenarioForce[], sideId: string) {
-  const points = forces
-    .filter(f => f.identity.sideId === sideId && f.position.geometry.status === 'KNOWN')
-    .map(f => {
-      const value = f.position.geometry.value as unknown as { coordinates: [number, number] };
-      return value.coordinates;
-    });
+  const points = forces.flatMap(f => {
+    if (f.identity.sideId !== sideId) return [];
+    const geometry = f.position.geometry;
+    if (geometry.status !== 'KNOWN') return [];
+    const value = geometry.value as unknown as { coordinates: [number, number] };
+    return [value.coordinates];
+  });
   const lon = points.reduce((sum, p) => sum + p[0], 0) / points.length;
   const lat = points.reduce((sum, p) => sum + p[1], 0) / points.length;
   return [lon, lat] as const;

@@ -95,7 +95,7 @@ test.beforeAll(async ({ browser, request }) => {
         win.__projectionStreamLog?.push(String(event.data ?? ''));
       });
       return es;
-    } as typeof EventSource;
+    } as unknown as typeof EventSource;
     win.__projectionStreamPatched = true;
   });
   const page = await context.newPage();
@@ -166,7 +166,7 @@ test('П20.3: первая секунда — своя сторона сцена
   for (const event of projection.events) {
     expect(Date.parse(event.at)).toBeLessThanOrEqual(opsNow);
   }
-  const planFilled = projection.plan.every(row => row.values.length > 0);
+  const planFilled = projection.plan.every(row => Number.isFinite(row.value));
   expect(planFilled).toBe(true);
   expect(JSON.stringify(projection)).not.toContain('agent.intent');
 });
@@ -304,7 +304,7 @@ test('П20.6а: команда работает на одной мыши', async
       const busy =
         proj.sections.some(section => section.area === area && section.status === 'OPEN')
         || proj.reports.some(report => report.area === area)
-        || proj.decisions.some(decision => decision.area === area);
+        || proj.decisions.some(decision => decision.assembledBy.area === area);
       if (busy) areaHits[area]! += 1;
     }
   }

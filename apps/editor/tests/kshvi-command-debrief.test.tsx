@@ -19,7 +19,7 @@ import { DebriefGate } from '../src/modern/kshvi/command/debrief/DebriefGate';
 import { DebriefView } from '../src/modern/kshvi/command/debrief/DebriefView';
 import type { CommandDebriefResponse, DebriefOperationPayload } from '../src/modern/kshvi/command/debrief/debrief-client';
 import { resetOperationMapBootForTests } from '../src/modern/kshvi/command/screens/OperationMapScreen';
-import { FakeMap, fakeMapLibreModule } from './helpers/fake-maplibre';
+import { fakeMapLibreModule } from './helpers/fake-maplibre';
 
 vi.mock('maplibre-gl', () => fakeMapLibreModule());
 
@@ -36,7 +36,7 @@ function decisionStub(area: StaffAreaId, status: DecisionReview['status'], id: s
     unitIds: ['r-brig-1'],
     startAt: AT,
     status,
-    assembledBy: 'officer-1',
+    assembledBy: { userId: 'officer-1', role: 'STAFF_OFFICER', area },
     decidedBy: 'commander-1',
     decidedByRole: 'COMMANDER',
     escalated: false,
@@ -266,7 +266,6 @@ function mockDebrief(status: number, second: string | DebriefMockBody) {
 
 beforeEach(() => {
   resetOperationMapBootForTests();
-  FakeMap.lastInstance = null;
 });
 
 afterEach(() => {

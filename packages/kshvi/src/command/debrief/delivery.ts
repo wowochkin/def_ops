@@ -19,7 +19,7 @@ export function buildDeliveryCost(
     const acceptedAt = delivery.acceptedAt;
     const transitEnd = delivery.deliveredAt ?? endAt;
     const indicatorSet = new Set(forecast?.affectedIndicatorIds ?? []);
-    const brokenWhileInTransit: DeliveryCost['items'][number]['brokenWhileInTransit'] = [];
+    const brokenWhileInTransit: { indicatorId: string; at: string }[] = [];
 
     if (acceptedAt && indicatorSet.size > 0) {
       const startMs = Date.parse(acceptedAt);

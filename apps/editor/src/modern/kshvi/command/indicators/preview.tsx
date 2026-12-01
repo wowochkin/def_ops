@@ -184,7 +184,7 @@ function PreviewHost(): JSX.Element {
   }, [highlightId, send]);
 
   const projectionIndex = tickIndex % feed.projections.length;
-  let projection = feed.projections[projectionIndex] ?? feed.projections.at(-1)!;
+  let projection = (feed.projections[projectionIndex] ?? feed.projections.at(-1)!) as unknown as SideProjection;
   if (showBreak) {
     projection = withBreakIndicator(projection);
   }

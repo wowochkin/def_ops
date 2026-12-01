@@ -78,14 +78,14 @@ const canvasStub = {
   weatherRasters: [] as unknown[],
 };
 
-const ensureSymbolImagesSpy = vi.fn(async () => {});
+const ensureSymbolImagesSpy = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
 
 vi.mock('../src/modern/kshvi/preparation/InitialMapCanvas', async () => {
   const react = await import('react');
   return {
     ensureSymbolImages: (...args: unknown[]) => ensureSymbolImagesSpy(...args),
     InitialMapCanvas: ({ onReady, map, weatherRasters }: {
-      onReady?: (canvas: FakeMap, tools: { fitSheet(): void; lib: unknown; font: string[] | null }) => void;
+      onReady?: (canvas: FakeMap, tools: { fitSheet(): void; lib: unknown; font: string[] | null }) => void | (() => void);
       map?: unknown;
       weatherRasters?: unknown[];
     }) => {
@@ -112,7 +112,9 @@ vi.mock('../src/modern/kshvi/preparation/InitialMapCanvas', async () => {
           font: ['Noto Sans Regular'],
         });
         canvasStub.readyCalls += 1;
-        return () => cleanup?.();
+        return () => {
+          if (typeof cleanup === 'function') cleanup();
+        };
       }, []);
       return react.createElement('div', { 'data-testid': 'mock-map-canvas' });
     },
@@ -345,7 +347,8 @@ describe('экран 2: живая карта', () => {
       ['==', ['get', 'layer'], 'OWN_FORCES'],
       ['==', ['get', 'id'], 'u2'],
     ]));
-    expect(map.flyTo ?? map.jumpTo ?? map.easeTo).toBeUndefined();
+    const camera = map as FakeMap & { flyTo?: unknown; jumpTo?: unknown; easeTo?: unknown };
+    expect(camera.flyTo ?? camera.jumpTo ?? camera.easeTo).toBeUndefined();
   });
 
   it('без среды и с ошибкой снимка показывается сообщение, карта не создаётся', async () => {

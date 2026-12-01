@@ -55,7 +55,6 @@ export function diffProjection(prev: SideProjection | null, next: SideProjection
 
   const changes: ProjectionChange[] = [];
   const prevSections = sectionById(prev.sections);
-  const nextSections = sectionById(next.sections);
 
   for (const section of next.sections) {
     const before = prevSections[section.id];

@@ -10,7 +10,7 @@ const timed = (state: object, end: number, areas: string[]) => ({
   ...state,
   clock: { ...(state as never as { clock: object }).clock, startAt: t(0), endAt: t(end) },
   scenario: { ...(state as never as { scenario: object }).scenario, staffAreas: areas },
-}) as never;
+});
 
 describe('цепочка МПС', () => {
   it('заметные перемены с причинами по-русски, отказ, задержанное, неизвестное', () => {

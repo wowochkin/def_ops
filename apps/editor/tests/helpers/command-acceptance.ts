@@ -66,7 +66,7 @@ export async function assertCleanScreens(pages: RoomPages): Promise<void> {
 }
 
 export function indicatorValue(projection: SideProjection, id: string): number | null {
-  const row = projection.indicators.find(item => item.id === id);
+  const row = projection.indicators.find(item => item.indicatorId === id);
   return row?.value ?? null;
 }
 
@@ -97,7 +97,7 @@ export async function installProjectionStreamLog(page: Page): Promise<void> {
         win.__projectionStreamLog?.push(String(event.data ?? ''));
       });
       return es;
-    } as typeof EventSource;
+    } as unknown as typeof EventSource;
     win.__projectionStreamPatched = true;
   });
 }

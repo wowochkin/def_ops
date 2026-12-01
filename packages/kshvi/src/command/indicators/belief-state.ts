@@ -3,9 +3,9 @@ import type { MajorEventRuntime, ModernWarState, ScriptedIncident } from '../mod
 import { escalationIntensityAt } from '../time/profile';
 import type { CommandUnit, Contact, Echelon, OperationState, Report } from '../operation/types';
 
-function stripReport(report: Report) {
+function stripReport(report: Report): Report {
   const { isFalse: _removed, ...rest } = report;
-  return rest;
+  return rest as unknown as Report;
 }
 
 function visibleContacts(state: OperationState, sideId: string): readonly Contact[] {
@@ -113,7 +113,7 @@ function beliefModernWar(state: OperationState, sideId: string, nowMs: number): 
 }
 
 function ownDecisions(state: OperationState, sideId: string): OperationState['decisions'] {
-  const out: OperationState['decisions'] = {};
+  const out: Record<string, OperationState['decisions'][string]> = {};
   for (const decision of Object.values(state.decisions)) {
     if (decision.sideId !== sideId || decision.status === 'DRAFT') continue;
     out[decision.id] = structuredClone(decision);

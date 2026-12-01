@@ -62,7 +62,7 @@ export async function openRoom(
   await page.locator(SELECTORS.openScreens).click();
   const [rawA, rawB] = await Promise.all([waitA, waitB]);
   const first = await resolvePopup(rawA);
-  const second = await resolvePopup(rawB);
+  await resolvePopup(rawB);
   const screen2 = first === 2 ? rawA : rawB;
   const screen3 = first === 3 ? rawA : rawB;
   await Promise.all([

@@ -91,7 +91,7 @@ function encodeWaterwayTiles(bounds: Bounds, river: GeoJSON.LineString | null, m
   );
   const out = new Map<string, Uint8Array>();
   for (let z = minzoom; z <= maxzoom; z++) {
-    const range = tileRange(bounds, z);
+    const range = tileRange([bounds[0], bounds[1], bounds[2], bounds[3]], z);
     for (let x = range.x0; x <= range.x1; x++) {
       for (let y = range.y0; y <= range.y1; y++) {
         const tile = index.getTile(z, x, y);

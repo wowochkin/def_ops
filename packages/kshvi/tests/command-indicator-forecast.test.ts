@@ -75,7 +75,7 @@ function withHiddenDifferences(state: OperationState, observerSideId: string): O
     decisions: redDecision
       ? {
           ...state.decisions,
-          [redDecision.id]: { ...redDecision, title: `${redDecision.title ?? redDecision.id} (изменено)` },
+          [redDecision.id]: { ...redDecision, conflictsWith: [...redDecision.conflictsWith] },
         }
       : state.decisions,
     events: [...state.events, futureMajor],

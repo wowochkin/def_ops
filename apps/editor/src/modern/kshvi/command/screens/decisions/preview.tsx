@@ -146,7 +146,7 @@ function PreviewHost(): JSX.Element {
         setProjection(prev => {
           const assembled: AssembledDecision = {
             sideId: prev.sideId,
-            id: draft.id,
+            id: draft.id ?? '',
             sectionId: draft.sectionId,
             actionTypeId: draft.actionTypeId,
             unitIds: [...draft.unitIds],
@@ -164,7 +164,7 @@ function PreviewHost(): JSX.Element {
             conflictsWith: [],
             escalationReasons: [],
             acceptedBy: null,
-            options: draft.options ?? null,
+            ...(draft.options !== undefined ? { options: draft.options } : {}),
           };
           return {
             ...prev,

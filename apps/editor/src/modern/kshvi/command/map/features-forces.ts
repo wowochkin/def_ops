@@ -59,8 +59,9 @@ function closeRing(ring: readonly LonLat[]): LonLat[] {
   if (ring.length === 0) return [];
   const first = ring[0]!;
   const last = ring[ring.length - 1]!;
-  if (first[0] === last[0] && first[1] === last[1]) return ring.map(c => [...c]);
-  return [...ring.map(c => [...c]), [...first]];
+  const copy = ring.map((point): LonLat => [point[0], point[1]]);
+  if (first[0] === last[0] && first[1] === last[1]) return copy;
+  return [...copy, [first[0], first[1]]];
 }
 
 function ringLineString(center: LonLat, radiusKm: number, segments = 36): LonLat[] {
@@ -142,7 +143,7 @@ export function buildUnitFeatures(input: Readonly<{
     if (unit.comms !== 'CONNECTED') {
       unitFeatures.push({
         type: 'Feature',
-        geometry: { type: 'LineString', coordinates: ringLineString(position, COMMS_RING_KM) },
+        geometry: { type: 'LineString', coordinates: ringLineString(position, COMMS_RING_KM) as unknown as GeoJSON.Position[] },
         properties: { id: `${unit.id}:comms-ring`, role: 'comms-ring', comms: unit.comms },
       });
     }
@@ -182,7 +183,7 @@ export function buildContactFeatures(input: Readonly<{
     if (conf === 'UNCONFIRMED') {
       contactFeatures.push({
         type: 'Feature',
-        geometry: { type: 'LineString', coordinates: ringLineString(contact.position, UNCONFIRMED_RING_KM) },
+        geometry: { type: 'LineString', coordinates: ringLineString(contact.position, UNCONFIRMED_RING_KM) as unknown as GeoJSON.Position[] },
         properties: {
           id: `${contact.id}:unconfirmed-ring`,
           role: 'unconfirmed-ring',
@@ -229,6 +230,7 @@ export function buildObjectiveFeatures(input: Readonly<{
 }>): FC {
   const features: GeoJSON.Feature[] = [];
   for (const objective of input.objectives) {
+    if (!objective.lineMarkerId) continue;
     const geometry = input.sheet.markerGeometry(objective.lineMarkerId);
     if (!geometry || geometry.type !== 'LineString') continue;
     const mid = lineMidpoint(geometry.coordinates as readonly LonLat[]);

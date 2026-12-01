@@ -132,7 +132,7 @@ describe('модель плиток', () => {
     });
     const projection2 = sideProjection(2, {
       indicators: ids.map((id, index) => row(id, index === 3 ? 500 : 100)),
-      plan: [{ sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
+      plan: [{ id: 'plan-killed', sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
     });
     const next = buildIndicatorViews({
       projection: projection2,
@@ -161,7 +161,7 @@ describe('модель плиток', () => {
   it('переход в BREAK даёт justBroke на один вызов', () => {
     const projectionOk = sideProjection(1, {
       indicators: [row('personnel.killed', 2)],
-      plan: [{ sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
+      plan: [{ id: 'plan-killed', sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
     });
     const ok = buildIndicatorViews({
       projection: projectionOk,
@@ -173,7 +173,7 @@ describe('модель плиток', () => {
 
     const projectionBreak = sideProjection(2, {
       indicators: [row('personnel.killed', 50)],
-      plan: [{ sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
+      plan: [{ id: 'plan-killed', sideId: 'blue', indicatorId: 'personnel.killed', at: AT, value: 10 }],
     });
     const broke = buildIndicatorViews({
       projection: projectionBreak,

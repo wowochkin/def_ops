@@ -49,6 +49,7 @@ describe('опции решения', suite, () => {
       {
         type: 'assemble',
         draft: {
+          sideId: 'red',
           sectionId: north,
           actionTypeId: 'defend',
           unitIds: ['r-n1'],

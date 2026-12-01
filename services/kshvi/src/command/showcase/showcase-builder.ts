@@ -1,5 +1,5 @@
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { EnvironmentSelection } from '@def-ops/kshvi';
+import type { EnvironmentSelection } from '../../../../../packages/kshvi/src/environment/provider';
 import {
   buildShowcaseDraft,
   showcaseWeatherScenario,

@@ -8,7 +8,6 @@ import {
   CUE_SPECS,
   cuesFromProjectionDelta,
   LEGACY_CUE_SPECS,
-  type CommandCueKind,
   type CueSpec,
 } from '../src/modern/kshvi/command/audio/cues';
 import {
@@ -39,14 +38,14 @@ type FakeGain = {
 function fakeContext(): AudioContextLike & { oscillators: FakeOscillator[]; gains: FakeGain[] } {
   const oscillators: FakeOscillator[] = [];
   const gains: FakeGain[] = [];
-  return {
+  const ctx = {
     currentTime: 0,
     state: 'suspended',
     oscillators,
     gains,
     destination: {},
     async resume() {
-      this.state = 'running';
+      ctx.state = 'running';
     },
     async close() {},
     createOscillator() {
@@ -69,6 +68,7 @@ function fakeContext(): AudioContextLike & { oscillators: FakeOscillator[]; gain
       return gain as unknown as GainNode;
     },
   };
+  return ctx;
 }
 
 function memoryStorage(): Storage {
@@ -128,7 +128,7 @@ describe('cuesFromProjectionDelta', () => {
       templateId: null,
       areaId: 'FIRES',
       directionId: null,
-      severity: 'MAJOR',
+      severity: 'CRITICAL',
       affectedUnitIds: [],
       changes: [],
       mark: null,

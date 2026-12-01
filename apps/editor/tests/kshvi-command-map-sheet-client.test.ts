@@ -17,7 +17,10 @@ const sheetFixture = createInitialSituationMap({
 
 describe('клиент проведения: лист стороны', () => {
   it('getCommandSheet вызывает маршрут листа и возвращает карту', async () => {
-    const fetcher = vi.fn(async () => jsonResponse(sheetFixture));
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      void input;
+      return jsonResponse(sheetFixture);
+    });
     const client = new ExerciseClient({ fetch: fetcher, baseUrl: '/api/kshvi' });
     await expect(client.getCommandSheet('e1', 's1', 'blue')).resolves.toEqual(sheetFixture);
     expect(fetcher.mock.calls[0]![0]).toBe('/api/kshvi/exercises/e1/sessions/s1/command/sheet?side=blue');

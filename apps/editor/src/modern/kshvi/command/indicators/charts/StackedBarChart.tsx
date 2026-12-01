@@ -41,7 +41,7 @@ function hasAnyData(data: readonly StackedDatum[]): boolean {
 export function StackedBarChart(
   props: Readonly<{ data: readonly StackedDatum[]; unit: string; highlighted?: boolean; title?: string }>,
 ): JSX.Element {
-  const { data, unit, highlighted } = props;
+  const { data, highlighted } = props;
   const empty = !hasAnyData(data);
   const totals = data.map(partTotal);
   const maxTotal = totals.length ? Math.max(...totals, 0) : 0;

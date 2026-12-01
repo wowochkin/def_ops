@@ -8,7 +8,7 @@ import {
   type SideDebrief,
   type SideProjection,
 } from '@def-ops/kshvi/command';
-import { test, expect, type APIRequestContext, type BrowserContext, type Page } from 'playwright/test';
+import { test, expect, type APIRequestContext, type APIResponse, type BrowserContext, type Page } from 'playwright/test';
 import {
   assertCleanScreens,
   debriefUrl,
@@ -110,7 +110,7 @@ async function openJoinedRoom(
   await page.locator(SELECTORS.openScreens).click();
   const [rawA, rawB] = await Promise.all([waitA, waitB]);
   const first = await resolvePopup(rawA);
-  const second = await resolvePopup(rawB);
+  await resolvePopup(rawB);
   const screen2 = first === 2 ? rawA : rawB;
   const screen3 = first === 3 ? rawA : rawB;
   await Promise.all([
@@ -120,12 +120,12 @@ async function openJoinedRoom(
   return { main: page, screen2, screen3 };
 }
 
-async function projectionHttp(page: Page, ref: FightRef, side: string): Promise<Response> {
+async function projectionHttp(page: Page, ref: FightRef, side: string): Promise<APIResponse> {
   const url = `${baseUrl()}/api/kshvi/exercises/${encodeURIComponent(ref.exerciseId)}/sessions/${encodeURIComponent(ref.sessionId)}/command/projection?side=${encodeURIComponent(side)}`;
   return page.request.get(url);
 }
 
-async function debriefOperationHttp(page: Page, ref: FightRef): Promise<Response> {
+async function debriefOperationHttp(page: Page, ref: FightRef): Promise<APIResponse> {
   const url = `${baseUrl()}/api/kshvi/exercises/${encodeURIComponent(ref.exerciseId)}/sessions/${encodeURIComponent(ref.sessionId)}/command/debrief/operation`;
   return page.request.get(url);
 }

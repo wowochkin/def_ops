@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-const FALLBACK = { width: 480, height: 300 } as const;
+const FALLBACK = { width: 480, height: 300 };
 
 export function useElementSize(ref: RefObject<HTMLElement | null>): Readonly<{ width: number; height: number }> {
   const [size, setSize] = useState(FALLBACK);

@@ -9,7 +9,7 @@ import {
   type CommandDebriefResponse,
   type DebriefOperationPayload,
 } from './debrief-client';
-import { DebriefView, type DebriefScreen } from './DebriefView';
+import { DebriefView } from './DebriefView';
 import './debrief.css';
 
 export function DebriefGate(props: Readonly<{

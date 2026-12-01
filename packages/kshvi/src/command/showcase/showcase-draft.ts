@@ -366,7 +366,7 @@ function stripOptionalSha256(map: InitialSituationMap): InitialSituationMap {
   return map;
 }
 
-function showcaseEquipmentHolding(forceId: string, startAt: string, counts: Partial<Record<EquipmentCondition, number>>): EquipmentHolding {
+function showcaseEquipmentHolding(forceId: string, counts: Partial<Record<EquipmentCondition, number>>): EquipmentHolding {
   const stateCounts = { SERVICEABLE: 0, DEGRADED: 0, UNDER_REPAIR: 0, DAMAGED: 0, DESTROYED: 0, UNKNOWN: 0, ...counts };
   const source = { sourceId: 'showcase', revision: 1, sha256: 'a'.repeat(64) };
   const measure = { status: 'KNOWN' as const, value: 1, unit: 'tonne', source };
@@ -537,7 +537,7 @@ export function buildShowcaseDraft(
     environment: input.environment,
   }));
   const brigadeForces = forces.filter(force => force.identity.organizationalLevel === 'BRIGADE');
-  const equipment = brigadeForces.map(force => showcaseEquipmentHolding(force.id, input.startAt, { SERVICEABLE: 12 }));
+  const equipment = brigadeForces.map(force => showcaseEquipmentHolding(force.id, { SERVICEABLE: 12 }));
   const leadForceId = brigadeForces[0]?.id ?? forces[0]!.id;
   const { stage: readinessStage, states: readinessStates } = showcaseReadiness(input.startAt, command.time.endAt, leadForceId);
   return {

@@ -222,7 +222,8 @@ describe('столкновения, варианты, запасной выбо�
     expect(reroute).toBeDefined();
     expect(isReadyToSubmit(reroute!.state, actionTypeById('comms-reroute'))).toBe(true);
     for (const variant of variants.filter(v => v.state.actionTypeId !== 'comms-reroute')) {
-      const type = actionTypeById(variant.state.actionTypeId);
+      const actionTypeId = variant.state.actionTypeId;
+      const type = actionTypeId === null ? null : actionTypeById(actionTypeId);
       expect(isReadyToSubmit(variant.state, type)).toBe(false);
     }
   });

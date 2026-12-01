@@ -26,7 +26,7 @@ function personnelLosses(units: Readonly<Record<string, CommandUnit>>, unitIds: 
 type DecisionActual = Readonly<{
   successful: boolean;
   lossesPersonnel: number;
-  resourceSpent: number;
+  resourceSpent: number | null;
   durationMinutes: number;
 }>;
 
@@ -35,7 +35,7 @@ function actualPayload(
   state: OperationState,
   at: string,
   successful: boolean,
-  resourceSpent: number,
+  resourceSpent: number | null,
   neverDelivered: boolean,
 ): DecisionActual {
   if (neverDelivered) {

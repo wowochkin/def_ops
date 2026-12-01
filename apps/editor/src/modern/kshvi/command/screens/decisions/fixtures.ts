@@ -25,7 +25,6 @@ export function fixtureClock(now = BASE_NOW): OperationClock {
 
 export function fixtureUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id'>): CommandUnit {
   return {
-    id: over.id,
     sideId: over.sideId ?? 'blue',
     echelon: over.echelon ?? 'BRIGADE',
     parentId: over.parentId ?? null,
@@ -43,6 +42,7 @@ export function fixtureUnit(over: Partial<CommandUnit> & Pick<CommandUnit, 'id'>
     activeDecisionId: over.activeDecisionId ?? null,
     battalions: over.battalions ?? [],
     ...over,
+    id: over.id,
   };
 }
 

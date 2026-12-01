@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { ACTION_TYPES, actionTypeById } from '@def-ops/kshvi/command';
+import { ACTION_TYPES, actionTypeById, type DecisionGeometry } from '@def-ops/kshvi/command';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Constructor } from '../src/modern/kshvi/command/screens/decisions/Constructor';
@@ -42,9 +42,15 @@ const defaultBounds = {
   maxHorizonMinutes: 360,
 };
 
-function makePicker(): ReturnType<typeof createMapPicker> {
+type TestPicker = {
+  request: ReturnType<typeof createMapPicker>['request'];
+  cancel: ReturnType<typeof createMapPicker>['cancel'];
+  dispose: ReturnType<typeof createMapPicker>['dispose'];
+};
+
+function makePicker(): TestPicker {
   return {
-    request: vi.fn().mockResolvedValue(null),
+    request: vi.fn(async () => null),
     cancel: vi.fn(),
     dispose: vi.fn(),
   };
@@ -199,10 +205,10 @@ describe('конструктор решения (UI)', () => {
 
   it('«Куда»: кнопка запрашивает карту, во время ожидания виден запасной список; выбор из списка отменяет ожидание и ставит геометрию', async () => {
     const picker = makePicker();
-    let resolvePick: (value: unknown) => void = () => {};
+    let resolvePick: (value: DecisionGeometry | null) => void = () => {};
     picker.request = vi.fn(
       () =>
-        new Promise(resolve => {
+        new Promise<DecisionGeometry | null>(resolve => {
           resolvePick = resolve;
         }),
     );

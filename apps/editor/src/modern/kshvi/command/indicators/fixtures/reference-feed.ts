@@ -65,6 +65,7 @@ function seedReferenceOperation(): OperationState {
       observedAt: AT,
       confidence: 72,
       source: 'RECON',
+      isFalse: false,
     },
     {
       id: 'c2',
@@ -74,6 +75,7 @@ function seedReferenceOperation(): OperationState {
       observedAt: new Date(Date.parse(AT) + 20 * 60_000).toISOString(),
       confidence: 48,
       source: 'DRONE',
+      isFalse: false,
     },
   ];
   let state = createOperation({

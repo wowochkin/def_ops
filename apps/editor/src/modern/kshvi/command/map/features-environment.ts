@@ -9,8 +9,9 @@ function closeRing(ring: readonly LonLat[]): LonLat[] {
   if (ring.length === 0) return [];
   const first = ring[0]!;
   const last = ring[ring.length - 1]!;
-  if (first[0] === last[0] && first[1] === last[1]) return ring.map(c => [...c]);
-  return [...ring.map(c => [...c]), [...first]];
+  const copy = ring.map((point): LonLat => [point[0], point[1]]);
+  if (first[0] === last[0] && first[1] === last[1]) return copy;
+  return [...copy, [first[0], first[1]]];
 }
 
 function polygonFeature(
@@ -20,7 +21,7 @@ function polygonFeature(
 ): GeoJSON.Feature {
   return {
     type: 'Feature',
-    geometry: { type: 'Polygon', coordinates: [closeRing(ring)] },
+    geometry: { type: 'Polygon', coordinates: [closeRing(ring) as unknown as GeoJSON.Position[]] },
     properties: { id, ...properties },
   };
 }
