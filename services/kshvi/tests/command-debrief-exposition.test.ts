@@ -259,6 +259,7 @@ describe('показ из разбора проведения', () => {
   });
 
   it('замысел агентов и причины не попадают в публичную проекцию аудитории', async () => {
+    const hiddenCause = 'Скрытая причина срыва';
     const debrief = smallCommandDebrief(emptyRevealed({
       agentIntents: [{
         seq: 1, at: MID, sideId: 'red', summary: 'Замысел наступления', reasons: ['Скрытая причина'], targetUnitIds: ['u-1'],
@@ -270,8 +271,21 @@ describe('показ из разбора проведения', () => {
         }],
       }],
     }));
-    const record = await expositionOf('TEAM_VS_COMPUTER', debrief);
+    const turningPoint = debrief.sides[0]!.turningPoints[0]!;
+    const debriefForShow: CommandDebrief = {
+      ...debrief,
+      sides: [{
+        ...debrief.sides[0]!,
+        turningPoints: [{
+          ...turningPoint,
+          causes: [{ kind: 'EVENT', seq: 2, at: MID, text: hiddenCause, refId: null }],
+        }],
+      }],
+    };
+    const record = await expositionOf('TEAM_VS_COMPUTER', debriefForShow);
     expect(JSON.stringify(record.projection)).not.toMatch(/agentIntents|Замысел|truthVsKnowledge/);
+    expect(JSON.stringify(record.projection)).not.toContain(hiddenCause);
+    expect(JSON.stringify(record.session.program)).toContain(hiddenCause);
   });
 
   it('архив без команды: показ прежний', async () => {

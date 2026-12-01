@@ -477,7 +477,7 @@ export class OfficialSessionService {
       });
     const session = startArchiveShow({ sourceArchive, program, sessionId: `exposition-${archiveId}`, branchId: `exposition-${archiveId}` });
     const captionId = debrief ? `caption-${archiveId}` : 'caption-official';
-    const projection = projectExpositionForAudience({
+    let projection = projectExpositionForAudience({
       session,
       policy: createAudiencePolicy({
         id: `policy-${archiveId}`,
@@ -489,6 +489,15 @@ export class OfficialSessionService {
       }),
       projector: createProjectorProfile({ id: `projector-${archiveId}`, allowedLayers: ['weather', 'terrain', 'logistics', 'modern-symbols'] }),
     });
+    if (debrief) {
+      projection = {
+        ...projection,
+        program: {
+          ...projection.program,
+          frames: projection.program.frames.map(frame => ({ ...frame, caption: '' })),
+        },
+      };
+    }
     return { purpose: 'EXPOSITION', archive: stored.record, session, projection };
   }
 }
