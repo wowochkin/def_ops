@@ -57,4 +57,21 @@ describe('раздел 2.2 командного пункта', () => {
       expect(section).toMatch(new RegExp(`\\| ${id} \\|`));
     }
   });
+
+  it('памятка оператора: шаги с командами и причинами неготовности', () => {
+    const note = section.split('Памятка оператора показа')[1] ?? '';
+    for (const command of [
+      'npm run command:showcase -- --check',
+      'npm run command:showcase -- --variant show',
+      'npm run command:soak',
+      'kshvi-command-showcase.spec.ts',
+      'kshvi-command-two-teams.spec.ts',
+    ]) {
+      expect(note).toContain(command);
+    }
+    expect(note).toContain(
+      'В каталоге атласов нет векторного набора. Подготовьте район в разделе «Карта и погода»',
+    );
+    expect(note).toContain('Для набора «');
+  });
 });
