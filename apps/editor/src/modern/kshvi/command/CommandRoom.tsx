@@ -21,6 +21,7 @@ import { draftOfArea, readRoomSelection, reconcileSelection, writeRoomSelection 
 import { initialRoomSignals, roomSignalsReducer, type RoomSignals } from './room-signals';
 import type { RoomAreaAssignment, ScreenNumber } from './room-types';
 import { useSideProjection } from './useSideProjection';
+import { DebriefGate } from './debrief/DebriefGate';
 import { IndicatorsScreen } from './screens/IndicatorsScreen';
 import { RoomStatusBar } from './RoomStatusBar';
 
@@ -249,6 +250,15 @@ export function CommandRoom(
         <main className="command-room__main">
           {link === 'DENIED' ? (
             <p className="command-room__connecting">Нет доступа к стороне.</p>
+          ) : link === 'COMPLETED' || projection?.status === 'COMPLETED' ? (
+            <DebriefGate
+              exerciseId={props.exerciseId}
+              sessionId={props.session.id}
+              screen={1}
+              sideId={props.sideId}
+              client={props.client}
+              bus={bus}
+            />
           ) : screenProps ? (
             <IndicatorsScreen {...screenProps} />
           ) : (

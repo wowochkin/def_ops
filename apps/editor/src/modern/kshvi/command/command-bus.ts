@@ -20,7 +20,8 @@ export type CommandBusMsg =
   | { type: 'focusScreen'; screen: ScreenNumber }
   | { type: 'assignment'; assignment: RoomAreaAssignment }
   | { type: 'cancelPick'; requestId: string }
-  | { type: 'pickCancelled'; requestId: string };
+  | { type: 'pickCancelled'; requestId: string }
+  | { type: 'debriefCursor'; seq: number };
 
 export interface CommandBus {
   send(m: CommandBusMsg): void;

@@ -14,6 +14,7 @@ import { initialRoomSignals, roomSignalsReducer, type RoomSignals } from './room
 import { readRoomSelection } from './room-selection';
 import type { CommandActor, CommandWindowRef, RoomAreaAssignment } from './room-types';
 import { useSideProjection } from './useSideProjection';
+import { DebriefGate } from './debrief/DebriefGate';
 import { OperationMapScreen } from './screens/OperationMapScreen';
 import { DecisionsScreen } from './screens/DecisionsScreen';
 
@@ -154,6 +155,23 @@ export function CommandScreenWindow(props: Readonly<{
 
   if (!projection) {
     return <div className="command-screen-window command-screen-window--connecting">Подключение к операции…</div>;
+  }
+
+  if (link === 'COMPLETED' || projection.status === 'COMPLETED') {
+    return (
+      <CommandRoomProvider view={view}>
+        <div className="command-screen-window">
+          <DebriefGate
+            exerciseId={props.windowRef.exerciseId}
+            sessionId={props.windowRef.sessionId}
+            screen={props.windowRef.screen}
+            sideId={props.windowRef.sideId}
+            client={props.client}
+            bus={bus}
+          />
+        </div>
+      </CommandRoomProvider>
+    );
   }
 
   return (

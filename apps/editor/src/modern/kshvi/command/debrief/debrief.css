@@ -1,0 +1,100 @@
+@import '../command-room.css';
+
+.debrief {
+  color: var(--command-fg, #e8eaed);
+  font-size: 22px;
+  line-height: 1.35;
+  padding: 16px 24px;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.debrief h2,
+.debrief h3 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.debrief h3 {
+  font-size: 24px;
+  margin-top: 20px;
+}
+
+.debrief-measure--unknown {
+  color: #9aa0a6;
+}
+
+.debrief-plan-row--broken {
+  color: #f28b82;
+}
+
+.debrief-plan-row--expiring {
+  color: #fdd663;
+}
+
+.debrief-checkpoint {
+  border: 1px solid #3c4043;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.debrief-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.debrief-map-toolbar button[aria-pressed='true'] {
+  outline: 2px solid #8ab4f8;
+}
+
+.debrief-map-stage {
+  min-height: 240px;
+  border: 1px solid #3c4043;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.debrief-truth-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.debrief-truth-table th,
+.debrief-truth-table td {
+  border: 1px solid #3c4043;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.debrief-gate {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 28px;
+  padding: 24px;
+  text-align: center;
+}
+
+.debrief-facilitator-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.debrief-side-column {
+  min-width: 0;
+}
+
+.debrief-person {
+  border: 1px solid #3c4043;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
