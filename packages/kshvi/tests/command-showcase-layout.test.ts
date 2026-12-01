@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bounds } from '../src/environment/provider';
-import type { LonLat } from '../src/command/operation';
+import { distanceKm, offsetKm, type LonLat } from '../src/command/operation';
 import {
   orientRiverUpstream,
   placeReferenceMarkers,
@@ -38,57 +38,55 @@ function makeRiver(coords: readonly LonLat[]): RiverAxis {
   return { coordinates: coords, lengthKm: riverLengthKm(coords) };
 }
 
-function distanceAlongKm(river: RiverAxis, point: LonLat): number {
-  let best = Infinity;
-  let along = 0;
+function bearingRad(from: LonLat, to: LonLat): number {
+  const lat1 = (from[1] * Math.PI) / 180;
+  const lat2 = (to[1] * Math.PI) / 180;
+  const dLon = ((to[0] - from[0]) * Math.PI) / 180;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return Math.atan2(y, x);
+}
+
+function closestOnRiver(river: RiverAxis, point: LonLat): Readonly<{ alongKm: number; distKm: number }> {
+  let bestDist = Infinity;
+  let bestAlong = 0;
+  let prefix = 0;
   const coords = river.coordinates;
   for (let i = 0; i < coords.length - 1; i++) {
     const a = coords[i]!;
     const b = coords[i + 1]!;
-    const seg = haversineKm(a, b);
-    if (seg === 0) continue;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((point[0] - a[0]) * (b[0] - a[0]) + (point[1] - a[1]) * (b[1] - a[1])) /
-          ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2),
-      ),
-    );
-    const proj: LonLat = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-    const dist = haversineKm(point, proj);
-    if (dist < best) {
-      best = dist;
-      along = 0;
-      for (let j = 0; j < i; j++) along += haversineKm(coords[j]!, coords[j + 1]!);
-      along += t * seg;
+    const segKm = distanceKm(a, b);
+    if (segKm === 0) continue;
+    const segBearing = bearingRad(a, b);
+    const steps = 40;
+    for (let s = 0; s <= steps; s++) {
+      const t = (s / steps) * segKm;
+      const sample = offsetKm(a, segBearing, t);
+      const d = distanceKm(point, sample);
+      if (d < bestDist) {
+        bestDist = d;
+        bestAlong = prefix + t;
+      }
     }
+    prefix += segKm;
   }
-  return along;
+  return { alongKm: bestAlong, distKm: bestDist };
+}
+
+function distanceAlongKm(river: RiverAxis, point: LonLat): number {
+  return closestOnRiver(river, point).alongKm;
 }
 
 function distanceToRiverKm(river: RiverAxis, point: LonLat): number {
-  let best = Infinity;
-  const coords = river.coordinates;
-  for (let i = 0; i < coords.length - 1; i++) {
-    const a = coords[i]!;
-    const b = coords[i + 1]!;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((point[0] - a[0]) * (b[0] - a[0]) + (point[1] - a[1]) * (b[1] - a[1])) /
-          ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2),
-      ),
-    );
-    const proj: LonLat = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-    best = Math.min(best, haversineKm(point, proj));
-  }
-  return best;
+  return closestOnRiver(river, point).distKm;
 }
 
 function insideBounds(point: LonLat, bounds: Bounds): boolean {
   return point[0] >= bounds[0] && point[1] >= bounds[1] && point[0] <= bounds[2] && point[1] <= bounds[3];
+}
+
+function alongNear(river: RiverAxis, point: LonLat, fraction: number, toleranceKm = 1): void {
+  expect(Math.abs(distanceAlongKm(river, point) - fraction * river.lengthKm)).toBeLessThanOrEqual(toleranceKm);
 }
 
 const elevationAt = ([lon]: LonLat): number | null => 200 - 10 * lon;
@@ -108,6 +106,12 @@ describe('расстановка знаков эталона вдоль реки
     const { points } = r.layout;
     expect(elevationAt(points['ref-dam'])).toBeGreaterThan(elevationAt(points['ref-npp'])!);
     expect(distanceAlongKm(river, points['ref-dam']) / river.lengthKm).toBeLessThan(0.2);
+    alongNear(river, points['ref-dam'], 0.15);
+    if (river.lengthKm > 80) {
+      const damAlong = distanceAlongKm(river, points['ref-dam']);
+      expect(damAlong).toBeGreaterThanOrEqual(20);
+      expect(river.lengthKm - damAlong).toBeGreaterThanOrEqual(20);
+    }
   });
 
   it('станция в 6–10 км от реки и в 30+ км от плотины ниже по течению', () => {
@@ -119,6 +123,10 @@ describe('расстановка знаков эталона вдоль реки
     expect(nppDist).toBeLessThanOrEqual(10);
     expect(haversineKm(points['ref-dam'], points['ref-npp'])).toBeGreaterThanOrEqual(30);
     expect(distanceAlongKm(river, points['ref-npp'])).toBeGreaterThan(distanceAlongKm(river, points['ref-dam']));
+    alongNear(river, points['ref-npp'], 0.55);
+    alongNear(river, points['ref-crossing-1'], 0.3);
+    alongNear(river, points['ref-crossing-2'], 0.5);
+    alongNear(river, points['ref-crossing-3'], 0.75);
   });
 
   it('«север» действительно севернее «юга»; все знаки и вершины рубежей внутри рамки', () => {
@@ -126,6 +134,10 @@ describe('расстановка знаков эталона вдоль реки
     if (!r.ok) throw new Error(r.reason);
     const { points, lines } = r.layout;
     expect(points['ref-sky-north'][1]).toBeGreaterThan(points['ref-sky-south'][1]);
+    alongNear(river, points['ref-sky-north'], 0.4);
+    alongNear(river, points['ref-sky-south'], 0.4);
+    expect(distanceToRiverKm(river, points['ref-sky-north'])).toBeGreaterThanOrEqual(24);
+    expect(distanceToRiverKm(river, points['ref-sky-north'])).toBeLessThanOrEqual(26);
     for (const p of Object.values(points)) {
       expect(insideBounds(p, bounds)).toBe(true);
     }
@@ -155,6 +167,13 @@ describe('расстановка знаков эталона вдоль реки
     expect(placeReferenceMarkers(orientRiverUpstream(river, elevationAt), tight, elevationAt)).toEqual({
       ok: false,
       reason: 'Знаки эталона выходят за рамку набора карты',
+    });
+  });
+
+  it('неизвестная высота берегов у станции — отказ', () => {
+    expect(placeReferenceMarkers(orientRiverUpstream(river, elevationAt), bounds, () => null)).toEqual({
+      ok: false,
+      reason: 'Высота берегов у станции неизвестна',
     });
   });
 

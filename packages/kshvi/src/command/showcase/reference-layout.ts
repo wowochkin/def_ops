@@ -24,6 +24,7 @@ export type ReferenceLayout = Readonly<{
 const RIVER_MIN_KM = 40;
 const REASON_TOO_SHORT = 'Река короче 40 км: на ней не разместить плотину, переправы и станцию';
 const REASON_OUT_OF_BOUNDS = 'Знаки эталона выходят за рамку набора карты';
+const REASON_UNKNOWN_BANKS = 'Высота берегов у станции неизвестна';
 
 const LINE_FRACTIONS = [0, 0.25, 0.5, 0.75, 1] as const;
 
@@ -51,9 +52,9 @@ function pointAlongRiver(
     const segKm = distanceKm(a, b);
     if (segKm === 0) continue;
     if (remaining <= segKm || i === coords.length - 2) {
-      const t = Math.min(1, remaining / segKm);
-      const point: LonLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      return { point, bearing: bearingRad(a, b) };
+      const segBearing = bearingRad(a, b);
+      const alongSeg = Math.min(remaining, segKm);
+      return { point: offsetKm(a, segBearing, alongSeg), bearing: segBearing };
     }
     remaining -= segKm;
   }
@@ -73,21 +74,19 @@ function inBounds(point: LonLat, bounds: Bounds): boolean {
   return point[0] >= bounds[0] && point[1] >= bounds[1] && point[0] <= bounds[2] && point[1] <= bounds[3];
 }
 
-function lowerBankBearing(
+function nppBankBearing(
   point: LonLat,
   bearing: number,
   elevationAt: (point: LonLat) => number | null,
-): number {
+): Readonly<{ ok: true; bearing: number } | { ok: false; reason: string }> {
   const left = offsetKm(point, bearing + Math.PI / 2, 8);
   const right = offsetKm(point, bearing - Math.PI / 2, 8);
   const elLeft = elevationAt(left);
   const elRight = elevationAt(right);
-  if (elLeft != null && elRight != null) {
-    return elLeft <= elRight ? bearing + Math.PI / 2 : bearing - Math.PI / 2;
-  }
-  if (elLeft != null) return bearing + Math.PI / 2;
-  if (elRight != null) return bearing - Math.PI / 2;
-  return bearing - Math.PI / 2;
+  if (elLeft == null || elRight == null) return { ok: false, reason: REASON_UNKNOWN_BANKS };
+  if (elLeft < elRight) return { ok: true, bearing: bearing + Math.PI / 2 };
+  if (elRight < elLeft) return { ok: true, bearing: bearing - Math.PI / 2 };
+  return { ok: true, bearing: left[1] >= right[1] ? bearing + Math.PI / 2 : bearing - Math.PI / 2 };
 }
 
 export function orientRiverUpstream(
@@ -120,24 +119,24 @@ export function placeReferenceMarkers(
   const crossing3 = pointAlongRiver(river, 0.75 * len).point;
 
   const nppAnchor = pointAlongRiver(river, 0.55 * len);
-  const nppBearing = lowerBankBearing(nppAnchor.point, nppAnchor.bearing, elevationAt);
-  const npp = offsetKm(nppAnchor.point, nppBearing, 8);
+  const nppSide = nppBankBearing(nppAnchor.point, nppAnchor.bearing, elevationAt);
+  if (!nppSide.ok) return nppSide;
+  const npp = offsetKm(nppAnchor.point, nppSide.bearing, 8);
 
   const skyAnchor = pointAlongRiver(river, 0.4 * len);
   const leftSky = offsetKm(skyAnchor.point, skyAnchor.bearing + Math.PI / 2, 25);
   const rightSky = offsetKm(skyAnchor.point, skyAnchor.bearing - Math.PI / 2, 25);
   const northSky = leftSky[1] >= rightSky[1] ? leftSky : rightSky;
   const southSky = leftSky[1] >= rightSky[1] ? rightSky : leftSky;
-  const northPerp =
-    leftSky[1] >= rightSky[1] ? skyAnchor.bearing + Math.PI / 2 : skyAnchor.bearing - Math.PI / 2;
-  const southPerp = northPerp + Math.PI;
+  const northBankLeft = leftSky[1] >= rightSky[1];
 
   const lineNorth: LonLat[] = [];
   const lineSouth: LonLat[] = [];
   for (const frac of LINE_FRACTIONS) {
     const seg = pointAlongRiver(river, frac * len);
-    lineNorth.push(offsetKm(seg.point, northPerp, 40));
-    lineSouth.push(offsetKm(seg.point, southPerp, 40));
+    const northBearing = northBankLeft ? seg.bearing + Math.PI / 2 : seg.bearing - Math.PI / 2;
+    lineNorth.push(offsetKm(seg.point, northBearing, 40));
+    lineSouth.push(offsetKm(seg.point, northBearing + Math.PI, 40));
   }
 
   const points = {
