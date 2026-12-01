@@ -29,6 +29,18 @@ export function verifyJournalReplay(initial: OperationState, final: OperationSta
   }
 }
 
+/** Шаг, чья метка тика уже наступила, а конец ещё нет, в момент плана не входит. */
+function factsFinishedBy(facts: readonly OperationFact[], at: string): readonly OperationFact[] {
+  for (let index = facts.length - 1; index >= 0; index -= 1) {
+    const fact = facts[index]!;
+    if (fact.type !== 'tick') continue;
+    const to = fact.payload.to;
+    if (typeof to === 'string' && to > at) return facts.slice(0, index);
+    return facts;
+  }
+  return facts;
+}
+
 export function stateAtTime(initial: OperationState, final: OperationState, at: string): OperationState {
   const key = pairKey(initial, final);
   let cache = stateAtTimeCaches.get(key);
@@ -38,7 +50,10 @@ export function stateAtTime(initial: OperationState, final: OperationState, at: 
   }
   const cached = cache.get(at);
   if (cached) return cached;
-  const suffix = final.journal.slice(initial.journal.length).filter(fact => fact.at <= at);
+  const suffix = factsFinishedBy(
+    final.journal.slice(initial.journal.length).filter(fact => fact.at <= at),
+    at,
+  );
   const state = suffix.length === 0 ? initial : replayOperation(initial, suffix);
   cache.set(at, state);
   return state;

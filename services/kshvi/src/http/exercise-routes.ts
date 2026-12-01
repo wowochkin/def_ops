@@ -190,6 +190,18 @@ export function registerExerciseRoutes(router: Router, options: {
     return reply(201, projectExerciseCard(await store.bindParticipants(actor, exerciseId(ctx), { expectedRevision: body.expectedRevision, participants }, access), actor.participant));
   }));
 
+  router.post(`${base}/:id/reopen-preparation`, handle(async ctx => {
+    const actor = await participant(ctx, 'exercise:revise', true);
+    const body = await ctx.json<{ expectedRevision?: number }>();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ExerciseStoreError('VALIDATION', 'Проверьте данные подготовки');
+    closedBody(body, ['expectedRevision']);
+    if (typeof body.expectedRevision !== 'number') throw new ExerciseStoreError('VALIDATION', 'Укажите редакцию');
+    const card = await store.get(actor.organizationId, exerciseId(ctx));
+    if (!card) throw new HttpError(404, 'not_found', 'Учение не найдено');
+    const access = projectExerciseCard(card, actor.participant).payloadAccess;
+    return reply(201, projectExerciseCard(await store.reopenSealed(actor, exerciseId(ctx), { expectedRevision: body.expectedRevision }, access), actor.participant));
+  }));
+
   router.post(`${base}/:id/preparation`, handle(async ctx => {
     const actor = await participant(ctx, 'exercise:revise', true);
     const body = await ctx.json<SavePreparationInput>();

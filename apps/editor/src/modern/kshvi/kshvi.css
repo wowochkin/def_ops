@@ -196,3 +196,5 @@
 }
 
 .kshvi-local-mode{margin:0 0 6px;max-width:30rem;overflow-wrap:anywhere;color:#c4ded4;font-size:12px}
+.kshvi-role-switch{display:block;margin:0 0 8px;color:#c4ded4;font-size:12px}
+.kshvi-role-switch select{display:block;width:100%;margin-top:4px;min-height:32px}

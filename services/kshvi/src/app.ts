@@ -211,7 +211,10 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     }, { 'Set-Cookie': login.cookie });
   });
 
-  router.get(`${KSHVI_ROUTE_PREFIX}/auth/me`, async ctx => publicWithMode(await participant(ctx)));
+  router.get(`${KSHVI_ROUTE_PREFIX}/auth/me`, async ctx => {
+    const current = await participant(ctx);
+    return { ...publicWithMode(current), roles: await sessions.roleOptions(current.userId) };
+  });
 
   router.post(`${KSHVI_ROUTE_PREFIX}/auth/role`, async ctx => {
     const token = tokenOf(ctx);
@@ -219,7 +222,8 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     assertCsrf(current, String(ctx.req.headers['x-csrf-token'] ?? ''));
     const body = await ctx.json<{ roleId?: string }>();
     if (!body.roleId) throw new HttpError(422, 'invalid_role', 'Выберите назначенную роль');
-    return publicWithMode(await sessions.selectRole(token, body.roleId));
+    const next = await sessions.selectRole(token, body.roleId);
+    return { ...publicWithMode(next), roles: await sessions.roleOptions(next.userId) };
   });
 
   router.post(`${KSHVI_ROUTE_PREFIX}/auth/logout`, async ctx => {

@@ -31,6 +31,18 @@ describe('причины', () => {
 });
 
 describe('момент', () => {
+  it('момент на начале шага не включает шаг, который ещё не кончился', () => {
+    const initial = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
+    const from = initial.clock.now;
+    const to = new Date(Date.parse(from) + 5 * 60_000).toISOString();
+    const final = withFacts(initial, [
+      { at: from, type: 'tick', sideId: null, payload: { tick: initial.clock.tick + 1, from, to, dtMinutes: 5, weather: null } },
+      { at: to, type: 'event', sideId: 'red', payload: { eventId: 'e-step' } },
+    ]);
+    const atStart = stateAtTime(initial, final, from);
+    expect(atStart.clock.now).toBe(from);
+    expect(atStart.journal).toBe(initial.journal);
+  });
   it('плановая метка между фактами — показатели на время плана, не до более позднего факта', () => {
     const initial = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
     const t1 = '2030-01-01T07:00:00Z';

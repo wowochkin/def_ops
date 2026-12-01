@@ -107,6 +107,12 @@ export class SessionManager {
     return updated;
   }
 
+  async roleOptions(userId: string): Promise<readonly Pick<RoleAssignment, 'id' | 'role' | 'sideId'>[]> {
+    const account = await this.store.findAccountById(userId);
+    if (!account) return [];
+    return account.roles.map(({ id, role, sideId }) => ({ id, role, sideId }));
+  }
+
   async mergeMissingRoles(userId: string, roles: readonly RoleAssignment[]): Promise<AccountRecord> {
     const account = await this.store.findAccountById(userId);
     if (!account) throw new HttpError(404, 'not_found', 'Учётная запись не найдена');

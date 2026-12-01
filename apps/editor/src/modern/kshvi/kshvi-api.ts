@@ -128,8 +128,10 @@ export type Participant = Readonly<{
   localMode?:boolean;
   userId: string;
   activeRole: string | null;
+  roleId?: string | null;
   organizationId: string;
   authorities: readonly string[];
+  roles?: readonly RoleOption[];
 }>;
 export type RoleOption = Readonly<{ id: string; role: string; sideId: string | null }>;
 export type LoginResult = Readonly<{ csrfToken: string; participant: Participant; roles: readonly RoleOption[] }>;
@@ -198,6 +200,7 @@ export interface KshviClient {
   createRevision(exerciseId: string, input: CreateRevisionInput): Promise<ExerciseCard>;
   transitionExercise(exerciseId: string, input: { expectedRevision: number; command: 'SUBMIT' | 'APPROVE' }): Promise<ExerciseCard>;
   sealExercise(exerciseId: string, input: { expectedRevision: number }): Promise<ExerciseCard>;
+  reopenPreparation(exerciseId: string, input: { expectedRevision: number }): Promise<ExerciseCard>;
   savePreparation(exerciseId: string, input: SavePreparationInput): Promise<ExerciseCard>;
   importModernForce(input: ModernForceImportInput): Promise<ModernKnowledgeScenarioCopy>;
   getAutonomyCatalog(exerciseId: string): Promise<AutonomyCatalogResponse>;
@@ -358,6 +361,9 @@ export class ExerciseClient implements KshviClient {
   }
   sealExercise(exerciseId: string, input: { expectedRevision: number }): Promise<ExerciseCard> {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/seal`, input);
+  }
+  reopenPreparation(exerciseId: string, input: { expectedRevision: number }): Promise<ExerciseCard> {
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/reopen-preparation`, input);
   }
   savePreparation(exerciseId: string, input: SavePreparationInput): Promise<ExerciseCard> {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/preparation`, input);

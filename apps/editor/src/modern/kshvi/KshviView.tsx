@@ -12,6 +12,7 @@ import {
   type ExpositionRecord,
   type KshviClient,
   type ReplayFrame,
+  type RoleOption,
   type SessionCommand,
 } from './kshvi-api';
 import { LibraryView, type LibraryExercise } from './LibraryView';
@@ -79,6 +80,12 @@ function preparationDraftOf(card: ExerciseCard): PreparationDraft | null {
   } catch {
     return null;
   }
+}
+
+function roleOptionLabel(option: RoleOption): string {
+  const name = roleNames[option.role] ?? option.role;
+  const side = option.sideId === 'red' ? 'Красные' : option.sideId === 'blue' ? 'Синие' : option.sideId;
+  return side ? `${name} · ${side}` : name;
 }
 
 function commandModesOf(card: ExerciseCard): readonly CommandMode[] | null {
@@ -177,6 +184,8 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
   const [serverAuthorities, setServerAuthorities] = useState<readonly string[]>(readAuthorities);
   const [serverRole, setServerRole] = useState(providedRole ?? 'TRAINEE');
   const [serverUserId, setServerUserId] = useState('UNKNOWN');
+  const [assignedRoles, setAssignedRoles] = useState<readonly RoleOption[]>([]);
+  const [activeRoleId, setActiveRoleId] = useState<string | null>(null);
   const [authChecking,setAuthChecking]=useState(!providedAuthorities);
   const [localMode,setLocalMode]=useState(false);
   const [authenticated, setAuthenticated] = useState(Boolean(providedAuthorities));
@@ -338,6 +347,8 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
         if(!current)return;
         if(Array.isArray(participant.authorities))setServerAuthorities(participant.authorities);
         setServerUserId(participant.userId);setLocalMode(participant.localMode===true);
+        if (participant.roleId !== undefined) setActiveRoleId(participant.roleId ?? null);
+        if (participant.roles) setAssignedRoles(participant.roles);
         if(participant.activeRole){setServerRole(participant.activeRole);setAuthGeneration(value => value + 1);setAuthenticated(true);}else setAuthenticated(false);
       }catch{if(current)setAuthenticated(false);}
       finally{if(current)setAuthChecking(false);}
@@ -354,6 +365,38 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     setError('');
     try { localStorage.setItem(SECTION_KEY, next); } catch { /* выбор остаётся в текущем окне */ }
   }, [can]);
+
+  async function switchRole(roleId: string): Promise<void> {
+    if (!roleId || roleId === activeRoleId || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await client.selectRole(roleId);
+      if (Array.isArray(next.authorities)) setServerAuthorities(next.authorities);
+      setLocalMode(next.localMode === true);
+      if (next.roleId !== undefined) setActiveRoleId(next.roleId ?? null);
+      if (next.roles) setAssignedRoles(next.roles);
+      if (next.activeRole) setServerRole(next.activeRole);
+      setAuthGeneration(value => value + 1);
+      setReload(value => value + 1);
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function correctScenario(): Promise<void> {
+    if (!selectedExercise || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const card = await client.reopenPreparation(selectedExercise.id, { expectedRevision: selectedExercise.revision });
+      if (!acceptsSelectedCard?.()) return;
+      receiveCard(card);
+      setCommandLaunchPending(false);
+      setPreparationStep('command');
+      selectTab('preparation');
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
 
   function requestTab(next: KshviSection): void {
     if (activeTab === 'preparation' && pendingPreparation.current && next !== 'preparation') setRequestedTab(next);
@@ -686,6 +729,12 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
       setServerAuthorities(participant.authorities);
       setServerUserId(participant.userId);
       setServerRole(participant.activeRole);
+      if (participant.roleId !== undefined) setActiveRoleId(participant.roleId ?? null);
+      if (participant.roles) setAssignedRoles(participant.roles);
+      else void client.me().then(me => {
+        if (me.roleId !== undefined) setActiveRoleId(me.roleId ?? null);
+        if (me.roles) setAssignedRoles(me.roles);
+      }).catch(() => undefined);
       setAuthGeneration(value => value + 1);
       setAuthenticated(true);
       setReload(value => value + 1);
@@ -696,7 +745,13 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     <header className="kshvi-heading">
       <div><p className="kshvi-kicker">Современный режим · полный цикл</p><h1>КШВИ</h1>
         <p className="kshvi-overview">Библиотека, подготовка, серверное проведение, реплей, разбор, архив и экспозиция.</p></div>
-      <div className="kshvi-authority">{localMode&&<p className="kshvi-local-mode">Локальный режим · {serverUserId} · {roleNames[role]??'Роль не выбрана'}</p>}<span>Официальное состояние</span><strong>Подтверждает сервер</strong></div>
+      <div className="kshvi-authority">
+        {assignedRoles.length > 1 && <label className="kshvi-role-switch">Роль
+          <select aria-label="Роль" value={activeRoleId ?? ''} disabled={busy} onChange={event => void switchRole(event.target.value)}>
+            {assignedRoles.map(item => <option key={item.id} value={item.id}>{roleOptionLabel(item)}</option>)}
+          </select>
+        </label>}
+        {localMode&&<p className="kshvi-local-mode">Локальный режим · {serverUserId} · {roleNames[role]??'Роль не выбрана'}</p>}<span>Официальное состояние</span><strong>Подтверждает сервер</strong></div>
     </header>
     <nav className="kshvi-tabs" aria-label="Разделы КШВИ">
       {sections.map(section => <button key={section.id} type="button" aria-current={activeTab === section.id ? 'page' : undefined} onClick={() => requestTab(section.id)}>{section.label}</button>)}
@@ -704,6 +759,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     </nav>
     {notice && activeTab !== 'library' && activeTab !== 'archive' && <p role="status" className="kshvi-notice">{notice}</p>}
     {error && activeTab !== 'library' && activeTab !== 'archive' && <p role="alert" className="kshvi-error">{error}</p>}
+    {error && commandLaunchPending && activeTab === 'conduct' && can('exercise:revise') && <p><button type="button" disabled={busy} onClick={() => void correctScenario()}>Исправить сценарий</button></p>}
     {sectionLoading && <p role="status">Загружаем подтверждённую серверную проекцию…</p>}
 
     {activeTab === 'library' && library(false)}

@@ -185,6 +185,7 @@ export interface ExerciseStore {
   archive(actor: ExerciseActor, exerciseId: string, expectedRevision: number): Promise<ExerciseCard>;
   createRevision(actor: ExerciseActor, exerciseId: string, input: CreateRevisionInput, access?: ExercisePayloadAccess): Promise<ExerciseCard>;
   savePreparation(actor: ExerciseActor, exerciseId: string, input: SavePreparationInput, access?: ExercisePayloadAccess): Promise<ExerciseCard>;
+  reopenSealed(actor: ExerciseActor, exerciseId: string, input: { expectedRevision: number }, access?: ExercisePayloadAccess): Promise<ExerciseCard>;
   bindParticipants(actor: ExerciseActor, exerciseId: string, input: BindParticipantsInput, access?: ExercisePayloadAccess): Promise<ExerciseCard>;
   replaceEnvironment(actor: ExerciseActor, exerciseId: string, input: ReplaceEnvironmentInput, access?: ExercisePayloadAccess): Promise<ExerciseCard>;
   environmentImpact(actor: ExerciseActor, exerciseId: string, input: EnvironmentImpactInput, access?: ExercisePayloadAccess): Promise<EnvironmentImpact>;
@@ -337,6 +338,15 @@ function requireWritableRevision(
   const previous = card.revisions.find(revision => revision.revision === card.revision)!;
   if (previous.truthOnlyPayload) requireTruthAccess(actor);
   const hasPreparation = preparationOf(previous.payload) !== undefined || preparationOf(payload) !== undefined;
+  if (operation?.kind === 'reopen-sealed') {
+    if (card.state !== 'SEALED') fail('VALIDATION', 'Открыть правку можно только у зафиксированного учения');
+    if (card.sessions.some(session => session.state === 'ACTIVE' || session.state === 'PAUSED')) {
+      fail('VALIDATION', 'Идущий сеанс держит эту редакцию. Завершите его, затем правьте ту же карточку');
+    }
+    requirePreparationAccess(access);
+    requireTruthAccess(actor);
+    return previous;
+  }
   if (operation?.kind === 'replace-environment') {
     if (!['DRAFT', 'IN_REVIEW', 'APPROVED', 'SEALED'].includes(card.state)) fail('VALIDATION', 'Рабочую редакцию в этом состоянии создать нельзя');
     requirePreparationAccess(access);
@@ -359,7 +369,8 @@ function mergePreparation(payload: JsonValue, draft: JsonValue): JsonValue {
 type PreparationOperation =
   | Readonly<{ kind: 'save'; input: SavePreparationInput }>
   | Readonly<{ kind: 'bind-participants'; input: BindParticipantsInput }>
-  | Readonly<{ kind: 'replace-environment'; input: ReplaceEnvironmentInput }>;
+  | Readonly<{ kind: 'replace-environment'; input: ReplaceEnvironmentInput }>
+  | Readonly<{ kind: 'reopen-sealed' }>;
 
 async function environmentSourceFor(actor: ExerciseActor, revision: ExerciseRevision, environment?: ExerciseEnvironmentLoader,
   evidence?: ExerciseEvidenceProvider, db?: Client) {
@@ -403,6 +414,7 @@ async function changedRevisionPayload(actor: ExerciseActor, previous: ExerciseRe
   db?: Client): Promise<RevisionChange> {
   const { truthOnlyPayload, participantRoster } = previous;
   if (!operation) return { payload, truthOnlyPayload, participantRoster };
+  if (operation.kind === 'reopen-sealed') return { truthOnlyPayload, participantRoster };
   if (operation.kind === 'save') return { payload: mergePreparation(previous.payload, operation.input.draft), truthOnlyPayload, participantRoster };
   if (operation.kind === 'bind-participants') {
     let updated = previous.payload;
@@ -1049,6 +1061,11 @@ export class InMemoryExerciseStore implements ExerciseStore {
     return this.writeRevision(actor, exerciseId, { expectedRevision: input.expectedRevision }, access, { kind: 'save', input });
   }
 
+  async reopenSealed(actor: ExerciseActor, exerciseId: string, input: { expectedRevision: number }, access?: ExercisePayloadAccess): Promise<ExerciseCard> {
+    requirePreparationAccess(access);
+    return this.writeRevision(actor, exerciseId, { expectedRevision: input.expectedRevision }, access, { kind: 'reopen-sealed' });
+  }
+
   async bindParticipants(actor: ExerciseActor, exerciseId: string, input: BindParticipantsInput, access?: ExercisePayloadAccess): Promise<ExerciseCard> {
     requirePreparationAccess(access);
     const participants = checkedParticipantRoster(input.participants);
@@ -1407,6 +1424,11 @@ export class PgExerciseStore implements ExerciseStore {
   async savePreparation(actor: ExerciseActor, exerciseId: string, input: SavePreparationInput, access?: ExercisePayloadAccess): Promise<ExerciseCard> {
     requirePreparationAccess(access);
     return this.writeRevision(actor, exerciseId, { expectedRevision: input.expectedRevision }, access, { kind: 'save', input });
+  }
+
+  async reopenSealed(actor: ExerciseActor, exerciseId: string, input: { expectedRevision: number }, access?: ExercisePayloadAccess): Promise<ExerciseCard> {
+    requirePreparationAccess(access);
+    return this.writeRevision(actor, exerciseId, { expectedRevision: input.expectedRevision }, access, { kind: 'reopen-sealed' });
   }
 
   async bindParticipants(actor: ExerciseActor, exerciseId: string, input: BindParticipantsInput, access?: ExercisePayloadAccess): Promise<ExerciseCard> {
