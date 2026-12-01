@@ -78,7 +78,7 @@ export function CommandModesEditor({ command, scenarioSides, onChange, disabled 
             onChange={event => patchSide(side.sideId, { playable: event.target.checked })}
           />
         </label>
-        <label>Дерзость агентов
+        <label>Готовность к риску
           <select
             disabled={disabled}
             value={side.agentBoldness}

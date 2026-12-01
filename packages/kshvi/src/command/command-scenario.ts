@@ -11,7 +11,7 @@ export const COMMAND_MODE_LABELS: Record<CommandMode, string> = {
 export type AgentBoldness = 'CAUTIOUS' | 'BOLD' | 'RECKLESS';
 export const AGENT_BOLDNESS_LABELS: Record<AgentBoldness, string> = {
   CAUTIOUS: 'Осторожный',
-  BOLD: 'Дерзкий',
+  BOLD: 'Решительный',
   RECKLESS: 'Безрассудный',
 };
 
