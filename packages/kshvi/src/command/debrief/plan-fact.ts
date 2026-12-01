@@ -1,4 +1,5 @@
-import { COMMAND_INDICATORS, computeIndicators } from '../indicators';
+import { COMMAND_INDICATORS } from '../indicator-catalog';
+import { computeIndicators } from '../indicators';
 import type { OperationState } from '../operation/types';
 import { attributeCauses } from './attribution';
 import { brokenObjectivesOf, checkpointIndexOf } from './fact-payloads';
