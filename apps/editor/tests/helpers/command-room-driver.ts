@@ -124,13 +124,65 @@ export async function visibleStrings(page: Page): Promise<string> {
   }, 'maplibregl-ctrl-attrib');
 }
 
-async function pickOnMap(screen2: Page, pick: LonLat): Promise<void> {
+async function pickOnMap(screen2: Page, pick?: LonLat): Promise<void> {
   await screen2.bringToFront();
-  const host = screen2.locator('.kshvi-opmap__map-host');
+  const host = screen2.locator(SELECTORS.mapHost);
   await host.waitFor({ state: 'visible', timeout: 30_000 });
   const box = await host.boundingBox();
   if (!box) throw new Error('Холст карты не найден');
-  await screen2.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+
+  let x = box.x + box.width * 0.5;
+  let y = box.y + box.height * 0.5;
+
+  if (pick) {
+    const [lon, lat] = pick;
+    const projected = await screen2.evaluate(
+      ({ mapHost, mapReady, mainScreen, mapBoundsAttr, lon, lat }) => {
+        const hostEl = document.querySelector(mapHost);
+        if (!hostEl) return null;
+        const rect = hostEl.getBoundingClientRect();
+        const canvas = hostEl.querySelector('canvas');
+        type MapProject = { project: (p: [number, number]) => { x: number; y: number } };
+        const map =
+          (canvas as (HTMLCanvasElement & { _map?: MapProject }) | null)?._map ??
+          (window as unknown as { __commandMap?: MapProject }).__commandMap;
+        if (map?.project) {
+          const p = map.project([lon, lat]);
+          return { x: rect.left + p.x, y: rect.top + p.y };
+        }
+        const boundsRaw =
+          document.querySelector(mainScreen)?.getAttribute(mapBoundsAttr)
+          ?? document.querySelector(mapReady)?.getAttribute(mapBoundsAttr);
+        if (boundsRaw) {
+          try {
+            const [west, south, east, north] = JSON.parse(boundsRaw) as number[];
+            const fx = (lon - west) / (east - west);
+            const fy = (north - lat) / (north - south);
+            if (Number.isFinite(fx) && Number.isFinite(fy)) {
+              return { x: rect.left + fx * rect.width, y: rect.top + fy * rect.height };
+            }
+          } catch {
+            /* без границ — центр */
+          }
+        }
+        return null;
+      },
+      {
+        mapHost: SELECTORS.mapHost,
+        mapReady: SELECTORS.mapReady,
+        mainScreen: SELECTORS.windowScreen(2),
+        mapBoundsAttr: SELECTORS.mapBoundsAttr,
+        lon,
+        lat,
+      },
+    );
+    if (projected) {
+      x = projected.x;
+      y = projected.y;
+    }
+  }
+
+  await screen2.mouse.click(x, y);
 }
 
 export async function assembleDecision(
@@ -167,7 +219,7 @@ export async function assembleDecision(
     }
   }
 
-  if (spec.pickOnMap) {
+  if (spec.pickOnMap !== undefined) {
     await pickOnMap(pages.screen2, spec.pickOnMap);
     await pages.screen3.bringToFront();
   }
@@ -187,12 +239,12 @@ export async function assembleDecision(
     await timing.fill(String(spec.startInMinutes));
   }
 
-  let draftId = await pages.main.locator('.command-room').getAttribute('data-open-draft');
+  let draftId = await pages.main.locator(SELECTORS.mainWindow).getAttribute(SELECTORS.openDraftAttr);
   if (!draftId) {
-    const proposals = pages.screen3.locator('[data-testid^="proposal-"]');
+    const proposals = pages.screen3.locator(SELECTORS.proposals);
     if ((await proposals.count()) > 0) {
       const testId = await proposals.first().getAttribute('data-testid');
-      draftId = testId?.replace(/^proposal-/, '') ?? null;
+      draftId = testId?.replace(new RegExp(`^${SELECTORS.proposalIdPrefix}`), '') ?? null;
     }
   }
   if (!draftId) throw new Error('Не удалось определить идентификатор решения после сборки');

@@ -11,10 +11,6 @@ export function acceptanceTestTitle(id: string, title: string): string {
   return `П20.${id}: ${title}`;
 }
 
-const EVENT_DOM_MARKERS: Readonly<Record<string, string>> = {
-  DAM_BREACH: '[data-indicator-id="flooded-area-km2"]',
-};
-
 export const SELECTORS = {
   windowRoot: '[data-command-screen]',
   windowScreen(screen: 1 | 2 | 3): string {
@@ -51,6 +47,12 @@ export const SELECTORS = {
   compareTray: '[data-testid="compare-tray"]',
   proposalQueue: '[data-testid="proposal-queue"]',
   proposeMenu: '[data-testid="propose-menu"]',
+  mainWindow: '[data-command-screen="1"]',
+  openDraftAttr: 'data-open-draft',
+  mapHost: '.kshvi-opmap__map-host',
+  mapBoundsAttr: 'data-command-map-bounds',
+  proposals: '[data-testid^="proposal-"]',
+  proposalIdPrefix: 'proposal-',
   mapReady: '[data-testid="operation-map-ready"]',
   mapLegend: '[data-testid="operation-map-legend"]',
   mapPickBanner: '[data-testid="operation-map-pick-banner"]',
@@ -70,8 +72,6 @@ export const SELECTORS = {
   debriefPlanRow: '[data-testid="debrief-plan-row"]',
   mapAttribution: '.maplibregl-ctrl-attrib',
   event(kind: string): string {
-    const marker = EVENT_DOM_MARKERS[kind];
-    if (!marker) throw new Error(`Нет DOM-селектора для события «${kind}»`);
-    return marker;
+    return `[data-command-event="${kind}"]`;
   },
 } as const;
