@@ -1,6 +1,8 @@
 export {
   buildCommandDebrief,
 } from './build';
+export { buildDecisionReviews } from './decisions-review';
+export { buildDeliveryCost } from './delivery';
 export { buildRevealed } from './revealed';
 export { attributeCauses } from './attribution';
 export { buildPlanFact } from './plan-fact';
@@ -22,6 +24,10 @@ export {
   reportEventIdOf,
   contradictsReportIdOf,
   actorOf,
+  actorRoleOf,
+  actualOf,
+  baselineCasualtiesOf,
+  type DecisionActualPayload,
   type EventInfo,
   type IntentInfo,
 } from './fact-payloads';

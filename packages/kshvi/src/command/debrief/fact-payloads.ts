@@ -112,6 +112,45 @@ export function moraleChangeOf(fact: OperationFact): MoraleChangeInfo | null {
   return { unitId, from, to };
 }
 
+export type DecisionActualPayload = Readonly<{
+  successful: boolean;
+  lossesPersonnel: number;
+  resourceSpent: number;
+  durationMinutes: number;
+}>;
+
+export function actualOf(fact: OperationFact): DecisionActualPayload | null {
+  if (fact.type !== 'decision.executed' && fact.type !== 'decision.failed') return null;
+  const raw = fact.payload.actual;
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  if (typeof row.successful !== 'boolean') return null;
+  if (typeof row.lossesPersonnel !== 'number' || !Number.isFinite(row.lossesPersonnel)) return null;
+  if (typeof row.resourceSpent !== 'number' || !Number.isFinite(row.resourceSpent)) return null;
+  if (typeof row.durationMinutes !== 'number' || !Number.isFinite(row.durationMinutes)) return null;
+  return {
+    successful: row.successful,
+    lossesPersonnel: row.lossesPersonnel,
+    resourceSpent: row.resourceSpent,
+    durationMinutes: row.durationMinutes,
+  };
+}
+
+export function baselineCasualtiesOf(fact: OperationFact): number | null {
+  if (fact.type !== 'decision.delivered') return null;
+  const value = fact.payload.baselineCasualties;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function actorRoleOf(fact: OperationFact): DecisionActor['role'] | null {
+  const actor = fact.payload.actor;
+  if (!actor || typeof actor !== 'object') return null;
+  const row = actor as Record<string, unknown>;
+  if (typeof row.userId !== 'string' || typeof row.role !== 'string') return null;
+  if (row.role !== 'COMMANDER' && row.role !== 'STAFF_OFFICER' && row.role !== 'AGENT') return null;
+  return row.role;
+}
+
 export function actorOf(fact: OperationFact): DecisionActor | null {
   const actor = fact.payload.actor;
   if (!actor || typeof actor !== 'object') return null;

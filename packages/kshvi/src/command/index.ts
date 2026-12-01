@@ -288,6 +288,8 @@ export type {
 export {
   attributeCauses,
   buildCommandDebrief,
+  buildDecisionReviews,
+  buildDeliveryCost,
   buildRevealed,
   buildPlanFact,
   buildTimeline,

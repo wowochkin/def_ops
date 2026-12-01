@@ -13,6 +13,8 @@ import { buildObjectives, buildPlanFact } from './plan-fact';
 import { buildTimeline, buildTimelineWithoutInitial } from './timeline';
 import { buildRevealed } from './revealed';
 import { buildTurningPoints } from './turning-points';
+import { buildDecisionReviews } from './decisions-review';
+import { buildDeliveryCost } from './delivery';
 import type { OperationFrame } from './frames';
 
 const NO_INITIAL_LIMITATION = 'Нет исходного состояния: положения и показатели по контрольным точкам неизвестны';
@@ -50,6 +52,12 @@ function fillSideDebrief(
   const turningPoints = initial === undefined || frames === null
     ? []
     : buildTurningPoints(frames, state, sideId, planFact.objectives);
+  const decisions = frames === null
+    ? []
+    : buildDecisionReviews(frames, state, sideId);
+  const delivery = frames === null
+    ? emptyDelivery()
+    : buildDeliveryCost(decisions, state, planFact.rows);
   return {
     sideId,
     controlledBy: controlledBy(state, sideId),
@@ -57,8 +65,8 @@ function fillSideDebrief(
     planFact,
     turningPoints,
     revealed: buildRevealed(frames ?? [], state, sideId),
-    decisions: [],
-    delivery: emptyDelivery(),
+    decisions,
+    delivery,
     morale: emptyMorale(),
     areas: [],
     people: [],

@@ -47,6 +47,7 @@ export type DecisionDispatch = Readonly<{
   distortedUnitIds: readonly string[];
   executingSince: string | null;
   resourceSpent: number | null;
+  baselineCasualties: number | null;
 }>;
 
 export type SectionKind = 'STANDING' | 'EVENT' | 'JUNCTION';

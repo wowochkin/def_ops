@@ -11,6 +11,43 @@ function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
 }
 
+function minutesBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 60_000);
+}
+
+function personnelLosses(units: Readonly<Record<string, CommandUnit>>, unitIds: readonly string[]): number {
+  return unitIds.reduce((sum, id) => {
+    const unit = units[id];
+    if (!unit) return sum;
+    return sum + unit.personnel.killed + unit.personnel.wounded;
+  }, 0);
+}
+
+type DecisionActual = Readonly<{
+  successful: boolean;
+  lossesPersonnel: number;
+  resourceSpent: number;
+  durationMinutes: number;
+}>;
+
+function actualPayload(
+  decision: AssembledDecision,
+  state: OperationState,
+  at: string,
+  successful: boolean,
+  resourceSpent: number,
+  neverDelivered: boolean,
+): DecisionActual {
+  if (neverDelivered) {
+    return { successful: false, lossesPersonnel: 0, resourceSpent: 0, durationMinutes: 0 };
+  }
+  const deliveredAt = decision.dispatch?.deliveredAt;
+  const baseline = decision.dispatch?.baselineCasualties ?? 0;
+  const lossesPersonnel = Math.max(0, personnelLosses(state.units, decision.unitIds) - baseline);
+  const durationMinutes = deliveredAt ? minutesBetween(deliveredAt, at) : 0;
+  return { successful, lossesPersonnel, resourceSpent, durationMinutes };
+}
+
 function findSection(state: OperationState, sectionId: string): DecisionSection | null {
   for (const rows of Object.values(state.sections)) {
     const match = rows.find(section => section.id === sectionId);
@@ -206,6 +243,7 @@ function finishPreviousActive(
     distortedUnitIds: [],
     executingSince: null,
     resourceSpent: null,
+    baselineCasualties: null,
   };
   const updated = {
     ...prev,
@@ -267,6 +305,7 @@ function stepDecision(
       distortedUnitIds: [],
       executingSince: null,
       resourceSpent: null,
+      baselineCasualties: null,
     };
     decisions = { ...decisions, [decision.id]: { ...decision, status: 'SENT', dispatch } };
     return { state, decisions };
@@ -306,13 +345,18 @@ function stepDecision(
     const action = actionTypeById(decision.actionTypeId);
     const requiresDeliveredUnits = (action?.needsUnits ?? true) && decision.unitIds.length > 0;
     if (deliveredUnitIds.length === 0 && requiresDeliveredUnits) {
-      const updated = { ...decision, status: 'NOT_DELIVERED' as const, dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds: [] } };
+      const updated = { ...decision, status: 'NOT_DELIVERED' as const, dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds: [], baselineCasualties: null } };
       decisions = { ...decisions, [decision.id]: updated };
       ctx.emit({
         at: now,
         type: 'decision.failed',
         sideId: decision.sideId,
-        payload: { decisionId: decision.id, cause: 'NOT_DELIVERED', unitIds: [...decision.unitIds] },
+        payload: {
+          decisionId: decision.id,
+          cause: 'NOT_DELIVERED',
+          unitIds: [...decision.unitIds],
+          actual: actualPayload(decision, state, now, false, 0, true),
+        },
       });
       return { state, decisions };
     }
@@ -325,17 +369,18 @@ function stepDecision(
         distortedUnitIds.push(unitId);
       }
     }
+    const baselineCasualties = personnelLosses(state.units, decision.unitIds);
     const updated = {
       ...decision,
       status: 'DELIVERED' as const,
-      dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds },
+      dispatch: { ...dispatch, deliveredAt: now, deliveredUnitIds, distortedUnitIds, baselineCasualties },
     };
     decisions = { ...decisions, [decision.id]: updated };
     ctx.emit({
       at: now,
       type: 'decision.delivered',
       sideId: decision.sideId,
-      payload: { decisionId: decision.id, unitIds: deliveredUnitIds, missedUnitIds, distortedUnitIds },
+      payload: { decisionId: decision.id, unitIds: deliveredUnitIds, missedUnitIds, distortedUnitIds, baselineCasualties },
     });
     return { state, decisions };
   }
@@ -387,6 +432,7 @@ function stepDecision(
         unitIds: deliveredIds,
         resourceSpent: spent.spent,
         morale: moraleApplied,
+        actual: actualPayload(updated, state, now, false, spent.spent, false),
       },
     });
     return { state, decisions };
@@ -412,7 +458,12 @@ function stepDecision(
         at: now,
         type: 'decision.failed',
         sideId: decision.sideId,
-        payload: { decisionId: decision.id, cause: 'UNITS_LOST', unitIds: deliveredIds },
+        payload: {
+          decisionId: decision.id,
+          cause: 'UNITS_LOST',
+          unitIds: deliveredIds,
+          actual: actualPayload(decision, state, now, false, dispatch.resourceSpent ?? 0, false),
+        },
       });
       return { state, decisions };
     }
@@ -431,7 +482,13 @@ function stepDecision(
         at: now,
         type: 'decision.executed',
         sideId: decision.sideId,
-        payload: { decisionId: decision.id, phase: 'DONE', unitIds: deliveredIds, resourceSpent: dispatch.resourceSpent },
+        payload: {
+          decisionId: decision.id,
+          phase: 'DONE',
+          unitIds: deliveredIds,
+          resourceSpent: dispatch.resourceSpent,
+          actual: actualPayload(decision, state, now, true, dispatch.resourceSpent ?? 0, false),
+        },
       });
       return { state, decisions };
     }

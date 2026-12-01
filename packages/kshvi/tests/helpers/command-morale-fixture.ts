@@ -40,6 +40,7 @@ export function testDecision(
     distortedUnitIds: [],
     executingSince: status === 'EXECUTING' ? startAt : null,
     resourceSpent: null,
+    baselineCasualties: null,
   } : undefined);
   return {
     sectionId: 'sec:red:standing:dir-n',
