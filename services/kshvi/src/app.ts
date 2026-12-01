@@ -37,6 +37,9 @@ import { SecurityAudit } from './auth/security-audit';
 import { CommandSessionLifecycle } from './command/command-lifecycle';
 import { type CommandSessionService, afterSessionCreated } from './command/command-session-service';
 import { registerCommandRoutes } from './command/command-routes';
+import { CommandDebriefService, createCommandOperationSource } from './command/command-debrief-service';
+import { registerCommandDebriefRoutes } from './command/command-debrief-routes';
+import { InMemoryCommandDebriefRepository, type CommandDebriefRepository } from './command/command-debrief-repository';
 import { CommandAgentRunner } from './command/agents/command-agents';
 import { RustWorker } from './agents/rust-worker';
 
@@ -68,6 +71,8 @@ export type BuildRouterOptions = {
   exposition?: { service: ExpositionSessionService; sessions: SessionManager };
   command?: CommandSessionService;
   commandLifecycle?: CommandSessionLifecycle;
+  commandDebriefRepository?: CommandDebriefRepository;
+  commandDebrief?: CommandDebriefService;
 };
 
 export function createCommandSessionLifecycle(
@@ -167,7 +172,7 @@ export async function restoreCommandSessions(
   await lifecycle.restoreActive(sessions.map(session => ({ ...session, organizationId })));
 }
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle }: BuildRouterOptions): Router {
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief }: BuildRouterOptions): Router {
   const router = new Router();
   const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
   const commands = suppliedCommands ?? new CommandService({
@@ -251,6 +256,15 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
   registerSealingRoutes(router, sealing);
   registerWorkflowRoutes(router, { sessions, workflow: integratedWorkflow });
   registerArchiveRoutes(router, { sessions, workflow: integratedWorkflow });
+  const debrief = commandDebrief ?? (command
+    ? new CommandDebriefService({
+      source: createCommandOperationSource(command, exerciseStore),
+      repository: commandDebriefRepository ?? new InMemoryCommandDebriefRepository(),
+      store: exerciseStore,
+      now: wallClock,
+    })
+    : undefined);
+  if (debrief) registerCommandDebriefRoutes(router, { sessions, debrief });
   if (exposition) registerExpositionRoutes(router, exposition);
   registerAdminRoutes(router, { sessions, admin: integratedAdmin });
   if (environmentProvider) addEnvironmentRoutes(router, environmentProvider);

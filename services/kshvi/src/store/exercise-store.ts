@@ -238,6 +238,10 @@ export const KSHVI_EXERCISE_MIGRATIONS: Migration[] = [{
   id: 12,
   name: 'command-operations',
   sql: await import('node:fs').then(fs => fs.readFileSync(new URL('./migrations/012-command-operations.sql', import.meta.url), 'utf8')),
+}, {
+  id: 13,
+  name: 'command-debriefs',
+  sql: await import('node:fs').then(fs => fs.readFileSync(new URL('./migrations/013-command-debriefs.sql', import.meta.url), 'utf8')),
 }];
 
 const purposes = new Set<ExercisePurpose>(['planned', 'special', 'inspection', 'research', 'exposition', 'custom']);
