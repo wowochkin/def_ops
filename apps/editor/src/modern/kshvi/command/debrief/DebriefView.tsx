@@ -1,4 +1,3 @@
-import { STAFF_AREA_LABELS, type CommandDebrief, type StaffAreaId } from '@def-ops/kshvi/command';
 import type { JSX } from 'react';
 import type { CommandBus } from '../command-bus';
 import type { KshviClient } from '../../kshvi-api';
@@ -6,6 +5,7 @@ import type { CommandDebriefResponse, DebriefOperationPayload } from './debrief-
 import { DebriefDecisions } from './DebriefDecisions';
 import { DebriefMapScrubber } from './DebriefMapScrubber';
 import { DebriefTimeline } from './DebriefTimeline';
+import { FacilitatorTruth } from './FacilitatorTruth';
 import './debrief.css';
 
 export type DebriefScreen = 1 | 2 | 3 | 'facilitator';
@@ -58,7 +58,7 @@ export function DebriefView(props: Readonly<{
       {debrief.twoTeams ? (
         <section>
           <h2>Разрыв знаний сторон</h2>
-          <table aria-label="Разрыв знаний сторон">
+          <table className="debrief-knowledge-gap" aria-label="Разрыв знаний сторон">
             <thead>
               <tr>
                 <th>Сторона</th>
@@ -90,19 +90,7 @@ export function DebriefView(props: Readonly<{
             <DebriefTimeline debrief={debrief} sideId={side.sideId} />
             <DebriefDecisions debrief={debrief} sideId={side.sideId} />
             {props.response.audience === 'TRUTH' ? (
-              <section>
-                <h3>Раскрытое скрытое</h3>
-                <ul>
-                  {side.revealed.opposingDecisions.map(item => (
-                    <li key={item.decisionId}>
-                      {item.sideId}: {item.actionTypeId} ({STAFF_AREA_LABELS[item.sideId as StaffAreaId] ?? item.sideId})
-                    </li>
-                  ))}
-                  {side.revealed.agentIntents.map((item, index) => (
-                    <li key={`intent-${index}`}>{item.summary}</li>
-                  ))}
-                </ul>
-              </section>
+              <FacilitatorTruth debrief={debrief} side={side} />
             ) : null}
           </div>
         ))}

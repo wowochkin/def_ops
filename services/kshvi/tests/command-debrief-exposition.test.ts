@@ -258,6 +258,28 @@ describe('показ из разбора проведения', () => {
     expect(program.planFact.every(item => item.plan.startsWith('план ') && (item.fact === 'факт неизвестен' || /^факт \d/.test(item.fact)))).toBe(true);
   });
 
+  it('две стороны проходят программу показа: общий старт не откатывает главы', () => {
+    const timeline = [
+      timelineEntry({ kind: 'CHECKPOINT', index: 1, at: START, seq: 1 }),
+      timelineEntry({ kind: 'END', index: null, at: END, seq: 2 }),
+    ];
+    const debrief: CommandDebrief = {
+      ...smallCommandDebrief(),
+      mode: 'TEAM_VS_TEAM',
+      sides: [sideDebrief(timeline), { ...sideDebrief(timeline), sideId: 'blue' }],
+    };
+    const input = commandDebriefProgram(debrief, 'archive-two', 'Показ: две стороны');
+    const program = createExpositionProgram(input);
+    expect(program.chapters).toHaveLength(4);
+    for (let index = 1; index < program.chapters.length; index += 1) {
+      expect(program.chapters[index]!.startMs).toBeGreaterThan(program.chapters[index - 1]!.startMs);
+    }
+    const redFirst = program.chapters.find(chapter => chapter.id === 'chapter-red-0')!;
+    const blueFirst = program.chapters.find(chapter => chapter.id === 'chapter-blue-0')!;
+    expect(blueFirst.startMs).toBe(redFirst.startMs + 1);
+    expect(blueFirst.title).toContain('blue');
+  });
+
   it('замысел агентов и причины не попадают в публичную проекцию аудитории', async () => {
     const hiddenCause = 'Скрытая причина срыва';
     const debrief = smallCommandDebrief(emptyRevealed({

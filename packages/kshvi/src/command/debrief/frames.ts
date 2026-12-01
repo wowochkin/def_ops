@@ -10,9 +10,12 @@ export type OperationFrame = Readonly<{
   state: OperationState;
 }>;
 
+function journalFingerprint(journal: readonly OperationFact[]): string {
+  return journal.map(fact => `${fact.seq}\u001f${fact.type}\u001f${fact.at}`).join('\u001e');
+}
+
 function pairKey(initial: OperationState, final: OperationState): string {
-  const lastSeq = final.journal.at(-1)?.seq ?? 0;
-  return `${initial.sessionId}:${lastSeq}:${final.journal.length}`;
+  return `${initial.sessionId}:${journalFingerprint(initial.journal)}:${journalFingerprint(final.journal)}`;
 }
 
 const stateAtTimeCaches = new Map<string, Map<string, OperationState>>();

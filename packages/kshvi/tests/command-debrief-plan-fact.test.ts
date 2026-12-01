@@ -52,6 +52,28 @@ describe('момент', () => {
     expect(atLate.clock.now).toBe(t2);
     expect(atMid.clock.now).not.toBe(atLate.clock.now);
   });
+  it('кэш момента различает журналы одной длины с тем же последним seq', () => {
+    const initial = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
+    const t1 = '2030-01-01T07:00:00Z';
+    const tLater = '2030-01-01T07:15:00Z';
+    const tQuery = '2030-01-01T07:10:00Z';
+    const t2 = '2030-01-01T08:00:00Z';
+    const finalA = withFacts(initial, [
+      { at: t1, type: 'break', sideId: 'red', payload: {} },
+      { at: t2, type: 'break', sideId: 'red', payload: {} },
+    ]);
+    const finalB = withFacts(initial, [
+      { at: tLater, type: 'break', sideId: 'red', payload: {} },
+      { at: t2, type: 'break', sideId: 'red', payload: {} },
+    ]);
+    expect(finalA.journal.length).toBe(finalB.journal.length);
+    expect(finalA.journal.at(-1)!.seq).toBe(finalB.journal.at(-1)!.seq);
+    expect(finalA.journal.at(-1)!.at).toBe(finalB.journal.at(-1)!.at);
+    const atA = stateAtTime(initial, finalA, tQuery);
+    const atB = stateAtTime(initial, finalB, tQuery);
+    expect(atA.clock.now).toBe(t1);
+    expect(atB.clock.now).not.toBe(atA.clock.now);
+  });
 });
 
 describe('план против факта', () => {

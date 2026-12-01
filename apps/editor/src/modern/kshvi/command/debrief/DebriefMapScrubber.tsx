@@ -7,6 +7,18 @@ import type { DebriefOperationPayload } from './debrief-client';
 import { formatDebriefMeasure } from './format-measure';
 import { useOperationReplay } from './useOperationReplay';
 
+function truthFrameAt(
+  frames: SideDebrief['revealed']['truthVsKnowledge'],
+  seq: number,
+): SideDebrief['revealed']['truthVsKnowledge'][number] | null {
+  let chosen: SideDebrief['revealed']['truthVsKnowledge'][number] | null = null;
+  for (const frame of frames) {
+    if (frame.seq > seq) continue;
+    if (!chosen || frame.seq >= chosen.seq) chosen = frame;
+  }
+  return chosen;
+}
+
 function sideDebriefOf(debrief: CommandDebrief, sideId: string): SideDebrief {
   const side = debrief.sides.find(item => item.sideId === sideId);
   if (!side) throw new Error(`Сторона «${sideId}» отсутствует в разборе`);
@@ -49,11 +61,10 @@ export function DebriefMapScrubber(props: Readonly<{
     [mode, operationState, props.sideId],
   );
 
-  const truthFrame = useMemo(() => {
-    const frames = side.revealed.truthVsKnowledge;
-    if (frames.length === 0) return null;
-    return frames.find(frame => frame.seq === seq) ?? frames[0] ?? null;
-  }, [seq, side.revealed.truthVsKnowledge]);
+  const truthFrame = useMemo(
+    () => truthFrameAt(side.revealed.truthVsKnowledge, seq),
+    [seq, side.revealed.truthVsKnowledge],
+  );
 
   const canMountMap = Boolean(projection && props.client && props.exerciseId && props.bus);
 

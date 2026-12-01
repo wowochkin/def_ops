@@ -34,11 +34,12 @@ function mergeIntervals(intervals: readonly IsoInterval[]): IsoInterval[] {
       merged.push(interval);
       continue;
     }
+    const endsLater = interval.endMs >= last.endMs;
     merged[merged.length - 1] = {
       from: last.from,
-      to: interval.to,
+      to: endsLater ? interval.to : last.to,
       startMs: last.startMs,
-      endMs: Math.max(last.endMs, interval.endMs),
+      endMs: endsLater ? interval.endMs : last.endMs,
     };
   }
   return merged;

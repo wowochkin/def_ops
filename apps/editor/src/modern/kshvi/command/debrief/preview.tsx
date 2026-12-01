@@ -1,8 +1,8 @@
 import type { CommandDebriefResponse } from './debrief-client';
 import { createRoot } from 'react-dom/client';
-import { STAFF_AREA_LABELS, type StaffAreaId } from './debrief-package';
 import { DebriefDecisions } from './DebriefDecisions';
 import { DebriefTimeline } from './DebriefTimeline';
+import { FacilitatorTruth } from './FacilitatorTruth';
 import '../../kshvi.css';
 import './debrief.css';
 
@@ -35,7 +35,7 @@ createRoot(root).render(
       {debrief.twoTeams ? (
         <section>
           <h2>Разрыв знаний сторон</h2>
-          <table aria-label="Разрыв знаний сторон">
+          <table className="debrief-knowledge-gap" aria-label="Разрыв знаний сторон">
             <thead>
               <tr>
                 <th>Сторона</th>
@@ -67,19 +67,7 @@ createRoot(root).render(
             <DebriefTimeline debrief={debrief} sideId={side.sideId} />
             <DebriefDecisions debrief={debrief} sideId={side.sideId} />
             {response.audience === 'TRUTH' ? (
-              <section>
-                <h3>Раскрытое скрытое</h3>
-                <ul>
-                  {side.revealed.opposingDecisions.map(item => (
-                    <li key={item.decisionId}>
-                      {item.sideId}: {item.actionTypeId} ({STAFF_AREA_LABELS[item.sideId as StaffAreaId] ?? item.sideId})
-                    </li>
-                  ))}
-                  {side.revealed.agentIntents.map((item, index) => (
-                    <li key={`intent-${index}`}>{item.summary}</li>
-                  ))}
-                </ul>
-              </section>
+              <FacilitatorTruth debrief={debrief} side={side} />
             ) : null}
           </div>
         ))}

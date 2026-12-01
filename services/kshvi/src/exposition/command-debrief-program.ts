@@ -5,6 +5,14 @@ const COMMAND_CLOCK_TEMPO = 24;
 const PLAYBACK_TEMPO = 1;
 const MIN_CHAPTER_MS = 1_000;
 
+type ChapterDraft = {
+  id: string;
+  title: string;
+  startMs: number;
+  sideId: string;
+  order: number;
+};
+
 function debriefAtMs(debrief: CommandDebrief, at: string): number {
   return Math.round((Date.parse(at) - Date.parse(debrief.startAt)) / COMMAND_CLOCK_TEMPO);
 }
@@ -36,20 +44,43 @@ export function commandDebriefProgram(
   archiveId: string,
   title: string,
 ): Parameters<typeof createExpositionProgram>[0] {
-  const chapterDrafts: ReadonlyArray<{ id: string; title: string; startMs: number }> = debrief.sides.flatMap(side =>
-    side.timeline.map((entry, index) => ({
-      id: `chapter-${side.sideId}-${index}`,
-      title: entry.kind === 'END' ? 'После последней точки' : `Контрольная точка ${entry.index}`,
-      startMs: debriefAtMs(debrief, entry.at),
-    })),
-  );
+  const chapterDrafts: ChapterDraft[] = [];
+  let order = 0;
+  for (const side of debrief.sides) {
+    side.timeline.forEach((entry, index) => {
+      chapterDrafts.push({
+        id: `chapter-${side.sideId}-${index}`,
+        title: entry.kind === 'END' ? 'После последней точки' : `Контрольная точка ${entry.index}`,
+        startMs: debriefAtMs(debrief, entry.at),
+        sideId: side.sideId,
+        order,
+      });
+      order += 1;
+    });
+  }
+  chapterDrafts.sort((left, right) => left.startMs - right.startMs || left.order - right.order);
+  let previousStart = -1;
+  for (const chapter of chapterDrafts) {
+    if (chapter.startMs <= previousStart) {
+      chapter.startMs = previousStart + 1;
+      chapter.title = `${chapter.title} · сторона ${chapter.sideId}`;
+    }
+    previousStart = chapter.startMs;
+  }
 
   const chapters = chapterDrafts.map((chapter, index) => {
     const nextStart = chapterDrafts[index + 1]?.startMs;
     const endMs = nextStart !== undefined && nextStart > chapter.startMs
       ? nextStart
       : chapter.startMs + MIN_CHAPTER_MS;
-    return { ...chapter, endMs, frameIds: [] as string[], pauseAfterMs: 0 };
+    return {
+      id: chapter.id,
+      title: chapter.title,
+      startMs: chapter.startMs,
+      endMs,
+      frameIds: [] as string[],
+      pauseAfterMs: 0,
+    };
   });
 
   const frames = debrief.sides.flatMap(side => [

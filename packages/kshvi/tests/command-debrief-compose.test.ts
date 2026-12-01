@@ -38,6 +38,23 @@ describe('нагрузка областей и людей', () => {
       idleWindows: [{ from: t(0), to: t(60) }, { from: t(120), to: t(240) }] });
     expect(loads.find(item => item.area === 'LOGISTICS')).toMatchObject({ idleShare: 1, sectionsOpened: 0 });
   });
+  it('короткая секция внутри длинной не обрезает занятость до конца боя', () => {
+    const state = timed(withFacts(moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]), [
+      { at: t(30), type: 'section.opened', sideId: 'red', payload: { sectionId: 's-short' } },
+      { at: t(60), type: 'section.closed', sideId: 'red', payload: { sectionId: 's-short' } },
+    ]), 240, ['FIRES']);
+    const loads = buildAreaLoads(Object.assign(state, {
+      sections: {
+        red: [
+          { id: 's-all', sideId: 'red', area: 'FIRES', decisionIds: [], status: 'OPEN' },
+          { id: 's-short', sideId: 'red', area: 'FIRES', decisionIds: [], status: 'DEAD' },
+        ],
+      },
+    }) as never, 'red');
+    expect(loads.find(item => item.area === 'FIRES')).toMatchObject({
+      busyMinutes: 240, idleMinutes: 0, idleWindows: [],
+    });
+  });
   it('люди: собрал, принял, отклонил', () => {
     const state = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
     const decisions = { d1: testDecision({ id: 'd1', sideId: 'red', unitIds: ['b1'], status: 'DONE', acceptedBy: 'cmd', assembledBy: { userId: 'off', role: 'STAFF_OFFICER', area: 'FIRES' } }),

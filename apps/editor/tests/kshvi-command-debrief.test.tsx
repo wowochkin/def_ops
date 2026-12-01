@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   STAFF_AREA_LABELS,
+  actionTypeById,
   debriefFrameProjection,
   type CommandDebrief,
   type DecisionReview,
   type OperationFact,
   type SideDebrief,
   type StaffAreaId,
+  type TruthKnowledgeRow,
 } from '@def-ops/kshvi/command';
 import { fixtureOperation } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
 import { DebriefFacilitator } from '../src/modern/kshvi/command/debrief/DebriefFacilitator';
@@ -306,7 +309,151 @@ describe('DebriefView', () => {
   it('руководитель: две команды рядом с таблицей разрыва знаний', () => {
     render(<DebriefView response={duelResponse} operation={null} screen="facilitator" sideId={duelSides[0]} />);
     expect(screen.getAllByTestId('debrief-side-column')).toHaveLength(2);
-    expect(screen.getByRole('table', { name: 'Разрыв знаний сторон' })).toBeTruthy();
+    const gap = screen.getByRole('table', { name: 'Разрыв знаний сторон' });
+    expect(gap.classList.contains('debrief-knowledge-gap')).toBe(true);
+    const css = readFileSync('apps/editor/src/modern/kshvi/command/debrief/debrief.css', 'utf8');
+    expect(css).toMatch(/\.debrief-knowledge-gap\s*\{[^}]*border-spacing:\s*16px/);
+  });
+
+  it('две точки одного показателя не схлопываются и показывают время', () => {
+    const early = '2030-01-01T10:00:00Z';
+    const later = '2030-01-01T12:30:00Z';
+    const row = teamDebrief.planFact.rows[0]!;
+    const sameIndicator: CommandDebrief = {
+      ...debrief,
+      sides: [{
+        ...teamDebrief,
+        planFact: {
+          rows: [
+            { ...row, indicatorId: 'ind-same', title: 'Резерв', at: early },
+            { ...row, indicatorId: 'ind-same', title: 'Резерв', at: later },
+          ],
+          objectives: [],
+        },
+      }],
+    };
+    render(<DebriefView response={{ ...response, debrief: sameIndicator }} operation={null} screen={1} sideId={teamSide} />);
+    const rows = screen.getAllByTestId('debrief-plan-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('01.01.2030 10:00');
+    expect(rows[1]!.textContent).toContain('01.01.2030 12:30');
+  });
+
+  it('неназванная причина — одно предложение, без повтора подписи', () => {
+    const row = teamDebrief.planFact.rows[1]!;
+    const unexplained: CommandDebrief = {
+      ...debrief,
+      sides: [{
+        ...teamDebrief,
+        planFact: {
+          rows: [{
+            ...row,
+            causes: [{ kind: 'UNEXPLAINED', seq: null, at: AT, text: 'Причина в журнале не названа', refId: null }],
+          }],
+          objectives: [],
+        },
+      }],
+    };
+    render(<DebriefView response={{ ...response, debrief: unexplained }} operation={null} screen={1} sideId={teamSide} />);
+    const line = screen.getByText('Причина в журнале не названа');
+    expect(line.textContent).toBe('Причина в журнале не названа');
+    expect(screen.getByTestId('debrief-plan-row').textContent).not.toContain('Причина не названа:');
+  });
+
+  it('таблица истины берёт последний кадр не позже ползунка и молчит до него', () => {
+    const truthRow = (name: string, unitId: string): TruthKnowledgeRow => ({
+      unitId,
+      name,
+      truePosition: [30.3, 50],
+      knownPosition: [30.31, 50.01],
+      ageMinutes: 15,
+      errorKm: 1.2,
+      confidence: 0.6,
+      status: 'KNOWN',
+    });
+    const scrubberDebrief: CommandDebrief = {
+      ...debrief,
+      checkpoints: [{ index: 0, at: AT, seq: 0 }],
+      sides: [{
+        ...teamDebrief,
+        revealed: {
+          ...emptyRevealed(),
+          truthVsKnowledge: [
+            { checkpointIndex: 1, at: '2030-01-01T12:00:00Z', seq: 30, rows: [truthRow('Поздний', 'u-late')] },
+            { checkpointIndex: 0, at: AT, seq: 10, rows: [truthRow('Ранний', 'u-early')] },
+          ],
+        },
+      }],
+    };
+    const journal = initial.journal.map((fact, index) => (
+      index === initial.journal.length - 1 ? { ...fact, seq: 30 } : fact
+    ));
+    const scrubberOperation: DebriefOperationPayload = {
+      initial: { ...initial, journal },
+      facts: [],
+    };
+    render(<DebriefView response={{ ...response, debrief: scrubberDebrief }} operation={scrubberOperation} screen={2} sideId={teamSide} />);
+    expect(screen.queryByRole('heading', { name: 'Истина против знаний' })).toBeNull();
+    expect(screen.queryByText('Ранний')).toBeNull();
+    expect(screen.queryByText('Поздний')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Позиция по журналу операции'), { target: { value: '15' } });
+    expect(screen.getByText('Ранний')).toBeTruthy();
+    expect(screen.queryByText('Поздний')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Позиция по журналу операции'), { target: { value: '30' } });
+    expect(screen.getByText('Поздний')).toBeTruthy();
+    expect(screen.queryByText('Ранний')).toBeNull();
+  });
+
+  it('экраны 1–3 без замысла; колонка истины показывает скрытое из описания', () => {
+    const red: SideDebrief = {
+      ...sideStub('red', 'TEAM', [{ ...decisionStub('FIRES', 'FAILED', 'd-fail'), failure: 'Обрыв связи на узле' }]),
+      delivery: { items: [], delayedCount: 4, notDeliveredCount: 1, lateCount: 2 },
+      morale: {
+        links: [{ seq: 3, at: AT, unitId: 'r-brig-1', unitName: '1-я бригада', from: 70, to: 40, causes: [] }],
+        delayedDecisions: [],
+        refusals: [],
+        unknownUnitIds: [],
+        assumptionIds: [],
+      },
+      revealed: {
+        ...emptyRevealed(),
+        agentIntents: [{ seq: 2, at: AT, sideId: 'blue', summary: 'Замысел на стык', reasons: ['скрытый мотив'], targetUnitIds: ['r-brig-1'] }],
+        opposingDecisions: [{ decisionId: 'opp-1', sideId: 'blue', actionTypeId: 'defend', startAt: AT, status: 'DONE', unitIds: ['b1'] }],
+        falseContacts: [{ contactId: 'c-false', unitId: 'b-false-1', observedAt: AT, confidence: 0.4, source: 'RECON', actedOnDecisionIds: [] }],
+        falseReports: [{ reportId: 'rep-false', at: AT, receivedAt: AT, kind: 'GRID', contradictedByReportId: null }],
+        unseenEvents: [{ eventId: 'evt-unseen', kind: 'strike', title: 'Удар вне связи', at: AT, status: 'NOT_REPORTED' }],
+      },
+    };
+    const truthResponse: CommandDebriefResponse = {
+      audience: 'TRUTH',
+      openedAt: '2030-01-02T00:00:00Z',
+      debrief: {
+        ...debrief,
+        assumptionIds: ['DEBRIEF-V1'],
+        sides: [red, sideStub('blue', 'TEAM', [])],
+      },
+    };
+    for (const screenId of [1, 2, 3] as const) {
+      const view = render(<DebriefView response={truthResponse} operation={null} screen={screenId} sideId="red" />);
+      expect(screen.queryByText('Замысел на стык')).toBeNull();
+      expect(screen.queryByText('DEBRIEF-V1')).toBeNull();
+      expect(screen.queryByText('Обрыв связи на узле')).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Цепочка влияния на МПС' })).toBeNull();
+      expect(screen.queryByText('Ложный контакт b-false-1')).toBeNull();
+      view.unmount();
+    }
+    render(<DebriefView response={truthResponse} operation={null} screen="facilitator" sideId="red" />);
+    expect(screen.getByText('Замысел на стык')).toBeTruthy();
+    expect(screen.getAllByText('DEBRIEF-V1')).toHaveLength(2);
+    expect(screen.getByText('Обрыв связи на узле')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: 'Цепочка влияния на МПС' })).toHaveLength(2);
+    expect(screen.getByText('1-я бригада: 70 → 40')).toBeTruthy();
+    expect(screen.getByText('Ложный контакт b-false-1')).toBeTruthy();
+    expect(screen.getByText('Ложное донесение rep-false')).toBeTruthy();
+    expect(screen.getByText('Удар вне связи: Не дошло до стороны')).toBeTruthy();
+    expect(screen.getByText('Задержано 4, не доведено 1, позже срока 2')).toBeTruthy();
+    expect(screen.getByText(`blue: ${actionTypeById('defend')!.title}`)).toBeTruthy();
+    expect(screen.queryByTestId('debrief-map')).toBeNull();
   });
 
   it('ворота: разбор не открыт — русское сообщение, разбора на экране нет', async () => {

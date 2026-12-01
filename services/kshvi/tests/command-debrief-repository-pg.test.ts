@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createPool, dropSchema } from '@def-ops/db';
-import { buildCommandDebrief } from '@def-ops/kshvi/command';
+import { buildCommandDebrief, type CommandDebrief } from '@def-ops/kshvi/command';
 import { expect, it } from 'vitest';
 import { AT, fixtureOperation } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
 import { InMemoryCommandDebriefRepository, PgCommandDebriefRepository } from '../src/command/command-debrief-repository';
@@ -36,6 +36,20 @@ integration('PostgreSQL: разбор сохраняется и открывае
     await dropSchema(pool, schema);
     await pool.end();
   }
+});
+
+it('память хранит открытие при повторном сохранении', async () => {
+  const repository = new InMemoryCommandDebriefRepository();
+  const debrief = { sessionId: SESSION } as CommandDebrief;
+  const first = await repository.save(ORG, SESSION, debrief, 1, AT);
+  expect(first.openedAt).toBeNull();
+  expect(first.openedBy).toBeNull();
+  await repository.markOpened(ORG, SESSION, 'director-user', AT);
+  const saved = await repository.save(ORG, SESSION, debrief, 4, '2030-01-03T00:00:00Z');
+  expect(saved.openedAt).toBe(AT);
+  expect(saved.openedBy).toBe('director-user');
+  expect(saved.journalSeq).toBe(4);
+  expect(saved.builtAt).toBe('2030-01-03T00:00:00Z');
 });
 
 it('миграция 013 зарегистрирована', () => {

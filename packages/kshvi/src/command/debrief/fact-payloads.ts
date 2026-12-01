@@ -1,5 +1,5 @@
 import type { DecisionActor } from '../decisions/types';
-import type { OperationFact } from '../operation/types';
+import type { OperationEvent, OperationFact } from '../operation/types';
 
 export function checkpointIndexOf(fact: OperationFact): number | null {
   if (fact.type !== 'checkpoint') return null;
@@ -144,10 +144,20 @@ export function moraleChangeOf(fact: OperationFact): MoraleChangeInfo | null {
   return { unitId, from, to };
 }
 
+export function operationEventTitle(event: Pick<OperationEvent, 'payload'>): string | null {
+  return eventInfoOf({
+    seq: 0,
+    at: '',
+    type: 'event',
+    sideId: null,
+    payload: event.payload,
+  }).title;
+}
+
 export type DecisionActualPayload = Readonly<{
   successful: boolean;
   lossesPersonnel: number;
-  resourceSpent: number;
+  resourceSpent: number | null;
   durationMinutes: number;
 }>;
 
@@ -158,12 +168,14 @@ export function actualOf(fact: OperationFact): DecisionActualPayload | null {
   const row = raw as Record<string, unknown>;
   if (typeof row.successful !== 'boolean') return null;
   if (typeof row.lossesPersonnel !== 'number' || !Number.isFinite(row.lossesPersonnel)) return null;
-  if (typeof row.resourceSpent !== 'number' || !Number.isFinite(row.resourceSpent)) return null;
   if (typeof row.durationMinutes !== 'number' || !Number.isFinite(row.durationMinutes)) return null;
+  const resourceSpent = typeof row.resourceSpent === 'number' && Number.isFinite(row.resourceSpent)
+    ? row.resourceSpent
+    : null;
   return {
     successful: row.successful,
     lossesPersonnel: row.lossesPersonnel,
-    resourceSpent: row.resourceSpent,
+    resourceSpent,
     durationMinutes: row.durationMinutes,
   };
 }

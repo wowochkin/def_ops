@@ -7,6 +7,17 @@ import {
 import type { JSX } from 'react';
 import { formatDebriefMeasure, formatEnemyKnown } from './format-measure';
 
+function formatPlanAt(at: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(at);
+  if (!match) return at;
+  return `${match[3]}.${match[2]}.${match[1]} ${match[4]}`;
+}
+
+function planCauseLine(kind: keyof typeof CAUSE_KIND_LABELS, text: string): string {
+  if (kind === 'UNEXPLAINED') return text;
+  return `${CAUSE_KIND_LABELS[kind]}: ${text}`;
+}
+
 function sideDebriefOf(debrief: CommandDebrief, sideId: string): SideDebrief {
   const side = debrief.sides.find(item => item.sideId === sideId);
   if (!side) throw new Error(`Сторона «${sideId}» отсутствует в разборе`);
@@ -45,12 +56,13 @@ export function DebriefTimeline(props: Readonly<{ debrief: CommandDebrief; sideI
       <h2>План и факт</h2>
       {side.planFact.rows.map(row => (
         <div
-          key={row.indicatorId}
+          key={`${row.indicatorId}@${row.at}`}
           className={`debrief-plan-row${row.broken ? ' debrief-plan-row--broken' : ''}`}
           data-testid="debrief-plan-row"
         >
           <strong>{row.title}</strong>
           <span> · {row.unit}</span>
+          <p>Время {formatPlanAt(row.at)}</p>
           <p>
             План {formatDebriefMeasure(row.planned)} · факт{' '}
             <span className={row.actual === null ? 'debrief-measure--unknown' : undefined}>
@@ -62,8 +74,8 @@ export function DebriefTimeline(props: Readonly<{ debrief: CommandDebrief; sideI
           {row.causes.length > 0 ? (
             <ul>
               {row.causes.map((cause, causeIndex) => (
-                <li key={`${cause.kind}-${causeIndex}`}>
-                  {CAUSE_KIND_LABELS[cause.kind]}: {cause.text}
+                <li key={`${cause.kind}-${cause.at}-${causeIndex}`}>
+                  {planCauseLine(cause.kind, cause.text)}
                 </li>
               ))}
             </ul>

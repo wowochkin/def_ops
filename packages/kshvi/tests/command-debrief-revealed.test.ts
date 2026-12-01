@@ -47,6 +47,22 @@ describe('ложные сведения и события', () => {
     expect(buildRevealed([endFrame(state)], state, 'red').unseenEvents.map(item => [item.eventId, item.status]))
       .toEqual([['e1', 'NOT_REPORTED'], ['e3', 'NOT_REACHED']]);
   });
+  it('название невидимого события берётся из записи; без названия — пусто, не код вида', () => {
+    const events = [
+      { id: 'e1', kind: 'DAM_BREACH', at: AT, sideIds: ['red'], payload: { title: 'Плотина' } },
+      { id: 'e4', kind: 'GRID_COLLAPSE', at: AT, sideIds: ['red'], payload: {} },
+      { id: 'e5', kind: 'SABOTAGE', at: '2031-01-01T00:00:00Z', sideIds: ['red'], payload: { title: 'Диверсия за горизонтом' } },
+    ];
+    const facts = [
+      { at: AT, type: 'event', sideId: null, payload: { eventId: 'e1', sideIds: ['red'] } },
+      { at: AT, type: 'event', sideId: null, payload: { eventId: 'e4', sideIds: ['red'] } },
+    ];
+    const state = world([], facts, { events });
+    const unseen = buildRevealed([endFrame(state)], state, 'red').unseenEvents;
+    expect(unseen.find(item => item.eventId === 'e1')).toMatchObject({ title: 'Плотина', status: 'NOT_REPORTED' });
+    expect(unseen.find(item => item.eventId === 'e4')).toMatchObject({ title: null, kind: 'GRID_COLLAPSE', status: 'NOT_REPORTED' });
+    expect(unseen.find(item => item.eventId === 'e5')).toMatchObject({ title: 'Диверсия за горизонтом', kind: 'SABOTAGE', status: 'NOT_REACHED' });
+  });
   it('замысел агентов виден только противоположной стороне', () => {
     const state = world([], [{ at: AT, type: 'agent.intent', sideId: 'blue', payload: { summary: 'Удар в стык', reasons: ['Слабая связь'], targetUnitIds: ['r1'] } }]);
     expect(buildRevealed([endFrame(state)], state, 'red').agentIntents).toEqual([expect.objectContaining({ sideId: 'blue', summary: 'Удар в стык', reasons: ['Слабая связь'] })]);

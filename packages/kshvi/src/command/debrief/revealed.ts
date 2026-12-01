@@ -1,12 +1,13 @@
 import { geometryPoints } from '../decisions/geo';
 import type { AssembledDecision } from '../decisions/types';
 import { distanceKm } from '../operation/geo';
-import type { Contact, OperationFact, OperationEvent, OperationState, Report } from '../operation/types';
+import type { Contact, OperationFact, OperationState, Report } from '../operation/types';
 import {
   decisionIdOf,
   eventInfoOf,
   intentOf,
   intentTargetUnitIdsOf,
+  operationEventTitle,
   reportEventIdOf,
 } from './fact-payloads';
 import type { OperationFrame } from './frames';
@@ -205,11 +206,6 @@ function sideReportedEvent(journal: readonly OperationFact[], sideId: string, ev
   return false;
 }
 
-function eventTitle(event: OperationEvent): string {
-  const title = event.payload.title;
-  return typeof title === 'string' ? title : event.kind;
-}
-
 function buildUnseenEvents(final: OperationState, sideId: string): RevealedForSide['unseenEvents'] {
   const endMs = parseMs(final.clock.endAt);
   const items: RevealedForSide['unseenEvents'][number][] = [];
@@ -221,7 +217,7 @@ function buildUnseenEvents(final: OperationState, sideId: string): RevealedForSi
       items.push({
         eventId: event.id,
         kind: event.kind,
-        title: eventTitle(event),
+        title: operationEventTitle(event),
         at: event.at,
         status: 'NOT_REACHED',
       });
@@ -230,7 +226,7 @@ function buildUnseenEvents(final: OperationState, sideId: string): RevealedForSi
     items.push({
       eventId: event.id,
       kind: event.kind,
-      title: eventTitle(event),
+      title: operationEventTitle(event),
       at: event.at,
       status: 'NOT_REPORTED',
     });

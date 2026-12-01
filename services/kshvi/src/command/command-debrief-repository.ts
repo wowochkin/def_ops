@@ -32,12 +32,13 @@ export class InMemoryCommandDebriefRepository implements CommandDebriefRepositor
   }
 
   async save(organizationId: string, sessionId: string, debrief: CommandDebrief, journalSeq: number, builtAt: string): Promise<StoredDebrief> {
+    const existing = this.rows.get(key(organizationId, sessionId));
     const stored: StoredDebrief = {
       debrief: structuredClone(debrief),
       journalSeq,
       builtAt,
-      openedAt: null,
-      openedBy: null,
+      openedAt: existing?.openedAt ?? null,
+      openedBy: existing?.openedBy ?? null,
     };
     this.rows.set(key(organizationId, sessionId), stored);
     return cloneStored(stored);

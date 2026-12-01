@@ -123,7 +123,7 @@ export type RevealedForSide = Readonly<{
   unseenEvents: readonly Readonly<{
     eventId: string;
     kind: string;
-    title: string;
+    title: string | null;
     at: string;
     status: 'NOT_REPORTED' | 'NOT_REACHED';
   }>[];
@@ -148,7 +148,7 @@ export type DecisionReview = Readonly<{
   actual: Readonly<{
     successful: boolean;
     lossesPersonnel: number;
-    resourceSpent: number;
+    resourceSpent: number | null;
     durationMinutes: number;
   }> | null;
   forecastVsActual: Readonly<{

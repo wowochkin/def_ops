@@ -42,6 +42,46 @@ describe('прогноз против исхода', () => {
     expect(review.actual).toBeNull();
     expect(review.forecastVsActual).toEqual({ lossesDelta: null, resourceDelta: null, durationDeltaMinutes: null });
   });
+  it('без доведения при сроке секции опоздание неизвестно; вовремя — ноль', () => {
+    const pending = world({ status: 'ACCEPTED', acceptedBy: 'u-STAFF_OFFICER' }, facts.slice(0, 2));
+    const pendingReview = buildDecisionReviews([endFrame(pending)], pending, 'red')[0]!;
+    expect(pendingReview.delivery.deliveredAt).toBeNull();
+    expect(pendingReview.delivery.lateAgainstDeadlineMinutes).toBeNull();
+    const onTime = world({ status: 'DELIVERED', acceptedBy: 'u-STAFF_OFFICER' }, [
+      facts[0]!, facts[1]!,
+      { at: t(30), type: 'decision.delivered', sideId: 'red', payload: { decisionId: 'd1', baselineCasualties: 0 } },
+    ]);
+    expect(buildDecisionReviews([endFrame(onTime)], onTime, 'red')[0]!.delivery.lateAgainstDeadlineMinutes).toBe(0);
+  });
+  it('старт исполнения — не исход; завершение и срыв сохраняют потери без расхода', () => {
+    const started = {
+      at: t(100), type: 'decision.executed', sideId: 'red',
+      payload: { decisionId: 'd1', phase: 'STARTED', actual: { successful: false, lossesPersonnel: 40, resourceSpent: 3, durationMinutes: 5 } },
+    };
+    const running = world({ status: 'EXECUTING' }, [...facts.slice(0, 3), started]);
+    const runningReview = buildDecisionReviews([endFrame(running)], running, 'red')[0]!;
+    expect(runningReview.actual).toBeNull();
+    expect(runningReview.forecastVsActual).toEqual({ lossesDelta: null, resourceDelta: null, durationDeltaMinutes: null });
+
+    const failed = world({ status: 'FAILED' }, [...facts.slice(0, 3), started, {
+      at: t(110), type: 'decision.failed', sideId: 'red',
+      payload: { decisionId: 'd1', cause: 'UNITS_LOST', actual: { successful: false, lossesPersonnel: 80, resourceSpent: null, durationMinutes: 20 } },
+    }]);
+    const failedReview = buildDecisionReviews([endFrame(failed)], failed, 'red')[0]!;
+    expect(failedReview.actual).toMatchObject({ successful: false, lossesPersonnel: 80, resourceSpent: null, durationMinutes: 20 });
+    expect(failedReview.forecastVsActual).toEqual({ lossesDelta: -20, resourceDelta: null, durationDeltaMinutes: -100 });
+
+    const done = world({ status: 'DONE', acceptedBy: 'u-STAFF_OFFICER' }, [...facts.slice(0, 3), {
+      at: t(245), type: 'decision.executed', sideId: 'red',
+      payload: { decisionId: 'd1', phase: 'DONE', actual: { successful: true, lossesPersonnel: 160, resourceSpent: null, durationMinutes: 150 } },
+    }]);
+    expect(buildDecisionReviews([endFrame(done)], done, 'red')[0]!.actual).toMatchObject({
+      successful: true, lossesPersonnel: 160, resourceSpent: null, durationMinutes: 150,
+    });
+    expect(buildDecisionReviews([endFrame(done)], done, 'red')[0]!.forecastVsActual).toEqual({
+      lossesDelta: 60, resourceDelta: null, durationDeltaMinutes: 30,
+    });
+  });
 });
 
 describe('передача командующему', () => {

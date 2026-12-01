@@ -73,6 +73,21 @@
   text-align: left;
 }
 
+.debrief-knowledge-gap {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 16px 0;
+  margin: 0 0 16px;
+}
+
+.debrief-knowledge-gap th,
+.debrief-knowledge-gap td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
 .debrief-gate {
   display: grid;
   place-items: center;

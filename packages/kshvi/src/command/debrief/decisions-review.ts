@@ -30,6 +30,10 @@ function factAt(
   return null;
 }
 
+function isExecutingStart(fact: OperationState['journal'][number]): boolean {
+  return fact.type === 'decision.executed' && fact.payload.phase === 'STARTED';
+}
+
 function lastActual(
   journal: OperationState['journal'],
   decisionId: string,
@@ -38,13 +42,14 @@ function lastActual(
   for (const fact of journal) {
     if (decisionIdOf(fact) !== decisionId) continue;
     if (fact.type !== 'decision.executed' && fact.type !== 'decision.failed') continue;
+    if (isExecutingStart(fact)) continue;
     last = actualOf(fact);
   }
   return last;
 }
 
-function delta(actual: number, forecast: number | undefined): DebriefMeasure {
-  if (forecast === undefined) return null;
+function delta(actual: number | null, forecast: number | undefined): DebriefMeasure {
+  if (actual === null || forecast === undefined) return null;
   return actual - forecast;
 }
 
@@ -148,12 +153,8 @@ function deliveryInfo(
     ? minutesBetween(acceptedAt, deliveredAt)
     : null;
   let lateAgainstDeadlineMinutes: DebriefMeasure = null;
-  if (section?.deadlineAt) {
-    if (deliveredAt) {
-      lateAgainstDeadlineMinutes = Math.max(0, minutesBetween(section.deadlineAt, deliveredAt));
-    } else {
-      lateAgainstDeadlineMinutes = 0;
-    }
+  if (section?.deadlineAt && deliveredAt) {
+    lateAgainstDeadlineMinutes = Math.max(0, minutesBetween(section.deadlineAt, deliveredAt));
   }
   return {
     acceptedAt,
