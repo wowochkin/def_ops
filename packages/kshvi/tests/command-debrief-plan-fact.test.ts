@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMAND_INDICATORS, attributeCauses, buildCommandDebrief, computeIndicators, rankTurningCandidates, replayOperation } from '../src/command';
+import { COMMAND_INDICATORS, attributeCauses, buildCommandDebrief, computeIndicators, rankTurningCandidates, replayOperation, stateAtTime } from '../src/command';
 import { completedOperation } from './helpers/command-debrief-fixture';
 import { moraleOperation, testDecision, testUnit, withFacts } from './helpers/command-morale-fixture';
 
@@ -27,6 +27,30 @@ describe('причины', () => {
   it('нет причин в журнале — «не названа», а не выдумка', () => {
     const state = micro();
     expect(attributeCauses(state, 'red', 'unknown-indicator', 0, state.journal.at(-1)!.seq)).toEqual([expect.objectContaining({ kind: 'UNEXPLAINED', text: 'Причина в журнале не названа', refId: null })]);
+  });
+});
+
+describe('момент', () => {
+  it('плановая метка между фактами — показатели на время плана, не до более позднего факта', () => {
+    const initial = moraleOperation([testUnit({ id: 'b1', sideId: 'red' })]);
+    const t1 = '2030-01-01T07:00:00Z';
+    const tMid = '2030-01-01T07:30:00Z';
+    const t2 = '2030-01-01T08:00:00Z';
+    const final = withFacts(initial, [
+      { at: t1, type: 'break', sideId: 'red', payload: {} },
+      { at: t2, type: 'break', sideId: 'red', payload: {} },
+    ]);
+    const suffix = final.journal.slice(initial.journal.length).filter(fact => fact.at <= tMid);
+    const replayed = replayOperation(initial, suffix);
+    const atMid = stateAtTime(initial, final, tMid);
+    const atLate = stateAtTime(initial, final, t2);
+    const pace = 'tempo.plan_percent';
+    const readPace = (state: typeof initial) => computeIndicators(state, 'red').find(item => item.indicatorId === pace)!.value;
+    expect(readPace(atMid)).toBe(readPace(replayed));
+    expect(atMid.clock.now).toBe(replayed.clock.now);
+    expect(atMid.clock.now).toBe(t1);
+    expect(atLate.clock.now).toBe(t2);
+    expect(atMid.clock.now).not.toBe(atLate.clock.now);
   });
 });
 

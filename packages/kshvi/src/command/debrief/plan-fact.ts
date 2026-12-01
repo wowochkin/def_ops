@@ -3,7 +3,7 @@ import type { OperationState } from '../operation/types';
 import { attributeCauses } from './attribution';
 import { brokenObjectivesOf, checkpointIndexOf } from './fact-payloads';
 import type { OperationFrame } from './frames';
-import { stateAtTimeFromFrames } from './frames';
+import { stateAtTime } from './frames';
 import { isPlanBroken } from './rules';
 import type { ObjectiveDebriefOutcome, PlanFactRow, SideDebrief } from './types';
 
@@ -59,7 +59,7 @@ export function buildObjectives(final: OperationState, sideId: string): readonly
 export function buildPlanFact(
   initial: OperationState,
   final: OperationState,
-  frames: readonly OperationFrame[],
+  _frames: readonly OperationFrame[],
   sideId: string,
 ): SideDebrief['planFact'] {
   const planned = final.scenario.plannedIndicators.filter(item => item.sideId === sideId);
@@ -67,7 +67,7 @@ export function buildPlanFact(
   const rows: PlanFactRow[] = [];
 
   for (const point of planned) {
-    const state = stateAtTimeFromFrames(frames, initial, final, point.at);
+    const state = stateAtTime(initial, final, point.at);
     const actual = computeIndicators(state, sideId).find(item => item.indicatorId === point.indicatorId)?.value ?? null;
     const deviation = actual === null ? null : actual - point.value;
     const broken = isPlanBroken(point.value, actual);
