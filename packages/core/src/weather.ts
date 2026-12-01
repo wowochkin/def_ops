@@ -171,3 +171,5 @@ export function importWeatherCsv(text: string, source: WeatherSource, name = 'И
   });
   return validateWeatherDataset({ version: 1, id: `csv-${Date.now()}`, name, source, rows });
 }
+
+export { mapWeatherNightFogRainPreset } from './weather-scenario-presets';

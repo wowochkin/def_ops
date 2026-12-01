@@ -90,13 +90,18 @@ export async function approveExercise(store: ExerciseStore, actor: ExerciseSealA
 }
 
 export function serverExerciseEvidence(mutate?: (evidence: ExerciseEvidenceFixture) => void): ExerciseEvidenceProvider {
+  let approved = approvedMap();
   return {
     async forRevision({ revision }) {
       const card = { revision: revision.revision, revisions: [revision] };
       const evidence = validExerciseSealInput(card);
       mutate?.(evidence);
+      approved = evidence.initialMap ?? approved;
       const { expectedRevision: _expectedRevision, ...serverEvidence } = evidence;
       return structuredClone(serverEvidence);
+    },
+    async approvedMap() {
+      return structuredClone(approved);
     },
   };
 }

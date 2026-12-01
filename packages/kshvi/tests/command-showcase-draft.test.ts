@@ -9,7 +9,7 @@ import {
   showcaseCommandScenario,
   type CommandUnit,
 } from '../src/command';
-import { validatePreparationDraft, type ScenarioForce } from '../src/scenario/preparation-draft';
+import { preparationDraftCompleteness, validatePreparationDraft, type ScenarioForce } from '../src/scenario/preparation-draft';
 import { forcePosition } from '../src/command/showcase/showcase-draft';
 import {
   showcaseEnvironment,
@@ -48,6 +48,7 @@ describe('эталонный черновик показа', () => {
     const draft = buildShowcaseDraft({ startAt: at, terrain, variant: 'SHOW', environment: showcaseEnvironment });
     expect(() => validatePreparationDraft(draft)).not.toThrow();
     expect(commandScenarioReadiness(draft)).toEqual({ ready: true, issues: [] });
+    expect(preparationDraftCompleteness(draft)).toEqual({ ready: true, passed: 7, total: 7 });
     expect(draft.command!.modes).toEqual(['TEAM_VS_COMPUTER', 'TEAM_VS_TEAM']);
   });
 
@@ -83,6 +84,9 @@ describe('эталонный черновик показа', () => {
     expect(e2e.time.tempo).toBe(240);
     const dam = e2e.majorEvents.find(event => event.kind === 'DAM_BREACH');
     expect(dam?.probability).toBe(1);
+    const thirdEnd = new Date(Date.parse(at) + 24 * 3600000).toISOString();
+    expect(Date.parse(dam!.from)).toBeGreaterThanOrEqual(Date.parse(e2e.time.startAt));
+    expect(Date.parse(dam!.to)).toBeLessThanOrEqual(Date.parse(thirdEnd));
     const soak = showcaseCommandScenario(at, terrain.layout, 'SOAK', 10);
     expect(soak.time.tempo).toBe(240);
     expect(soak.time.endAt).toBe('2030-01-10T06:00:00.000Z');

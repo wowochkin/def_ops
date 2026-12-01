@@ -1,5 +1,10 @@
-import type { WeatherScenario } from '@def-ops/core';
-import { REGIONAL_CLIMATE_PROFILE } from '../../../../core/src/weather-climate-profile';
+import { mapWeatherNightFogRainPreset, type WeatherScenario } from '@def-ops/core';
+import { createAutonomyProfile } from '../../../../kshvi-events/src/profile/autonomy-profile';
+import type { EquipmentCondition, EquipmentHolding } from '../../forces/equipment';
+import type { FormationPlan } from '../../forces/formation';
+import type { ReadinessState } from '../../forces/readiness';
+import type { ReadinessStage } from '../../forces/readiness-stage';
+import { createSupplyRequest, type SupplyPlan } from '../../logistics/supply-request';
 import { addInitialMapMarker, createInitialSituationMap, type InitialSituationMap, type MapMarker } from '../../scenario/initial-map';
 import { defaultScenarioSides } from '../../scenario/sides';
 import { emptyPreparationDraft, type PreparationDraft, type ScenarioForce } from '../../scenario/preparation-draft';
@@ -38,29 +43,8 @@ function addHoursIso(iso: string, hours: number): string {
 }
 
 export function showcaseWeatherScenario(startAt: string): WeatherScenario {
-  return {
-    version: 1,
-    algorithmVersion: 2,
-    climateProfileId: REGIONAL_CLIMATE_PROFILE.id,
-    climateProfileSha256: REGIONAL_CLIMATE_PROFILE.sha256,
-    seed: 42,
-    start: startAt,
-    durationHours: 24 * 10,
-    temperature: 2,
-    humidity: 88,
-    pressure: 1010,
-    windSpeed: 3,
-    windDirection: 200,
-    cloud: 85,
-    precipitation: 2.5,
-    variability: 0.4,
-    transitionHours: 3,
-    visibility: 700,
-    snowDepth: 0,
-    soilTemperature: -1,
-    soilMoisture: 0.35,
-    rain: { mode: 'background' },
-  };
+  // пресет mapWeatherNightFogRainPreset («ночь, туман и осадки»)
+  return mapWeatherNightFogRainPreset(startAt);
 }
 
 export function showcaseCommandScenario(
@@ -382,6 +366,158 @@ function stripOptionalSha256(map: InitialSituationMap): InitialSituationMap {
   return map;
 }
 
+function showcaseEquipmentHolding(forceId: string, startAt: string, counts: Partial<Record<EquipmentCondition, number>>): EquipmentHolding {
+  const stateCounts = { SERVICEABLE: 0, DEGRADED: 0, UNDER_REPAIR: 0, DAMAGED: 0, DESTROYED: 0, UNKNOWN: 0, ...counts };
+  const source = { sourceId: 'showcase', revision: 1, sha256: 'a'.repeat(64) };
+  const measure = { status: 'KNOWN' as const, value: 1, unit: 'tonne', source };
+  return {
+    schemaVersion: 1,
+    id: `${forceId}-tank`,
+    forceId,
+    accounting: 'AGGREGATE',
+    equipmentType: {
+      id: 'tank', revision: 1, sha256: 'b'.repeat(64), title: 'Танк', movementClass: 'TRACKED',
+      massTonnes: measure,
+      dimensions: {
+        lengthM: { ...measure, unit: 'm' }, widthM: { ...measure, unit: 'm' }, heightM: { ...measure, unit: 'm' },
+      },
+      transportCapacity: {
+        payloadTonnes: measure,
+        personnel: { ...measure, unit: 'person', value: 3 },
+      },
+      operatingResources: [],
+      allowedTasks: [],
+      environmentLimits: [],
+    },
+    authorized: null,
+    actual: null,
+    stateCounts,
+    crew: {
+      requiredPerUnit: { ...measure, unit: 'person', value: 0 },
+      assigned: { ...measure, unit: 'person', value: 0 },
+    },
+    items: [],
+    distribution: [],
+    unallocated: null,
+    assignments: [],
+    source,
+    initial: {
+      authorized: null, actual: null, stateCounts,
+      crew: {
+        requiredPerUnit: { ...measure, unit: 'person', value: 0 },
+        assigned: { ...measure, unit: 'person', value: 0 },
+      },
+      items: [],
+      distribution: [],
+    },
+    appliedEventIds: [],
+    resourceBalances: {},
+    history: [],
+  } as unknown as EquipmentHolding;
+}
+
+function showcaseFormation(forces: readonly ScenarioForce[], startAt: string, endAt: string): FormationPlan {
+  const brigades = forces.filter(force => force.identity.organizationalLevel === 'BRIGADE').slice(0, 2);
+  const forceIds = brigades.map(force => force.id);
+  const leadId = forceIds[0] ?? forces[0]?.id ?? 'showcase-force';
+  return {
+    id: 'showcase-formation',
+    orderVersion: 1,
+    orderIssuedAt: startAt,
+    orderReceivedAt: startAt,
+    echelons: [{ id: 'showcase-echelon', order: 1, forceIds, areaId: 'showcase-area', readyAt: endAt, dependsOn: [] }],
+    reserves: [],
+    supportGroups: [],
+    columns: [],
+    areas: [{ id: 'showcase-area', kind: 'AREA', capacityForces: Math.max(forceIds.length, 1) }],
+    routes: [{ id: 'showcase-route', status: 'OPEN', capacityColumns: 1, crossingCapacityTonnes: 100, intersectsRouteIds: [] }],
+    controlPosts: [{ id: 'showcase-cp', role: 'MAIN', nodeId: leadId, available: true }],
+    logistics: {
+      transportAvailable: 1,
+      communicationsAvailable: true,
+      requiredStocks: { fuel: 10 },
+      availableStocks: { fuel: 20 },
+    },
+  };
+}
+
+function showcaseLogistics(startAt: string, requesterNodeId: string): SupplyPlan {
+  const request = createSupplyRequest({
+    id: 'showcase-fuel-request',
+    resourceId: 'fuel',
+    unit: 'tonne',
+    requesterNodeId,
+    sourceNodeId: 'showcase-logistics',
+    quantity: 20,
+    totalWeightTonnes: 20,
+    totalVolumeM3: 20,
+    priority: 10,
+    requiredBy: addHoursIso(startAt, 6),
+    createdAt: startAt,
+    taskIds: ['showcase-task'],
+  });
+  return {
+    id: 'showcase-logistics',
+    actionPlanVersion: 1,
+    linkedActionPlanVersion: 1,
+    requests: [{ ...request, status: 'ALLOCATED', allocatedQuantity: 20, deficit: 0, orderId: 'showcase-order' }],
+    actionTasks: [{ taskId: 'showcase-task', resourceId: 'fuel', requiredQuantity: 20, requiredBy: addHoursIso(startAt, 6) }],
+    routes: [{ routeId: 'showcase-route', requestIds: [request.id], status: 'OPEN' }],
+    reserves: { fuel: 5 },
+    reportingSchedule: [{ taskId: 'showcase-task', reportAt: addHoursIso(startAt, 6) }],
+    approved: false,
+  };
+}
+
+function showcaseReadiness(startAt: string, endAt: string, forceId: string): Readonly<{ stage: ReadinessStage; states: readonly ReadinessState[] }> {
+  const stage: ReadinessStage = {
+    id: 'showcase-readiness',
+    title: 'Боевая готовность',
+    startsAt: startAt,
+    dueAt: endAt,
+    signal: { id: 'showcase-signal', sentAt: startAt, senderNodeId: forceId },
+    activities: [{
+      id: 'showcase-activity',
+      kind: 'SIGNAL',
+      title: 'Сигнал готовности',
+      responsibleNodeId: forceId,
+      startAt,
+      dueAt: endAt,
+      durationMinutes: 0,
+      dependsOn: [],
+      requiresSignal: false,
+      preconditions: [],
+      resources: [],
+      reportRequired: false,
+      criterion: { id: 'showcase-criterion', description: 'Готовность подтверждена' },
+    }],
+    completionCriterionIds: ['showcase-criterion'],
+    adverseOutcomes: ['FAILED'],
+  };
+  const state: ReadinessState = {
+    subjectKind: 'FORCE',
+    subjectId: forceId,
+    initialLevel: null,
+    requiredLevel: null,
+    status: 'READY',
+    completedActivityIds: ['showcase-activity'],
+    signalReceipt: { signalId: 'showcase-signal', receivedAt: startAt },
+    activityRecords: [{
+      activityId: 'showcase-activity',
+      status: 'COMPLETED',
+      startedAt: startAt,
+      completedAt: startAt,
+      reportId: null,
+    }],
+    reports: [],
+    criterionResults: {},
+    limitations: [],
+    authorizations: [],
+    history: [],
+  };
+  return { stage, states: [state] };
+}
+
 export function buildShowcaseDraft(
   input: Readonly<{
     startAt: string;
@@ -400,6 +536,10 @@ export function buildShowcaseDraft(
     forces,
     environment: input.environment,
   }));
+  const brigadeForces = forces.filter(force => force.identity.organizationalLevel === 'BRIGADE');
+  const equipment = brigadeForces.map(force => showcaseEquipmentHolding(force.id, input.startAt, { SERVICEABLE: 12 }));
+  const leadForceId = brigadeForces[0]?.id ?? forces[0]!.id;
+  const { stage: readinessStage, states: readinessStates } = showcaseReadiness(input.startAt, command.time.endAt, leadForceId);
   return {
     ...emptyPreparationDraft(input.startAt),
     environmentSnapshotId: input.environment.snapshotId,
@@ -407,7 +547,12 @@ export function buildShowcaseDraft(
     initialMapStatus: 'MAPPED',
     sides: defaultScenarioSides(),
     forces,
-    equipment: [],
+    equipment,
+    formation: showcaseFormation(forces, input.startAt, command.time.endAt),
+    logistics: showcaseLogistics(input.startAt, leadForceId),
+    autonomy: createAutonomyProfile({ profileId: 'showcase-autonomy', level: 'MEDIUM' }),
+    readinessStage,
+    readinessStates,
     command,
     updatedAt: input.startAt,
   };
