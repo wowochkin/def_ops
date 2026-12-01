@@ -190,6 +190,13 @@ export type {
   MoraleSummary,
   SideMoraleView,
 } from './morale';
+export {
+  SHOWCASE_ATLAS_REQUIREMENTS,
+  atlasSideKm,
+  rankShowcaseAtlases,
+  type ShowcaseAtlasChoice,
+  type ShowcaseAtlasRanking,
+} from './showcase/atlas-selection';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   agentSides,
