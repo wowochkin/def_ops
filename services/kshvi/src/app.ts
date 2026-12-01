@@ -179,7 +179,19 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     eventSink: event => publishChainEvent(subscriptions, event),
     ...(lifecycle ? { commandModeOf: async (sessionId: string) => lifecycle!.isCommandSession(sessionId) } : {}),
   });
-  const integratedWorkflow = workflow ?? new OfficialSessionService(exerciseStore, { now: wallClock, lifecycle });
+  const debrief = commandDebrief ?? (command
+    ? new CommandDebriefService({
+      source: createCommandOperationSource(command, exerciseStore),
+      repository: commandDebriefRepository ?? new InMemoryCommandDebriefRepository(),
+      store: exerciseStore,
+      now: wallClock,
+    })
+    : undefined);
+  const integratedWorkflow = workflow ?? new OfficialSessionService(exerciseStore, {
+    now: wallClock,
+    lifecycle,
+    ...(debrief ? { commandDebrief: debrief } : {}),
+  });
   const integratedAdmin = admin ?? new AdminOverviewService({
     directory: new SessionAccountDirectory(sessions), assignments: new AssignmentService(), configs: new ConfigCatalog(), audit: new SecurityAudit(),
   });
@@ -256,14 +268,6 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
   registerSealingRoutes(router, sealing);
   registerWorkflowRoutes(router, { sessions, workflow: integratedWorkflow });
   registerArchiveRoutes(router, { sessions, workflow: integratedWorkflow });
-  const debrief = commandDebrief ?? (command
-    ? new CommandDebriefService({
-      source: createCommandOperationSource(command, exerciseStore),
-      repository: commandDebriefRepository ?? new InMemoryCommandDebriefRepository(),
-      store: exerciseStore,
-      now: wallClock,
-    })
-    : undefined);
   if (debrief) registerCommandDebriefRoutes(router, { sessions, debrief });
   if (exposition) registerExpositionRoutes(router, exposition);
   registerAdminRoutes(router, { sessions, admin: integratedAdmin });

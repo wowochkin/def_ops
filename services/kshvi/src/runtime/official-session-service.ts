@@ -10,7 +10,9 @@ import { createArchiveManifest, type ArchiveBundle } from '../../../../packages/
 import { verifyArchive } from '../archive/integrity-check';
 import { serializeArchive } from '../archive/archive-exporter';
 import { createAudiencePolicy } from '../../../../packages/kshvi/src/exposition/audience-policy';
+import type { CommandDebrief } from '../../../../packages/kshvi/src/command/debrief/types';
 import { createExpositionProgram } from '../../../../packages/kshvi/src/exposition/exposition-program';
+import { commandDebriefProgram } from '../exposition/command-debrief-program';
 import { startArchiveShow, type ExpositionSession, type OfficialExpositionArchive } from '../../../../packages/kshvi/src/exposition/exposition-session';
 import { createProjectorProfile, projectExpositionForAudience, type AudienceProjection } from '../exposition/exposition-projection';
 import type { ParticipantContext } from '../auth/authorize';
@@ -457,20 +459,34 @@ export class OfficialSessionService {
         rules: { reducerVersion: 1, profileVersion: 'full-simulation-archive-lifecycle' }, events: [],
       },
     };
-    const duration = Math.max(1000, record.archive.events.length * 1000);
-    const program = createExpositionProgram({
-      id: `program-${archiveId}`, title: `Показ: ${record.card.title}`,
-      chapters: [{ id: 'chapter-official', title: 'Официальный журнал', startMs: 0, endMs: duration, frameIds: record.archive.events.map(event => `frame-${event.eventId}`), pauseAfterMs: 0 }],
-      frames: record.archive.events.length ? record.archive.events.map(event => ({ id: `frame-${event.eventId}`, atMs: event.sequence * 1000, title: `Команда ${event.sequence}`, caption: String(event.payload.command) })) : [{ id: 'frame-initial', atMs: 0, title: 'Исходный снимок', caption: 'Событий не зафиксировано' }],
-      cameraRoute: { keyframes: [{ id: 'camera-official', atMs: 0, center: [30, 50] as [number, number], zoom: 6, heading: 0 }] },
-      layers: ['weather', 'terrain', 'logistics', 'modern-symbols'], tempo: 1, pauseMs: 0,
-      captions: [{ id: 'caption-official', atMs: 0, text: `Официальный архив ${archiveId}` }], explanations: [], branches: [], allowedCheckpointIds: [],
-      planFact: record.archive.events.map(event => ({ id: `plan-fact-${event.eventId}`, atMs: event.sequence * 1000, plan: record.intent, fact: `${String(event.payload.command)} → ${String(event.payload.state)}` })),
-    });
+    const debriefBytes = stored.bundle.files['command/debrief.json'];
+    const debrief = debriefBytes
+      ? (JSON.parse(new TextDecoder().decode(debriefBytes)) as { payload: { debrief: CommandDebrief } }).payload.debrief
+      : undefined;
+    const showTitle = `Показ: ${record.card.title}`;
+    const program = debrief
+      ? createExpositionProgram(commandDebriefProgram(debrief, archiveId, showTitle))
+      : createExpositionProgram({
+        id: `program-${archiveId}`, title: showTitle,
+        chapters: [{ id: 'chapter-official', title: 'Официальный журнал', startMs: 0, endMs: Math.max(1000, record.archive.events.length * 1000), frameIds: record.archive.events.map(event => `frame-${event.eventId}`), pauseAfterMs: 0 }],
+        frames: record.archive.events.length ? record.archive.events.map(event => ({ id: `frame-${event.eventId}`, atMs: event.sequence * 1000, title: `Команда ${event.sequence}`, caption: String(event.payload.command) })) : [{ id: 'frame-initial', atMs: 0, title: 'Исходный снимок', caption: 'Событий не зафиксировано' }],
+        cameraRoute: { keyframes: [{ id: 'camera-official', atMs: 0, center: [30, 50] as [number, number], zoom: 6, heading: 0 }] },
+        layers: ['weather', 'terrain', 'logistics', 'modern-symbols'], tempo: 1, pauseMs: 0,
+        captions: [{ id: 'caption-official', atMs: 0, text: `Официальный архив ${archiveId}` }], explanations: [], branches: [], allowedCheckpointIds: [],
+        planFact: record.archive.events.map(event => ({ id: `plan-fact-${event.eventId}`, atMs: event.sequence * 1000, plan: record.intent, fact: `${String(event.payload.command)} → ${String(event.payload.state)}` })),
+      });
     const session = startArchiveShow({ sourceArchive, program, sessionId: `exposition-${archiveId}`, branchId: `exposition-${archiveId}` });
+    const captionId = debrief ? `caption-${archiveId}` : 'caption-official';
     const projection = projectExpositionForAudience({
       session,
-      policy: createAudiencePolicy({ id: `policy-${archiveId}`, allowedLayers: ['weather', 'terrain', 'logistics', 'modern-symbols'], showPlanFact: true, showExplanations: false, publicCaptionIds: ['caption-official'], publicDecisionIds: [] }),
+      policy: createAudiencePolicy({
+        id: `policy-${archiveId}`,
+        allowedLayers: ['weather', 'terrain', 'logistics', 'modern-symbols'],
+        showPlanFact: !debrief,
+        showExplanations: false,
+        publicCaptionIds: debrief ? [] : [captionId],
+        publicDecisionIds: [],
+      }),
       projector: createProjectorProfile({ id: `projector-${archiveId}`, allowedLayers: ['weather', 'terrain', 'logistics', 'modern-symbols'] }),
     });
     return { purpose: 'EXPOSITION', archive: stored.record, session, projection };
