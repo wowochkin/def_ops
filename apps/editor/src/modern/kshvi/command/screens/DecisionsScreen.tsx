@@ -28,7 +28,7 @@ import { stateFromDecision } from './decisions/model/constructor-state';
 import { rejectCommand } from './decisions/model/decision-actions';
 import { formatCountdown } from './decisions/model/section-model';
 import { toggleCompare, typicalVariants } from './decisions/model/variants';
-import { useDecisionsScreen } from './decisions/useDecisionsScreen';
+import { draftForAction, useDecisionsScreen } from './decisions/useDecisionsScreen';
 
 export function DecisionsScreen(props: Readonly<{
   sessionId: string;
@@ -98,12 +98,11 @@ export function DecisionsScreenView(props: Readonly<{
     selected && screen.openConstructorSectionId === selected.id && constructorState,
   );
 
-  const continueDraft = (sectionId: string) => {
+  const continueDraft = (sectionId: string, decisionId?: string) => {
     const section = projection.sections.find(item => item.id === sectionId);
-    const draft = projection.decisions.find(
-      item => item.sectionId === sectionId && item.status === 'DRAFT',
-    );
-    if (section && draft) screen.openConstructor(section, draft);
+    if (!section || !actor) return;
+    const draft = draftForAction(projection.decisions, sectionId, actor.userId, decisionId);
+    if (draft) screen.openConstructor(section, draft);
   };
 
   const reconnectLabel = (() => {
@@ -247,7 +246,7 @@ export function DecisionsScreenView(props: Readonly<{
                     onHighlight={() => {}}
                     onOpen={id => {
                       const decision = projection.decisions.find(item => item.id === id);
-                      if (decision) continueDraft(decision.sectionId);
+                      if (decision) continueDraft(decision.sectionId, decision.id);
                     }}
                   />
 

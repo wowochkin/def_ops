@@ -115,6 +115,8 @@ export type OperationState = Readonly<{
   morale?: CommandMoraleState;
   sideControl?: Readonly<Record<string, SideController>>;
   agents?: Readonly<Record<string, AgentSideMemory>>;
+  /** Участник без стороны в роли: один раз выбранная сторона сеанса, userId → sideId. */
+  participantSides?: Readonly<Record<string, string>>;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

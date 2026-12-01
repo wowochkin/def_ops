@@ -61,6 +61,7 @@ function fakeClient(over: Partial<KshviClient> = {}): KshviClient {
     }),
     getParticipantRoster: async () => ({ revision: 1, items: [], candidates: [] }),
     commandDecision: async () => ({ ok: true, session: null, decision: null } as never),
+    getIndicatorHistory: async () => ({ sideId: 'blue', capacity: 240, strideTicks: 1, samples: [] }),
     commandProjection: async () => sideProjection(),
     commandStreamUrl: () => 'http://test/stream',
     ...over,
@@ -364,6 +365,88 @@ it('офицер без назначения: панели только для �
   fireEvent.click(screen.getByRole('button', { name: 'Отправить черновик' }));
   await flush();
   expect(commandDecision).not.toHaveBeenCalled();
+});
+
+function AssignProbe() {
+  const room = useCommandRoom();
+  return (
+    <button type="button" onClick={() => room.changeAssignment?.({ FIRES: ['u2'] })}>
+      Назначить огонь
+    </button>
+  );
+}
+
+it('назначения читаются из проекции: без серверного закрепления офицер только смотрит, смена командующего уходит на сервер', async () => {
+  const commandDecision = vi.fn(async () => ({ ok: true }));
+  const [mainBus, sideBus] = memoryCommandBus();
+  render(
+    <CommandRoom
+      {...roomProps({
+        client: fakeClient({ commandDecision: commandDecision as never }),
+        userId: 'u2',
+        role: 'STAFF_OFFICER',
+        authorities: [COMMAND_AREA],
+        bus: mainBus,
+      })}
+    >
+      <SubmitProbe />
+    </CommandRoom>,
+  );
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  sideBus.send({ type: 'assignment', assignment: { FIRES: ['u2'] } });
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Отправить черновик' }));
+  await flush();
+  expect(commandDecision).not.toHaveBeenCalled();
+});
+
+it('серверное закрепление области открывает офицеру правку, командующий шлёт assignAreas', async () => {
+  const officerDecision = vi.fn(async () => ({ ok: true }));
+  const projection = sideProjection(4, {
+    areaAssignments: [{ userId: 'u2', areas: ['FIRES'] }],
+  });
+  render(
+    <CommandRoom
+      {...roomProps({
+        client: fakeClient({ commandDecision: officerDecision as never }),
+        userId: 'u2',
+        role: 'STAFF_OFFICER',
+        authorities: [COMMAND_AREA],
+        feed: liveFeed(projection),
+      })}
+    >
+      <SubmitProbe />
+    </CommandRoom>,
+  );
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Отправить черновик' }));
+  await flush();
+  expect(officerDecision).toHaveBeenCalled();
+
+  const commanderDecision = vi.fn(async () => ({ ok: true }));
+  cleanup();
+  render(
+    <CommandRoom
+      {...roomProps({
+        client: fakeClient({ commandDecision: commanderDecision as never }),
+      })}
+    >
+      <AssignProbe />
+    </CommandRoom>,
+  );
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Назначить огонь' }));
+  await flush();
+  expect(commanderDecision).toHaveBeenCalledWith('e1', 's1', 'blue', {
+    type: 'assignAreas',
+    userId: 'u2',
+    areas: ['FIRES'],
+  });
 });
 
 it('заголовок показывает название стороны', async () => {

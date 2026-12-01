@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import {
+  DECISION_RULES,
   STAFF_AREA_LABELS,
+  TYPICAL_VARIANT_USER,
   actionTypeById,
   type DecisionCommand,
   type SideProjection,
@@ -528,5 +530,131 @@ describe('экран 3 в сборе', () => {
       expect(Object.hasOwn(wired.draft, 'sideId')).toBe(false);
       expect(wired.draft.assembledBy.area).toBe('FIRES');
     }
+  });
+
+  const readyForecast = {
+    successProbability: 0.8,
+    lossesPersonnel: 10,
+    resourceSpent: 1,
+    durationMinutes: 30,
+    affectedIndicatorIds: [] as string[],
+    affectedSectionIds: [] as string[],
+  };
+
+  it('принять и продолжить берут свой черновик, а не типовой вариант; явный выбор типового — его id', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const typical = fixtureDecision({
+      id: 'typical-1',
+      sectionId: section.id,
+      actionTypeId: 'artillery-fire-area',
+      forecast: readyForecast,
+      assembledBy: { userId: TYPICAL_VARIANT_USER, role: 'AGENT', area: 'FIRES' },
+    });
+    const own = fixtureDecision({
+      id: 'own-1',
+      sectionId: section.id,
+      actionTypeId: 'artillery-fire-area',
+      unitIds: ['b-a1'],
+      geometry: { kind: 'AREA', coordinates: [[30.1, 50.1], [30.2, 50.1], [30.2, 50.2]] },
+      forecast: readyForecast,
+      assembledBy: { userId: 'off-fires', role: 'STAFF_OFFICER', area: 'FIRES' },
+    });
+    const port = { send: vi.fn(async (_command: DecisionCommand) => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [section], decisions: [typical, own] }),
+        actor: commander,
+      }),
+      port,
+    };
+    renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: /^Принять/ }));
+    await act(async () => { await Promise.resolve(); });
+    expect(port.send).toHaveBeenCalledWith({ type: 'accept', decisionId: 'own-1' });
+    expect(port.send.mock.calls.some(call => call[0].type === 'accept' && call[0].decisionId === 'typical-1')).toBe(false);
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /Огонь артиллерии/ })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть вариант' }));
+    port.send.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^Принять/ }));
+    await act(async () => { await Promise.resolve(); });
+    expect(port.send).toHaveBeenCalledWith({ type: 'accept', decisionId: 'typical-1' });
+  });
+
+  it('тонны подвоза считаются как готовые машины тыла на норматив', async () => {
+    const section = fixtureSection({ id: 'sec:blue:log', area: 'LOGISTICS', title: 'Тыл' });
+    const draft = fixtureDecision({
+      id: 'supply-1',
+      sectionId: section.id,
+      actionTypeId: 'supply-convoy',
+      forecast: readyForecast,
+      assembledBy: { userId: 'cmd', role: 'COMMANDER', area: 'LOGISTICS' },
+    });
+    const trucks = 3;
+    renderScreen(makeDeps({
+      projection: fixtureProjection({
+        sections: [section],
+        decisions: [draft],
+        ownUnits: [
+          fixtureUnit({
+            id: 'truck-1',
+            service: 'LOGISTICS',
+            equipment: { trucks: { ready: trucks, damaged: 4, destroyed: 1 } },
+          }),
+        ],
+      }),
+      actor: commander,
+    }));
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Сколько' }));
+    expect(screen.queryByText('Запас неизвестен')).toBeNull();
+    const range = document.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(range.max).toBe(String(trucks * DECISION_RULES.pools.tonsPerReadyTruck));
+  });
+
+  it('правка при обрыве связи уходит на сервер после восстановления и до принятия', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
+    const draft = fixtureDecision({
+      id: 'd-live',
+      sectionId: section.id,
+      actionTypeId: 'artillery-fire-area',
+      forecast: readyForecast,
+      assembledBy: { userId: 'off-fires', role: 'STAFF_OFFICER', area: 'FIRES' },
+    });
+    const port = { send: vi.fn(async (_command: DecisionCommand) => {}) };
+    const deps: DecisionsScreenDeps = {
+      ...makeDeps({
+        projection: fixtureProjection({ sections: [section], decisions: [draft] }),
+        actor: commander,
+        connection: 'RECONNECTING',
+      }),
+      port,
+    };
+    const view = renderScreen(deps);
+    fireEvent.click(screen.getByTestId(`section-${section.id}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Что' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ракетный удар по узлу' }));
+    expect(port.send).not.toHaveBeenCalled();
+    view.rerender(
+      <CommandAudioContext.Provider value={silentAudio}>
+        <CommandRoomProvider view={roomView(deps.bus)}>
+          <DecisionsScreenView deps={{ ...deps, connection: 'LIVE' }} receivedAt={null} />
+        </CommandRoomProvider>
+      </CommandAudioContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Принять/ }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const commands = port.send.mock.calls.map(call => call[0]);
+    const assemble = commands.find(command => command.type === 'assemble');
+    const accept = commands.find(command => command.type === 'accept');
+    expect(assemble && assemble.type === 'assemble' ? assemble.draft.actionTypeId : null).toBe('missile-strike-node');
+    expect(accept).toEqual({ type: 'accept', decisionId: 'd-live' });
+    expect(commands.findIndex(command => command.type === 'assemble')).toBeLessThan(
+      commands.findIndex(command => command.type === 'accept'),
+    );
   });
 });

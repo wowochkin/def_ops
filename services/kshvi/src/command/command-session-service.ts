@@ -118,8 +118,29 @@ export class CommandSessionService {
     };
   }
 
-  ensureOperation(organizationId: string, exerciseId: string, sessionId: string): Promise<OperationState> {
-    return this.enqueue(organizationId, sessionId, () => this.ensureOperationNow(organizationId, exerciseId, sessionId));
+  ensureOperation(
+    organizationId: string,
+    exerciseId: string,
+    sessionId: string,
+    playerSideId?: string | null,
+  ): Promise<OperationState> {
+    return this.enqueue(organizationId, sessionId, () => this.ensureOperationNow(organizationId, exerciseId, sessionId, playerSideId));
+  }
+
+  openSide(
+    actor: CommandActor,
+    exerciseId: string,
+    sessionId: string,
+    requestedSide: string | null,
+  ): Promise<Readonly<{ state: OperationState; sideId: string }>> {
+    return this.enqueue(actor.organizationId, sessionId, async () => {
+      const state = await this.withTeamSide(actor, exerciseId, sessionId, requestedSide);
+      return { state, sideId: this.resolveSide(actor, requestedSide, state) };
+    });
+  }
+
+  sideOf(actor: CommandActor, state: OperationState, requestedSide: string | null): string {
+    return this.resolveSide(actor, requestedSide, state);
   }
 
   advance(organizationId: string, exerciseId: string, sessionId: string, untilAt: string): Promise<OperationState> {
@@ -187,7 +208,7 @@ export class CommandSessionService {
   }
 
   async projection(actor: CommandActor, exerciseId: string, sessionId: string, requestedSide: string | null): Promise<SideProjection> {
-    const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
+    const state = await this.enqueue(actor.organizationId, sessionId, () => this.withTeamSide(actor, exerciseId, sessionId, requestedSide));
     const sideId = this.resolveSide(actor, requestedSide, state);
     const feed = this.indicatorFeed(sessionId);
     const cached = feed.latest(sideId);
@@ -201,7 +222,7 @@ export class CommandSessionService {
     sessionId: string,
     requestedSide: string | null,
   ): Promise<IndicatorHistory> {
-    const state = await this.ensureOperation(actor.organizationId, exerciseId, sessionId);
+    const state = await this.enqueue(actor.organizationId, sessionId, () => this.withTeamSide(actor, exerciseId, sessionId, requestedSide));
     const sideId = this.resolveSide(actor, requestedSide, state);
     const feed = this.indicatorFeed(sessionId);
     const cached = feed.latest(sideId);
@@ -234,12 +255,15 @@ export class CommandSessionService {
   }
 
   private resolveSide(actor: CommandActor, requestedSide: string | null, state: OperationState): string {
+    const bound = state.mode === 'TEAM_VS_TEAM' && actor.sideId === null
+      ? state.participantSides?.[actor.userId] ?? null
+      : null;
     try {
       return resolveCommandSide(
         {
           userId: actor.userId,
           activeRole: actor.activeRole,
-          sideId: actor.sideId,
+          sideId: bound ?? actor.sideId,
           organizationId: actor.organizationId,
           authorities: actor.authorities,
         },
@@ -273,7 +297,47 @@ export class CommandSessionService {
     return { commandMode: loaded.commandMode, draft: loaded.draft };
   }
 
-  private async ensureOperationNow(organizationId: string, exerciseId: string, sessionId: string): Promise<OperationState> {
+  private async withTeamSide(
+    actor: CommandActor,
+    exerciseId: string,
+    sessionId: string,
+    requestedSide: string | null,
+  ): Promise<OperationState> {
+    const created = await this.ensureOperationNow(
+      actor.organizationId,
+      exerciseId,
+      sessionId,
+      actor.sideId ?? requestedSide,
+    );
+    return this.rememberTeamSide(actor.organizationId, sessionId, created, actor, requestedSide);
+  }
+
+  private async rememberTeamSide(
+    organizationId: string,
+    sessionId: string,
+    state: OperationState,
+    actor: CommandActor,
+    requestedSide: string | null,
+  ): Promise<OperationState> {
+    if (state.mode !== 'TEAM_VS_TEAM' || actor.sideId !== null) return state;
+    if (state.participantSides?.[actor.userId]) return state;
+    if (!requestedSide) return state;
+    const playable = state.scenario.sides.some(side => side.sideId === requestedSide && side.playable);
+    if (!playable || state.sideControl?.[requestedSide] === 'AGENT') return state;
+    const next: OperationState = {
+      ...state,
+      participantSides: { ...(state.participantSides ?? {}), [actor.userId]: requestedSide },
+    };
+    await this.options.operations.save(organizationId, sessionId, next, state.journal.length);
+    return next;
+  }
+
+  private async ensureOperationNow(
+    organizationId: string,
+    exerciseId: string,
+    sessionId: string,
+    playerSideId?: string | null,
+  ): Promise<OperationState> {
     const existing = await this.options.operations.load(organizationId, sessionId);
     if (existing) {
       this.sessionContext.set(sessionId, { organizationId, exerciseId });
@@ -283,8 +347,15 @@ export class CommandSessionService {
 
     const { commandMode, draft } = await this.loadBundle(organizationId, exerciseId, sessionId);
     const seed = this.options.seed ?? (id => id);
+    const chosenSide = playablePlayerSide(draft, playerSideId);
     try {
-      const state = createOperation({ sessionId, mode: commandMode, draft, seed: seed(sessionId) });
+      const state = createOperation({
+        sessionId,
+        mode: commandMode,
+        draft,
+        seed: seed(sessionId),
+        ...(chosenSide ? { playerSideId: chosenSide } : {}),
+      });
       await this.options.operations.create(organizationId, sessionId, state);
       this.sessionContext.set(sessionId, { organizationId, exerciseId });
       this.modes.set(sessionId, state.mode);
@@ -348,6 +419,12 @@ export async function afterSessionCreated(
   exerciseId: string,
   session: Readonly<{ id: string; commandMode: CommandMode | null }>,
 ): Promise<void> {
-  if (session.commandMode === null) return;
+  if (session.commandMode === null || session.commandMode === 'TEAM_VS_COMPUTER') return;
   await service.ensureOperation(organizationId, exerciseId, session.id);
+}
+
+function playablePlayerSide(draft: PreparationDraft, requested: string | null | undefined): string | undefined {
+  if (!requested) return undefined;
+  const side = draft.command?.sides.find(item => item.sideId === requested);
+  return side?.playable ? requested : undefined;
 }

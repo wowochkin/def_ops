@@ -61,12 +61,40 @@ describe('сервис сеанса проведения', () => {
     await service.advance('org', 'ex', SESSION, at(20));
     expect(ticks).toEqual([2]);
   });
-  it('после создания сеанса операция строится только при режиме проведения', async () => {
+  it('после создания сеанса операция двух команд строится сразу, против компьютера — с выбранной стороной', async () => {
     const operations = new InMemoryCommandOperationStore();
     const service = make({ operations });
     await afterSessionCreated(service, 'org', 'ex', { id: SESSION, commandMode: null });
     expect(await operations.load('org', SESSION)).toBeNull();
     await afterSessionCreated(service, 'org', 'ex', { id: SESSION, commandMode: 'TEAM_VS_COMPUTER' });
-    expect((await operations.load('org', SESSION))?.sessionId).toBe(SESSION);
+    expect(await operations.load('org', SESSION)).toBeNull();
+    const created = await service.ensureOperation('org', 'ex', SESSION, 'blue');
+    expect(created.sideControl?.blue).toBe('HUMAN');
+    expect(created.sideControl?.red).toBe('AGENT');
+    const again = await service.ensureOperation('org', 'ex', SESSION, 'red');
+    expect(again.sideControl).toEqual(created.sideControl);
+  });
+
+  it('против компьютера первая проекция делает человеком запрошенную сторону и не переключает её', async () => {
+    const service = make();
+    const human = actor({ sideId: null });
+    expect((await service.projection(human, 'ex', SESSION, 'blue')).sideId).toBe('blue');
+    await expect(service.projection(human, 'ex', SESSION, 'red')).rejects.toMatchObject({ status: 403 });
+    expect((await service.projection(human, 'ex', SESSION, 'blue')).sideId).toBe('blue');
+  });
+
+  it('две команды: участник без стороны закрепляется один раз и не переходит на другую', async () => {
+    const operations = new InMemoryCommandOperationStore();
+    const source = { load: async () => ({ commandMode: 'TEAM_VS_TEAM' as const, draft: fixtureDraft() }) };
+    const first = new CommandSessionService({ source, operations });
+    const blue = actor({ userId: 'p1', sideId: null });
+    expect((await first.projection(blue, 'ex', SESSION, 'blue')).sideId).toBe('blue');
+    await expect(first.projection(blue, 'ex', SESSION, 'red')).rejects.toMatchObject({ status: 403 });
+    expect((await first.projection(blue, 'ex', SESSION, null)).sideId).toBe('blue');
+    expect((await first.projection(actor({ userId: 'p2', sideId: null }), 'ex', SESSION, 'red')).sideId).toBe('red');
+    await expect(first.projection(actor({ userId: 'p3', sideId: null }), 'ex', SESSION, null)).rejects.toMatchObject({ status: 403 });
+    const reloaded = new CommandSessionService({ source, operations });
+    await expect(reloaded.projection(blue, 'ex', SESSION, 'red')).rejects.toMatchObject({ status: 403 });
+    expect((await reloaded.projection(blue, 'ex', SESSION, 'blue')).sideId).toBe('blue');
   });
 });

@@ -13,7 +13,7 @@ import {
 } from './command-windows';
 import './command-room.css';
 import { applyRoomHotkey, useRoomHotkeys } from './hotkeys';
-import { commandActorOf, defaultAreaAssignment } from './room-access';
+import { assignAreasCommands, commandActorOf, roomAssignmentFromAreas } from './room-access';
 import { CommandRoomProvider, useCommandRoomView } from './room-context';
 import type { ProjectionFeedDeps } from './projection-feed';
 import { sideProjectionFeedDeps } from './projection-feed';
@@ -71,9 +71,15 @@ export function CommandRoom(
 
   const { projection, link } = useSideProjection(props.session.id, props.sideId, feedDeps);
 
-  const [assignment, setAssignment] = useState<RoomAreaAssignment>(() =>
-    actor?.role === 'COMMANDER' ? defaultAreaAssignment(props.userId) : {},
+  const serverAssignment = useMemo(
+    () => roomAssignmentFromAreas(projection?.areaAssignments),
+    [projection],
   );
+  const serverAssignmentKey = JSON.stringify(serverAssignment);
+  const [assignment, setAssignment] = useState<RoomAreaAssignment>({});
+  useEffect(() => {
+    setAssignment(serverAssignment);
+  }, [serverAssignmentKey, serverAssignment]);
 
   const [signals, setSignals] = useState<RoomSignals>(() => {
     const selection = readRoomSelection(props.session.id, props.sideId);
@@ -89,14 +95,26 @@ export function CommandRoom(
   const windowsRef = useRef(signals.windows);
   windowsRef.current = signals.windows;
 
+  const commitAssignment = useCallback(
+    (next: RoomAreaAssignment) => {
+      if (actor?.role !== 'COMMANDER' || !projection) return;
+      const commands = assignAreasCommands(roomAssignmentFromAreas(projection.areaAssignments), next);
+      setAssignment(next);
+      for (const command of commands) {
+        void props.client.commandDecision(props.exerciseId, props.session.id, props.sideId, command);
+      }
+    },
+    [actor?.role, projection, props.client, props.exerciseId, props.session.id, props.sideId],
+  );
+
   const send = useCallback(
     (msg: CommandBusMsg) => {
       bus.send(msg);
-      if (msg.type === 'assignment') setAssignment(msg.assignment);
+      if (msg.type === 'assignment') commitAssignment(msg.assignment);
       if (msg.type === 'focusScreen' && msg.screen === 1) window.focus();
       setSignals((state) => roomSignalsReducer(state, msg));
     },
-    [bus],
+    [bus, commitAssignment],
   );
 
   useEffect(() => {
@@ -110,10 +128,10 @@ export function CommandRoom(
       if (msg.type === 'focusScreen') {
         void windows.focus(msg.screen);
       }
-      if (msg.type === 'assignment') setAssignment(msg.assignment);
+      if (msg.type === 'assignment') commitAssignment(msg.assignment);
       setSignals((state) => roomSignalsReducer(state, msg));
     });
-  }, [assignment, bus, windows]);
+  }, [assignment, bus, commitAssignment, windows]);
 
   useEffect(() => {
     if (!projection) return;
@@ -225,7 +243,14 @@ export function CommandRoom(
   };
 
   const mode = projection?.mode ?? props.session.commandMode ?? 'TEAM_VS_COMPUTER';
-  const view = useCommandRoomView(windowRef, mode, actor, assignment, bus, props.client);
+  const roomView = useCommandRoomView(windowRef, mode, actor, assignment, bus, props.client);
+  const view = useMemo(
+    () => ({ ...roomView, changeAssignment: (next: RoomAreaAssignment) => {
+      bus.send({ type: 'assignment', assignment: next });
+      commitAssignment(next);
+    } }),
+    [bus, commitAssignment, roomView],
+  );
 
   const loadHistory = useCallback(
     (signal: AbortSignal) =>

@@ -13,7 +13,7 @@ const services: Array<ReturnType<typeof createService>> = [];
 const readers: ReadableStreamDefaultReader<Uint8Array>[] = [];
 afterEach(async () => { for (const r of readers) await r.cancel().catch(() => undefined); readers.length = 0; while (services.length) await services.pop()?.close(); });
 
-async function setup(commandMode: 'TEAM_VS_COMPUTER' | null = 'TEAM_VS_COMPUTER') {
+async function setup(commandMode: 'TEAM_VS_COMPUTER' | 'TEAM_VS_TEAM' | null = 'TEAM_VS_COMPUTER') {
   const sessions = new SessionManager({ store: new InMemorySessionStore() });
   const roles: Array<[string, string | null, readonly string[]]> = [['red', 'red', COMMANDER_AUTHORITIES], ['blue', 'blue', COMMANDER_AUTHORITIES], ['staff', 'red', STAFF_OFFICER_AUTHORITIES], ['free', null, COMMANDER_AUTHORITIES], ['none', 'red', ['exercise:read']]];
   const tokens: Record<string, string> = {};
@@ -60,6 +60,21 @@ describe('проекция по HTTP', () => {
     expect((await get('/projection?side=red', 'free')).status).toBe(200);
     expect((await get('/projection?side=red', 'none')).status).toBe(403);
     expect((await get('/projection?side=red')).status).toBe(401);
+  });
+  it('против компьютера первая проекция берёт сторону из запроса и не отдаёт сторону агента', async () => {
+    const { get } = await setup();
+    const response = await get('/projection?side=blue', 'free');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sideId: 'blue' });
+    expect((await get('/projection?side=red', 'free')).status).toBe(403);
+  });
+  it('две команды: участник без стороны закрепляется за первым запросом', async () => {
+    const { get } = await setup('TEAM_VS_TEAM');
+    const response = await get('/projection?side=blue', 'free');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sideId: 'blue' });
+    expect((await get('/projection?side=red', 'free')).status).toBe(403);
+    expect((await (await get('/projection', 'free')).json())).toMatchObject({ sideId: 'blue' });
   });
   it('неизвестная сторона — 422, сеанс без режима проведения — 409', async () => {
     expect((await (await setup()).get('/projection?side=green', 'red')).status).toBe(403);

@@ -16,6 +16,7 @@ export type CommandRoomView = Readonly<{
   client: KshviClient;
   submit(command: DecisionCommand, area: StaffAreaId | null): Promise<void>;
   pendingSaves: number;
+  changeAssignment?(assignment: RoomAreaAssignment): void;
 }>;
 
 const RoomContext = createContext<CommandRoomView | null>(null);

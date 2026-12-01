@@ -1,4 +1,4 @@
-import { STAFF_AREAS, type CommandMode, type StaffAreaId } from '@def-ops/kshvi/command';
+import { STAFF_AREAS, type AreaAssignment, type CommandMode, type DecisionCommand, type StaffAreaId } from '@def-ops/kshvi/command';
 import { COMMAND_AREA, COMMAND_DECIDE } from '../../../../../../services/kshvi/src/auth/command-roles';
 import type { CommandActor, PanelAccess, RoomArea, RoomAreaAssignment } from './room-types';
 
@@ -40,6 +40,41 @@ export function assignArea(
   userIds: readonly string[],
 ): RoomAreaAssignment {
   return { ...assignment, [area]: userIds };
+}
+
+export function roomAssignmentFromAreas(items: readonly AreaAssignment[] | undefined): RoomAreaAssignment {
+  const map: Partial<Record<StaffAreaId, string[]>> = {};
+  for (const item of items ?? []) {
+    for (const area of item.areas) {
+      const list = map[area] ?? [];
+      if (!list.includes(item.userId)) list.push(item.userId);
+      map[area] = list;
+    }
+  }
+  return map;
+}
+
+function areasOf(assignment: RoomAreaAssignment, userId: string): StaffAreaId[] {
+  return STAFF_AREAS.filter(area => (assignment[area] ?? []).includes(userId));
+}
+
+export function assignAreasCommands(
+  before: RoomAreaAssignment,
+  after: RoomAreaAssignment,
+): readonly Extract<DecisionCommand, { type: 'assignAreas' }>[] {
+  const users = new Set<string>();
+  for (const area of STAFF_AREAS) {
+    for (const userId of before[area] ?? []) users.add(userId);
+    for (const userId of after[area] ?? []) users.add(userId);
+  }
+  const commands: Extract<DecisionCommand, { type: 'assignAreas' }>[] = [];
+  for (const userId of users) {
+    const prev = areasOf(before, userId);
+    const next = areasOf(after, userId);
+    if (prev.length === next.length && prev.every((area, index) => area === next[index])) continue;
+    commands.push({ type: 'assignAreas', userId, areas: next });
+  }
+  return commands;
 }
 
 export type ConductRoute = 'LEGACY' | 'COMMAND_ROOM' | 'COMMAND_NOTICE';

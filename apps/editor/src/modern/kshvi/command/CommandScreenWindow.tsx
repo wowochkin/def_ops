@@ -6,13 +6,13 @@ import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
 import { BEAT_INTERVAL_MS, commandWindows } from './command-windows';
 import { applyRoomHotkey, useRoomHotkeys } from './hotkeys';
 import './command-room.css';
-import { commandActorOf } from './room-access';
+import { commandActorOf, roomAssignmentFromAreas } from './room-access';
 import { CommandRoomProvider, useCommandRoomView } from './room-context';
 import type { ProjectionFeedDeps } from './projection-feed';
 import { sideProjectionFeedDeps } from './projection-feed';
 import { initialRoomSignals, roomSignalsReducer, type RoomSignals } from './room-signals';
 import { readRoomSelection } from './room-selection';
-import type { CommandActor, CommandWindowRef, RoomAreaAssignment } from './room-types';
+import type { CommandActor, CommandWindowRef } from './room-types';
 import { useSideProjection } from './useSideProjection';
 import { DebriefGate } from './debrief/DebriefGate';
 import { OperationMapScreen } from './screens/OperationMapScreen';
@@ -45,7 +45,10 @@ export function CommandScreenWindow(props: Readonly<{
     feedDeps,
   );
 
-  const [assignment, setAssignment] = useState<RoomAreaAssignment>({});
+  const assignment = useMemo(
+    () => roomAssignmentFromAreas(projection?.areaAssignments),
+    [projection],
+  );
   const [actor, setActor] = useState<CommandActor | null>(null);
   const [signals, setSignals] = useState<RoomSignals>(() => {
     const selection = readRoomSelection(props.windowRef.sessionId, props.windowRef.sideId);
@@ -79,11 +82,7 @@ export function CommandScreenWindow(props: Readonly<{
     return bus.on((msg) => {
       if (msg.type === 'context') {
         saveSessionCsrf(DEFAULT_KSHVI_API, msg.context.csrfToken);
-        setAssignment(msg.context.assignment);
         return;
-      }
-      if (msg.type === 'assignment') {
-        setAssignment(msg.assignment);
       }
       if (msg.type === 'focusScreen' && msg.screen === props.windowRef.screen) {
         window.focus();
@@ -126,7 +125,6 @@ export function CommandScreenWindow(props: Readonly<{
   const send = useCallback(
     (msg: CommandBusMsg) => {
       bus.send(msg);
-      if (msg.type === 'assignment') setAssignment(msg.assignment);
       setSignals((state) => roomSignalsReducer(state, msg));
     },
     [bus],

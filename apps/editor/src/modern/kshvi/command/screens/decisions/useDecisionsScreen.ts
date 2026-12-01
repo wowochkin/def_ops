@@ -1,7 +1,9 @@
 import {
   ACTION_TYPES,
   COMMAND_INDICATORS,
+  DECISION_RULES,
   STAFF_AREAS,
+  TYPICAL_VARIANT_USER,
   type ActionType,
   type AssembledDecision,
   type DecisionCommand,
@@ -87,10 +89,40 @@ function poolFromProjection(
           0,
         );
     case 'SUPPLY_TONS':
-      return null;
+      return units
+        .filter(unit => unit.service === 'LOGISTICS')
+        .reduce((sum, unit) => {
+          const ready = Object.values(unit.equipment).reduce((count, row) => count + row.ready, 0);
+          return sum + ready * DECISION_RULES.pools.tonsPerReadyTruck;
+        }, 0);
     default:
       return null;
   }
+}
+
+export function draftForAction(
+  decisions: readonly AssembledDecision[],
+  sectionId: string,
+  userId: string,
+  explicitId?: string,
+): AssembledDecision | null {
+  const open = decisions.filter(
+    item => item.sectionId === sectionId && (item.status === 'DRAFT' || item.status === 'PROPOSED'),
+  );
+  if (explicitId) return open.find(item => item.id === explicitId) ?? null;
+  const own = open.find(
+    item => item.assembledBy.userId === userId && item.assembledBy.userId !== TYPICAL_VARIANT_USER,
+  );
+  if (own) return own;
+  const proposed = open.find(
+    item => item.status === 'PROPOSED' && item.assembledBy.userId !== TYPICAL_VARIANT_USER,
+  );
+  if (proposed) return proposed;
+  return (
+    open.find(
+      item => item.assembledBy.userId !== TYPICAL_VARIANT_USER && item.assembledBy.role !== 'AGENT',
+    ) ?? null
+  );
 }
 
 function buildDraftView(input: Readonly<{
@@ -212,6 +244,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
 
   const focusEcho = useRef(false);
   const saverRef = useRef<ReturnType<typeof createDraftSaver> | null>(null);
+  const pendingOffline = useRef(new Map<string, Extract<DecisionCommand, { type: 'assemble' }>>());
   const pickerRef = useRef<ReturnType<typeof createMapPicker> | null>(null);
   const highlighterRef = useRef<ReturnType<typeof createHighlighter> | null>(null);
 
@@ -239,6 +272,14 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       highlighterRef.current = null;
     };
   }, [deps.bus, deps.port]);
+
+  useEffect(() => {
+    if (deps.connection !== 'LIVE') return;
+    const saver = saverRef.current;
+    if (!saver || pendingOffline.current.size === 0) return;
+    for (const [sectionId, cmd] of pendingOffline.current) saver.schedule(sectionId, cmd);
+    pendingOffline.current.clear();
+  }, [deps.connection]);
 
   const sections = projection?.sections ?? [];
   const decisions = projection?.decisions ?? [];
@@ -297,13 +338,22 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
 
   const scheduleSave = useCallback(
     (sectionId: string, state: ConstructorState) => {
-      if (!projection || !actor || deps.connection !== 'LIVE') return;
+      if (!projection || !actor) return;
       const cmd = toAssembleCommand(state, {
         sideId: projection.sideId,
         actor: { userId: actor.userId, role: actor.role },
         clock: projection.clock,
       });
-      if (cmd) saverRef.current?.schedule(sectionId, cmd);
+      if (!cmd) {
+        pendingOffline.current.delete(sectionId);
+        return;
+      }
+      if (deps.connection !== 'LIVE') {
+        pendingOffline.current.set(sectionId, cmd);
+        return;
+      }
+      pendingOffline.current.delete(sectionId);
+      saverRef.current?.schedule(sectionId, cmd);
     },
     [actor, deps.connection, projection],
   );
@@ -394,9 +444,17 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
   );
 
   const flushDraft = useCallback(async (sectionId: string): Promise<boolean> => {
-    if (!saverRef.current) return true;
-    return saverRef.current.flush(sectionId);
-  }, []);
+    if (deps.connection !== 'LIVE') return false;
+    const saver = saverRef.current;
+    const held = pendingOffline.current.get(sectionId);
+    if (held) {
+      if (!saver) return false;
+      saver.schedule(sectionId, held);
+      pendingOffline.current.delete(sectionId);
+    }
+    if (!saver) return true;
+    return saver.flush(sectionId);
+  }, [deps.connection]);
 
   const flushAndSend = useCallback(
     async (sectionId: string, command: DecisionCommand) => {
@@ -414,15 +472,11 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
   );
 
   const activeDraft = useMemo((): AssembledDecision | null => {
-    if (!selectedSection) return null;
-    return (
-      decisions.find(
-        item =>
-          item.sectionId === selectedSection.id
-          && (item.status === 'DRAFT' || item.status === 'PROPOSED'),
-      ) ?? null
-    );
-  }, [decisions, selectedSection]);
+    if (!selectedSection || !actor) return null;
+    const storedId = constructors[selectedSection.id]?.draftId;
+    if (storedId) return draftForAction(decisions, selectedSection.id, actor.userId, storedId);
+    return draftForAction(decisions, selectedSection.id, actor.userId);
+  }, [actor, constructors, decisions, selectedSection]);
 
   const readOnlyWorkspace = useMemo(() => {
     if (!actor || activePanel === 'COMMANDER') return activePanel === 'COMMANDER';
@@ -436,13 +490,13 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       setSelectedSectionId(section.id);
       setPanel(section.area);
       setConstructors(prev => {
-        if (prev[section.id]) return prev;
         if (fromServer) {
           return {
             ...prev,
             [section.id]: stateFromDecision(fromServer, section, projection.clock, 'SERVER_DRAFT'),
           };
         }
+        if (prev[section.id]) return prev;
         return {
           ...prev,
           [section.id]: initialConstructor({
@@ -521,8 +575,19 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
   );
 
   const acceptCurrent = useCallback(() => {
-    if (!projection || !actor || !selectedSection || !activeDraft || readOnlyWorkspace) return;
+    if (!projection || !actor || !selectedSection || readOnlyWorkspace) return;
     if (deps.connection === 'RECONNECTING') return;
+    const storedId = constructors[selectedSection.id]?.draftId;
+    if (
+      storedId
+      && !decisions.some(
+        item => item.id === storedId && (item.status === 'DRAFT' || item.status === 'PROPOSED'),
+      )
+    ) {
+      void flushDraft(selectedSection.id);
+      return;
+    }
+    if (!activeDraft) return;
     const view = buildDraftView({
       projection,
       actor,
@@ -585,6 +650,10 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
         return;
       }
       if (readOnlyWorkspace) return;
+      if (shortcut === 'accept') {
+        acceptCurrent();
+        return;
+      }
       if (!selectedSection || !activeDraft) return;
 
       const view = buildDraftView({
@@ -595,10 +664,6 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
         stored: constructors[selectedSection.id],
       });
 
-      if (shortcut === 'accept') {
-        acceptCurrent();
-        return;
-      }
       if (shortcut === 'propose') {
         if (!view.verdict.mustPropose || deps.connection === 'RECONNECTING') return;
         setMenu({ kind: 'propose', sectionId: selectedSection.id });

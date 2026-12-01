@@ -6,7 +6,7 @@ import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
 import { KSHVI_ROUTE_PREFIX } from '../http/router';
 import { routeHandler, routeParticipant } from '../http/route-auth';
 import type { CommandSessionLifecycle } from './command-lifecycle';
-import { assertDecisionCommandSide, authorizeCommandAction, resolveCommandSide } from './command-side-access';
+import { assertDecisionCommandSide, authorizeCommandAction } from './command-side-access';
 import { COMMANDER_ONLY_TYPES, DecisionCommandService } from './decision-service';
 import { type CommandActor, type CommandSessionService } from './command-session-service';
 
@@ -48,20 +48,18 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
   router.get(`${base}/projection`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
     const actor = toCommandActor(participant);
-    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
-    const side = resolveCommandSide(participant, state, requestedSide(ctx));
-    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
-    const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, side);
+    const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
+    const projection = await command.projection(actor, ctx.params.exerciseId, ctx.params.sessionId, opened.sideId);
     return reply(200, projection);
   }));
 
   router.get(`${base}/sheet`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
     const actor = toCommandActor(participant);
-    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
-    const side = resolveCommandSide(participant, state, requestedSide(ctx));
-    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
-    const sheet = sheetForSide(state, side);
+    const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
+    const sheet = sheetForSide(opened.state, opened.sideId);
     if (!sheet) throw new HttpError(404, 'command_sheet_missing', 'Исходный лист сеанса недоступен');
     return reply(200, sheet);
   }));
@@ -69,10 +67,9 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
   router.get(`${base}/indicator-history`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, 'projection:read');
     const actor = toCommandActor(participant);
-    const state = await command.ensureOperation(actor.organizationId, ctx.params.exerciseId, ctx.params.sessionId);
-    const side = resolveCommandSide(participant, state, requestedSide(ctx));
-    authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
-    const history = await command.indicatorHistory(actor, ctx.params.exerciseId, ctx.params.sessionId, side);
+    const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
+    const history = await command.indicatorHistory(actor, ctx.params.exerciseId, ctx.params.sessionId, opened.sideId);
     return reply(200, history);
   }));
 
@@ -81,8 +78,9 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const exerciseId = ctx.params.exerciseId;
     const sessionId = ctx.params.sessionId;
     const actor = toCommandActor(participant);
-    const state = await command.ensureOperation(actor.organizationId, exerciseId, sessionId);
-    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    const opened = await command.openSide(actor, exerciseId, sessionId, requestedSide(ctx));
+    const side = opened.sideId;
+    const state = opened.state;
     authorizeCommandAction(participant, 'projection:read', participant.organizationId, side);
     const roomId = `stream:${participant.userId}:${Date.now()}`;
     await command.roomPresence.connect(sessionId, side, roomId);
@@ -111,7 +109,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
         const current = await routeParticipant(ctx, sessions, 'projection:read');
         const stored = await command.loadOperation(current.organizationId, sessionId);
         if (!stored) throw new HttpError(403, 'forbidden', '403: Действие недоступно');
-        const currentSide = resolveCommandSide(current, stored, requestedSide(ctx));
+        const currentSide = command.sideOf(toCommandActor(current), stored, requestedSide(ctx));
         authorizeCommandAction(current, 'projection:read', current.organizationId, currentSide);
         if (currentSide !== side) throw new HttpError(403, 'forbidden', '403: Действие недоступно');
       } catch {
@@ -168,8 +166,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const actor = toCommandActor(participant);
     const exerciseId = ctx.params.exerciseId;
     const sessionId = ctx.params.sessionId;
-    const state = await command.ensureOperation(actor.organizationId, exerciseId, sessionId);
-    const side = resolveCommandSide(participant, state, requestedSide(ctx));
+    const side = (await command.openSide(actor, exerciseId, sessionId, requestedSide(ctx))).sideId;
     authorizeCommandAction(participant, COMMAND_AREA, participant.organizationId, side);
     assertDecisionCommandSide(participant, decisionCommand, side);
     const result = await decisions.execute({
