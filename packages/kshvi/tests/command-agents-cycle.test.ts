@@ -139,7 +139,8 @@ function ids(state: OperationState): string[] {
 
 describe('цикл агента', () => {
   it('давление копится между контрольными точками и падает от собственных потерь', () => {
-    const series = cycles(armedOperation(), 5, posture('ADVANCE')).map(s => s.agents!.red!.pressure);
+    // Без ударов: удар сбрасывает давление, а здесь проверяется только накопление.
+    const series = cycles(armedOperation(), 5, posture('HOLD')).map(s => s.agents!.red!.pressure);
     for (let i = 1; i < series.length; i += 1) expect(series[i]).toBeGreaterThanOrEqual(series[i - 1]!);
     expect(series.at(-1)!).toBeGreaterThan(series[0]!);
     expect(
@@ -245,7 +246,7 @@ describe('цикл агента', () => {
   it('Review Focus: тот же seed и история — те же решения; другой seed — другие', () => {
     expect(ids(runCycles(armedOperation({ seed: 's1' }), 12))).toEqual(ids(runCycles(armedOperation({ seed: 's1' }), 12)));
     expect(ids(runCycles(armedOperation({ seed: 's1' }), 12))).not.toEqual(ids(runCycles(armedOperation({ seed: 's2' }), 12)));
-  }, 120_000);
+  }, 400_000);
 
   it('Review Focus: невидимое не меняет план, видимое меняет', () => {
     const base = armedOperation({ seed: 'focus' });

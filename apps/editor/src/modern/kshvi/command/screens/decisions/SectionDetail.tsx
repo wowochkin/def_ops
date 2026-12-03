@@ -20,6 +20,7 @@ export type SectionDetailProps = Readonly<{
   clock: OperationClock;
   readOnly: boolean;
   notice: string | null;
+  constructorOpen?: boolean;
   onOpenConstructor(): void;
   onTypical(i: number): void;
   typical: readonly TypicalVariant[];
@@ -118,17 +119,17 @@ export function SectionDetail(props: SectionDetailProps): JSX.Element {
         <p className="kshvi-dec-muted">Только просмотр: область ведёт другой офицер</p>
       )}
 
-      {canAssemble && (
+      {canAssemble && !props.constructorOpen && (
         <button type="button" className="kshvi-dec-primary" onClick={props.onOpenConstructor}>
           Собрать решение
         </button>
       )}
 
-      {canAssemble && props.typical.length > 0 && (
+      {canAssemble && !props.constructorOpen && props.typical.length > 0 && (
         <div className="kshvi-dec-typical">
           {props.typical.map((item, index) => (
             <button key={`${item.label}-${index}`} type="button" onClick={() => props.onTypical(index)}>
-              В один шаг: {item.label}
+              Готовый вариант: {item.label}
             </button>
           ))}
         </div>

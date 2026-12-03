@@ -16,12 +16,14 @@ function assertSchema(schema: string): void {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('Недопустимое имя схемы КШВИ');
 }
 
+// Журнал растёт всю операцию (сотни записей на шаг), поэтому целиком он не копируется ни при записи,
+// ни при чтении: записи журнала неизменяемы, копируется только состояние без журнала.
 function storageState(state: OperationState): OperationState {
-  return { ...clone(state), journal: [] };
+  return clone({ ...state, journal: [] });
 }
 
 function mergeJournal(state: OperationState, journal: readonly OperationFact[]): OperationState {
-  return { ...clone(state), journal: clone([...journal]) };
+  return { ...clone(state), journal: [...journal] };
 }
 
 function appendFacts(expectedSeq: number, journal: readonly OperationFact[]): OperationFact[] {

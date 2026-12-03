@@ -31,6 +31,8 @@ export type CommandClockOptions = Readonly<{
   onCompleted(state: OperationState): Promise<void>;
   onError?(error: unknown): void;
   onStep?: () => void;
+  /** Интервал доигран: часы сами встали на паузу. */
+  onIntervalEnd?: () => void;
   realNow?: () => number;
   timers?: ClockTimers;
   advance?: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
@@ -59,11 +61,14 @@ export class CommandClock {
   private readonly onCompleted: (state: OperationState) => Promise<void>;
   private readonly onError?: (error: unknown) => void;
   private readonly onStep?: () => void;
+  private readonly onIntervalEnd?: () => void;
+  private stopAtMs: number | null = null;
   private readonly realNow: () => number;
   private readonly timers: ClockTimers;
   private readonly advance: (state: OperationState, untilAt: string, weather?: WeatherSampler) => OperationState;
   private readonly prepare?: (state: OperationState, untilAt: string) => Promise<WeatherSampler | undefined>;
-  private readonly tickMs: number;
+  private tickMs: number;
+  private retiming = false;
   private readonly maxCatchUpRealMs: number;
   private readonly persistEveryTicks: number;
 
@@ -83,6 +88,7 @@ export class CommandClock {
     this.onCompleted = options.onCompleted;
     this.onError = options.onError;
     this.onStep = options.onStep;
+    this.onIntervalEnd = options.onIntervalEnd;
     this.realNow = options.realNow ?? defaultRealNow;
     this.timers = options.timers ?? defaultTimers;
     this.prepare = options.prepare;
@@ -98,6 +104,17 @@ export class CommandClock {
 
   isRunning(): boolean {
     return this.timerHandle !== null;
+  }
+
+  /** Проиграть до заданного оперативного времени и встать на паузу. */
+  playUntil(untilAt: string): void {
+    this.stopAtMs = Math.min(Date.parse(untilAt), Date.parse(this.operation.clock.endAt));
+    this.resume();
+  }
+
+  /** До какого оперативного времени идёт интервал; `null` — интервал не идёт. */
+  intervalEnd(): string | null {
+    return this.stopAtMs === null ? null : new Date(this.stopAtMs).toISOString();
   }
 
   private bindRealAnchor(): void {
@@ -130,38 +147,79 @@ export class CommandClock {
       this.timerHandle = null;
     }
     this.stopped = true;
+    if (this.port.join) {
+      this.operation = await this.port.join(async stored => stored);
+      return;
+    }
     await this.port.commit({ state: this.operation, newFacts: [], snapshot: true });
   }
 
-  async pause(reason: 'TECHNICAL_STOP'): Promise<void> {
-    const journalLen = this.operation.journal.length;
-    this.operation = appendFact(this.operation, {
-      at: this.operation.clock.now,
+  /**
+   * Запись перерыва. Решения меняют сохранённую операцию в обход часов, поэтому факт
+   * дописывается к свежему состоянию через очередь сеанса, а не к копии часов.
+   */
+  private async recordBreak(phase: 'START' | 'END', snapshot: boolean): Promise<void> {
+    const apply = (state: OperationState): OperationState => appendFact(state, {
+      at: state.clock.now,
       type: 'break',
       sideId: null,
-      payload: { reason, phase: 'START' },
+      payload: { reason: 'TECHNICAL_STOP', phase },
     });
-    const newFacts = this.operation.journal.slice(journalLen);
+    if (this.port.join) {
+      this.operation = await this.port.join(async stored => apply(stored));
+      return;
+    }
+    const journalLen = this.operation.journal.length;
+    this.operation = apply(this.operation);
+    await this.port.commit({ state: this.operation, newFacts: this.operation.journal.slice(journalLen), snapshot });
+  }
+
+  async pause(reason: 'TECHNICAL_STOP'): Promise<void> {
+    void reason;
+    this.stopAtMs = null;
     this.paused = true;
-    await this.port.commit({ state: this.operation, newFacts, snapshot: true });
+    await this.recordBreak('START', true);
   }
 
   resume(): void {
     if (!this.paused) return;
-    const journalLen = this.operation.journal.length;
-    this.operation = appendFact(this.operation, {
-      at: this.operation.clock.now,
-      type: 'break',
-      sideId: null,
-      payload: { reason: 'TECHNICAL_STOP', phase: 'END' },
-    });
-    void this.port.commit({ state: this.operation, newFacts: this.operation.journal.slice(journalLen), snapshot: false });
+    this.recordBreak('END', false).catch(error => this.onError?.(error));
     this.bindRealAnchor();
     this.lastTickRealMs = this.realNow();
     this.paused = false;
     if (this.timerHandle === null && !this.stopped) {
       const run = () => { void this.tickOnce(); };
       this.timerHandle = this.timers.setInterval(run, this.tickMs);
+    }
+  }
+
+  /** Смена темпа на ходу: запись в журнал, новая привязка к реальному времени и новый шаг таймера. */
+  async setTempo(tempo: number): Promise<void> {
+    const apply = (stored: OperationState): OperationState => appendFact(
+      { ...stored, clock: { ...stored.clock, tempo } },
+      { at: stored.clock.now, type: 'room', sideId: null, payload: { kind: 'tempo', tempo } },
+    );
+    this.retiming = true;
+    try {
+      while (this.ticking) await new Promise(resolve => setTimeout(resolve, 5));
+      if (this.port.join) {
+        this.operation = await this.port.join(async stored => apply(stored));
+      } else {
+        const journalLen = this.operation.journal.length;
+        this.operation = apply(this.operation);
+        await this.port.commit({ state: this.operation, newFacts: this.operation.journal.slice(journalLen), snapshot: true });
+      }
+      // Чаще четырёх шагов в секунду модель не считается: на быстром темпе шаг крупнее.
+      this.tickMs = Math.max(250, tickMsFor(tempo, developmentAuthEnabled()));
+      this.bindRealAnchor();
+      this.lastTickRealMs = this.realNow();
+      if (this.timerHandle !== null) {
+        this.timers.clearInterval(this.timerHandle);
+        const run = () => { void this.tickOnce(); };
+        this.timerHandle = this.timers.setInterval(run, this.tickMs);
+      }
+    } finally {
+      this.retiming = false;
     }
   }
 
@@ -176,19 +234,23 @@ export class CommandClock {
         payload: { reason: 'STALL', phase: 'END', realGapMs },
       });
     }
-    const untilAt = operationalNowAt({
+    const byClock = operationalNowAt({
       startAt: working.clock.startAt,
       realStartedAt,
       realNow,
       tempo: working.clock.tempo,
       endAt: working.clock.endAt,
     });
+    // Интервал доигрывается ровно до своей границы, не дальше.
+    const untilAt = this.stopAtMs !== null && Date.parse(byClock) > this.stopAtMs
+      ? new Date(this.stopAtMs).toISOString()
+      : byClock;
     const sampler = this.prepare ? await this.prepare(working, untilAt) : undefined;
     return this.advance(working, untilAt, sampler);
   }
 
   async tickOnce(): Promise<void> {
-    if (this.ticking || this.paused || this.stopped || this.operation.status === 'COMPLETED') return;
+    if (this.ticking || this.retiming || this.paused || this.stopped || this.operation.status === 'COMPLETED') return;
     this.ticking = true;
     const saved = this.operation;
     let savedOk = false;
@@ -214,6 +276,11 @@ export class CommandClock {
       this.tickCount += 1;
       savedOk = true;
       this.onStep?.();
+      if (this.stopAtMs !== null && this.operation.status !== 'COMPLETED'
+        && Date.parse(this.operation.clock.now) >= this.stopAtMs) {
+        await this.pause('TECHNICAL_STOP');
+        this.onIntervalEnd?.();
+      }
       if (this.operation.status === 'COMPLETED') {
         if (this.timerHandle !== null) {
           this.timers.clearInterval(this.timerHandle);

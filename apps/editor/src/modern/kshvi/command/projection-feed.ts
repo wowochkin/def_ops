@@ -12,7 +12,7 @@ export function backoffDelay(attempt: number, policy: BackoffPolicy = DEFAULT_BA
 }
 
 export type EventSourceLike = Readonly<{
-  addEventListener(type: 'projection' | 'open' | 'error', f: (e: MessageEvent | Event) => void): void;
+  addEventListener(type: 'projection' | 'ping' | 'open' | 'error', f: (e: MessageEvent | Event) => void): void;
   close(): void;
 }>;
 
@@ -65,7 +65,7 @@ export function createProjectionFeed(deps: ProjectionFeedDeps): ProjectionFeed {
   const setTimer = deps.setTimer ?? setTimeout;
   const clearTimerFn = deps.clearTimer ?? clearTimeout;
   const now = deps.now ?? (() => Date.now());
-  const silenceMs = deps.silenceMs ?? 5000;
+  const silenceMs = deps.silenceMs ?? 15_000;
 
   let state: ProjectionFeedState = {
     projection: null,
@@ -180,6 +180,10 @@ export function createProjectionFeed(deps: ProjectionFeedDeps): ProjectionFeed {
       } catch {
         /* ignore malformed frame */
       }
+    });
+    src.addEventListener('ping', () => {
+      if (state.link === 'RECONNECTING') patch({ link: 'LIVE' });
+      armSilenceTimer();
     });
     src.addEventListener('error', () => onStreamLost());
   }

@@ -36,12 +36,14 @@ describe('карта: слои и старение', () => {
       .toEqual(['CONFIRMED', 'CONFIRMED', 'PROBABLE', 'PROBABLE', 'UNCONFIRMED', 'UNCONFIRMED']);
   });
 
-  it('слои: все включены, переключение не меняет остальные, подписи русские', () => {
+  it('слои: заливочные выключены, остальные включены; переключение не меняет остальные, подписи русские', () => {
     const all = defaultVisibility();
-    expect(Object.values(all).every(Boolean)).toBe(true);
+    const hidden = Object.entries(all).filter(([, on]) => !on).map(([id]) => id).sort();
+    expect(hidden).toEqual(['AIR_DEFENSE', 'EW', 'SATELLITE', 'SKY', 'WEATHER']);
     const next = toggleLayer(all, 'SKY');
-    expect(next.SKY).toBe(false);
-    expect(visibleLayerIds(next).has('EW')).toBe(true);
+    expect(next.SKY).toBe(true);
+    expect(visibleLayerIds(next).has('EW')).toBe(false);
+    expect(visibleLayerIds(next).has('OWN_FORCES')).toBe(true);
     expect(OPERATION_LAYERS.map(layer => layer.id).sort()).toEqual(Object.keys(all).sort());
     expect(OPERATION_LAYERS.every(layer => /[а-яё]/i.test(layer.label))).toBe(true);
   });

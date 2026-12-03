@@ -2,6 +2,7 @@ import {
   agentCycleSeed,
   agentSides,
   applyAgentPlan,
+  ensureSideAgents,
   nextAgentCycleAt,
   planAgentCycle,
   projectSide,
@@ -75,8 +76,11 @@ export class CommandAgentRunner {
     if (this.inFlight.has(sessionId)) return [];
     this.inFlight.add(sessionId);
     try {
-      const initial = await this.deps.sessions.read(sessionId);
+      let initial = await this.deps.sessions.read(sessionId);
       if (!initial || initial.mode === 'TEAM_VS_TEAM') return [];
+      if (initial.scenario.sides.some(side => !initial!.agents?.[side.sideId])) {
+        initial = await this.deps.sessions.update(sessionId, ensureSideAgents);
+      }
 
       const dueSides = agentSides(initial).filter(sideId => this.isDue(initial, sideId));
       if (dueSides.length === 0) return [];

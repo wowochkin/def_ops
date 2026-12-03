@@ -176,6 +176,10 @@ it('Alt+0 — панель командующего; Alt+F2 — фокус эк�
   render(<CommandRoom {...roomProps({ bus: mainBus, windows })} />);
   await flush();
   await screen.findByTestId('command-screen-1');
+  await act(async () => {
+    sideBus.send({ type: 'beat', screen: 2, at: Date.now(), tick: 1, link: 'LIVE' });
+    sideBus.send({ type: 'beat', screen: 3, at: Date.now(), tick: 1, link: 'LIVE' });
+  });
 
   altKeydown('Digit0');
   expect(document.querySelector('[data-focused-area="COMMANDER"]')).toBeTruthy();
@@ -456,12 +460,32 @@ it('заголовок показывает название стороны', as
   expect(screen.queryByText(/сторона blue/)).toBeNull();
 });
 
+it('переключатель 1, 2, 3 показывает экран в этом же окне, пока отдельного окна нет', async () => {
+  const windows = fakeWindows();
+  render(<CommandRoom {...roomProps({ windows })} />);
+  await flush();
+  await screen.findByTestId('command-screen-1');
+  const group = screen.getByRole('group', { name: 'Экраны комнаты' });
+  const buttons = Array.from(group.querySelectorAll('button'));
+  expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  await act(async () => {
+    fireEvent.click(buttons[2]!);
+  });
+  expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(windows.focus).not.toHaveBeenCalledWith(3);
+  expect(screen.getByTestId('command-screen-1').closest('.command-room__pane')?.hasAttribute('hidden')).toBe(true);
+});
+
 it('focusScreen с бокового окна фокусирует окно в главном', async () => {
   const windows = fakeWindows();
   const [mainBus, sideBus] = memoryCommandBus();
   render(<CommandRoom {...roomProps({ bus: mainBus, windows })} />);
   await flush();
   await screen.findByTestId('command-screen-1');
+  await act(async () => {
+    sideBus.send({ type: 'beat', screen: 2, at: Date.now(), tick: 1, link: 'LIVE' });
+    sideBus.send({ type: 'beat', screen: 3, at: Date.now(), tick: 1, link: 'LIVE' });
+  });
   windows.focus.mockClear();
   sideBus.send({ type: 'focusScreen', screen: 2 });
   sideBus.send({ type: 'focusScreen', screen: 3 });
@@ -498,14 +522,24 @@ it('нет доступа после кадра очищает проекцию'
   });
   expect(screen.getByTestId('command-screen-1')).toBeTruthy();
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(6000);
+    await vi.advanceTimersByTimeAsync(16000);
   });
   expect(screen.getByText('Нет доступа к стороне.')).toBeTruthy();
   expect(screen.queryByTestId('command-screen-1')).toBeNull();
 });
 
-it('в комнате нет паузы, скорости и скачка', async () => {
-  render(<CommandRoom {...roomProps()} />);
+it('пауза и темп идущей операции уходят на сервер; скачка нет', async () => {
+  const setCommandPace = vi.fn(async (_e: string, _s: string, pace: { tempo?: number; paused?: boolean }) => ({ tempo: pace.tempo ?? 24, paused: pace.paused ?? false }));
+  const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: false }), setCommandPace };
+  render(<CommandRoom {...roomProps({ client })} />);
   await flush();
-  expect(screen.queryByRole('button', { name: /пауза|скорость|скачок/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: /скачок/i })).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Пауза' })); });
+  expect(setCommandPace).toHaveBeenCalledWith('e1', session.id, { paused: true });
+  expect(screen.getByRole('button', { name: 'Продолжить' })).toBeTruthy();
+  await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Темп' }), { target: { value: '6' } }); });
+  expect(setCommandPace).toHaveBeenLastCalledWith('e1', session.id, { tempo: 6 });
+  await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Интервал' }), { target: { value: '360' } }); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Проиграть интервал' })); });
+  expect(setCommandPace).toHaveBeenLastCalledWith('e1', session.id, expect.objectContaining({ playMinutes: 360, tempo: 1800 }));
 });

@@ -1,11 +1,28 @@
 import { AREA_SERVICES } from '@def-ops/kshvi/command';
-import type { CommandUnit, StaffAreaId } from '@def-ops/kshvi/command';
+import type { AssembledDecision, CommandUnit, StaffAreaId } from '@def-ops/kshvi/command';
 
 export { AREA_SERVICES };
 
-export function unitsForArea(units: readonly CommandUnit[], area: StaffAreaId): readonly CommandUnit[] {
+/** Как на сервере: часть занята с момента принятия решения, а не только во время исполнения. */
+const RESERVED_STATUSES = new Set<AssembledDecision['status']>(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
+
+export function unitsForArea(
+  units: readonly CommandUnit[],
+  area: StaffAreaId,
+  decisions: readonly AssembledDecision[] = [],
+): readonly CommandUnit[] {
   const services = new Set(AREA_SERVICES[area]);
-  return units.filter(unit => services.has(unit.service));
+  const reservedBy = new Map<string, string>();
+  for (const decision of decisions) {
+    if (!RESERVED_STATUSES.has(decision.status)) continue;
+    for (const unitId of decision.unitIds) if (!reservedBy.has(unitId)) reservedBy.set(unitId, decision.id);
+  }
+  return units
+    .filter(unit => services.has(unit.service))
+    .map(unit => {
+      const reserved = reservedBy.get(unit.id);
+      return reserved && unit.activeDecisionId === null ? { ...unit, activeDecisionId: reserved } : unit;
+    });
 }
 
 export type UnitAvailability = Readonly<{

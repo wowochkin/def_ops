@@ -76,8 +76,8 @@ const objectiveColor: ExpressionSpecification = [
 
 const orderWidth: ExpressionSpecification = [
   'case',
-  ['==', ['get', 'emphasis'], 1],
-  7.5,
+  ['==', ['get', 'part'], 'area'], ['case', ['==', ['get', 'emphasis'], 1], 4, LIVE_MIN_LINE_PX],
+  ['==', ['get', 'emphasis'], 1], 7.5,
   5,
 ];
 
@@ -113,13 +113,13 @@ function labelLayout(font: string[] | null): LayerSpecification['layout'] {
 export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] {
   return [
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-circles', type: 'circle', source: 'kshvi-live-units',
-      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], layerIs('OWN_FORCES')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': n.white } } },
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], ['!', ['has', 'sheetSign']], layerIs('OWN_FORCES')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': n.white } } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-icons', type: 'symbol', source: 'kshvi-live-units',
       filter: ['all', ['has', 'image'], layerIs('OWN_FORCES')], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
     { owner: 'OWN_FORCES', spec: { id: 'kshvi-live-units-labels', type: 'symbol', source: 'kshvi-live-units',
       filter: ['all', ['has', 'caption'], layerIs('OWN_FORCES')], layout: labelLayout(font), paint: { 'text-color': n.labelOnMap, 'text-halo-color': n.halo, 'text-halo-width': 2 } } },
     { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-circles', type: 'circle', source: 'kshvi-live-units',
-      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], layerIs('SUPPLY')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': n.white } } },
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], ['!', ['has', 'sheetSign']], layerIs('SUPPLY')], paint: { 'circle-radius': 9, 'circle-color': SEMANTIC_COLORS.own, 'circle-stroke-width': 2, 'circle-stroke-color': n.white } } },
     { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-icons', type: 'symbol', source: 'kshvi-live-units',
       filter: ['all', ['has', 'image'], layerIs('SUPPLY')], layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true }, paint: {} } },
     { owner: 'SUPPLY', spec: { id: 'kshvi-live-supply-labels', type: 'symbol', source: 'kshvi-live-units',
@@ -143,11 +143,11 @@ export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] 
       layout: { 'icon-image': ['get', 'image'], 'icon-size': unitIconSize, 'icon-allow-overlap': true },
       paint: { 'icon-opacity': ['get', 'opacity'], 'text-opacity': ['get', 'opacity'] } } },
     { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-diamond', type: 'circle', source: 'kshvi-live-contacts',
-      filter: ['!', ['has', 'image']],
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'image']], ['!', ['has', 'sheetSign']]],
       paint: { 'circle-radius': 8, 'circle-color': SEMANTIC_COLORS.enemy, 'circle-opacity': ['get', 'opacity'] } } },
     { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-labels', type: 'symbol', source: 'kshvi-live-contacts',
       filter: ['has', 'caption'], layout: labelLayout(font),
-      paint: { 'text-color': n.labelOnMap, 'text-opacity': ['get', 'opacity'], 'text-halo-color': n.halo, 'text-halo-width': 2 } } },
+      paint: { 'text-color': SEMANTIC_COLORS.enemy, 'text-opacity': ['get', 'opacity'], 'text-halo-color': n.halo, 'text-halo-width': 2 } } },
     { owner: 'ENEMY', spec: { id: 'kshvi-live-contacts-unconfirmed', type: 'line', source: 'kshvi-live-contacts',
       filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'role'], 'unconfirmed-ring']],
       paint: {
@@ -218,15 +218,21 @@ export function liveLayerSpecs(font: string[] | null): readonly LiveLayerSpec[] 
         'circle-stroke-color': SEMANTIC_COLORS.enemy,
       } } },
     { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-halo', type: 'line', source: 'kshvi-live-orders',
-      filter: ['==', ['get', 'role'], 'PLANNED'],
+      filter: ['all', ['==', ['get', 'role'], 'PLANNED'], ['!=', ['get', 'part'], 'area']],
       paint: { 'line-color': n.white, 'line-width': 8, 'line-opacity': 0.9 } } },
     { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-line', type: 'line', source: 'kshvi-live-orders',
       paint: {
         'line-color': ['get', 'color'],
         'line-width': orderWidth,
         'line-opacity': orderOpacity,
-        'line-dasharray': ['case', ['==', ['get', 'role'], 'PLANNED'], ['literal', [2, 1.5]], ['literal', [1, 0]]],
+        'line-dasharray': ['case',
+          ['==', ['get', 'role'], 'PLANNED'], ['literal', [2, 1.5]],
+          ['==', ['get', 'part'], 'area'], ['literal', [1, 2]],
+          ['literal', [1, 0]]],
       } } },
+    { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-point', type: 'circle', source: 'kshvi-live-orders',
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-radius': 7, 'circle-color': withAlpha(n.black, 0), 'circle-stroke-width': 3, 'circle-stroke-color': ['get', 'color'] } } },
     { owner: 'ORDERS', spec: { id: 'kshvi-live-orders-labels', type: 'symbol', source: 'kshvi-live-orders',
       filter: ['has', 'caption'], layout: labelLayout(font),
       paint: { 'text-color': n.labelOnMap, 'text-halo-color': n.halo, 'text-halo-width': 2 } } },
@@ -259,6 +265,8 @@ const SOURCE_IDS: readonly LiveSourceId[] = [
 
 export type LiveLayerHandle = Readonly<{
   setData(id: LiveSourceId, data: GeoJSON.FeatureCollection): void;
+  /** Перечитать данные слоёв — после того как образы знаков догрузились в карту. */
+  refresh(): void;
   setVisibility(visible: ReadonlySet<OperationLayerId>): void;
   setSelected(unitId: string | null): void;
   setPulse(radiusPx: number): void;
@@ -286,6 +294,15 @@ export function installLiveLayers(canvas: MapLibreMap, font: string[] | null): L
     dataRefs[id] = data;
     const source = canvas.getSource(`kshvi-live-${id}`) as GeoJSONSource | undefined;
     source?.setData(data);
+  }
+
+  function refresh(): void {
+    for (const id of Object.keys(dataRefs) as LiveSourceId[]) {
+      const data = dataRefs[id];
+      if (!data) continue;
+      const source = canvas.getSource(`kshvi-live-${id}`) as GeoJSONSource | undefined;
+      source?.setData(data);
+    }
   }
 
   function setVisibility(visible: ReadonlySet<OperationLayerId>): void {
@@ -334,5 +351,5 @@ export function installLiveLayers(canvas: MapLibreMap, font: string[] | null): L
     }
   }
 
-  return { setData, setVisibility, setSelected, setPulse, raise, dispose };
+  return { setData, refresh, setVisibility, setSelected, setPulse, raise, dispose };
 }

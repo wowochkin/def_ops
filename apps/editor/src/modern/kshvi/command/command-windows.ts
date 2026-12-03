@@ -2,10 +2,10 @@ import { EXPO_DEFAULTS, settingsStore, type ExpoSettings, type Invoke } from '..
 import { desktopWindows, plan, type MonitorInfo, type Windows } from '../../../expo/windows';
 import type { CommandWindowRef, ScreenNumber } from './room-types';
 import type { WindowBeat } from './room-signals';
+import { popupFeatures, readPlacement } from './screen-setup';
 
 export type { CommandWindowRef };
 
-const POPUP = 'popup=yes,width=1920,height=1080';
 const COMMAND_PREFIX = 'def_ops-command-';
 
 export const BEAT_INTERVAL_MS = 2000;
@@ -76,7 +76,8 @@ export function browserCommandWindows(w: Window = window): CommandWindows {
       for (const screen of screens) {
         if (tabs.has(screen) && !tabs.get(screen)!.closed) continue;
         const url = commandWindowUrl(base, { ...ref, screen });
-        const t = w.open(url, `${COMMAND_PREFIX}${screen}`, POPUP);
+        // Монитор экрана — из настройки экранов; без неё браузер открывает окно где сочтёт нужным.
+        const t = w.open(url, `${COMMAND_PREFIX}${screen}`, popupFeatures(readPlacement(w.localStorage)[screen]));
         if (t) tabs.set(screen, t);
       }
       return Promise.resolve();
@@ -99,6 +100,9 @@ export function browserCommandWindows(w: Window = window): CommandWindows {
   };
 }
 
+export const SINGLE_MONITOR_NOTICE =
+  'Подключён один монитор: отдельные окна не раскрываются. Экраны переключаются кнопками 1, 2, 3 вверху.';
+
 export function desktopCommandWindows(
   invoke: Invoke = async (cmd, args) => (await import('@tauri-apps/api/core')).invoke(cmd, args),
   windows: Windows = desktopWindows(invoke),
@@ -109,6 +113,8 @@ export function desktopCommandWindows(
   return {
     async open(_screens, ref) {
       const monitors = (await windows.monitors()) as MonitorInfo[];
+      // Раскладка по мониторам разворачивает главное окно на весь монитор; на одном мониторе она только мешает.
+      if (monitors.length < 2) throw new Error(SINGLE_MONITOR_NOTICE);
       const s = await settings();
       applyMainParams(w, ref);
       const p = plan(monitors, { ...EXPO_DEFAULTS, screens: { count: 3, order: s.screens.order } });

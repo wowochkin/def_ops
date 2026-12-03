@@ -104,7 +104,7 @@ it('цикл идёт по интервалу и на контрольной т�
   await advanceStore(sessions, 20);
   expect(await runner.runDue(SESSION)).toEqual([]);
   await advanceStore(sessions, 25);
-  const once = await runner.runDue(SESSION);
+  const once = (await runner.runDue(SESSION)).filter(outcome => outcome.sideId === 'red');
   expect(once).toHaveLength(1);
   expect(once[0]?.cycleIndex).toBe(1);
   const before = sessions.snapshot();
@@ -118,7 +118,7 @@ it('цикл идёт по интервалу и на контрольной т�
     },
   }));
   expect(Date.parse(checkpoint.clock.now)).toBeLessThan(Date.parse(checkpoint.agents!.red!.nextCycleAt));
-  const forced = await runner.runDue(SESSION);
+  const forced = (await runner.runDue(SESSION)).filter(outcome => outcome.sideId === 'red');
   expect(forced).toHaveLength(1);
   expect(forced[0]?.cycleIndex).toBe(2);
   expect(forced[0]?.sideId).toBe('red');
@@ -200,7 +200,8 @@ it('два одновременных runDue одной сессии не зап
   }));
   await advanceStore(sessions, 45);
   const [first, second] = await Promise.all([runner.runDue(SESSION), runner.runDue(SESSION)]);
-  expect(first.length + second.length).toBe(1);
+  // По одному циклу на сторону: второй вызов, пока идёт первый, ничего не запускает.
+  expect([...first, ...second].map(outcome => outcome.sideId).sort()).toEqual(['blue', 'red']);
   expect(maxActive).toBe(1);
 }, 60_000);
 

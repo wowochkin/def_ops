@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { areaPath, bandPath, linePath, type SeriesPoint } from '../chart-geometry';
+import { areaPath, bandPath, formatTick, linePath, type SeriesPoint } from '../chart-geometry';
 import { COMMAND_NEUTRAL, semanticColor } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { buildScales, PLOT_MARGIN, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
@@ -54,6 +54,21 @@ function distinctUnits(series: readonly ChartSeries[], fallback: string): string
   return units;
 }
 
+const HOUR_MS = 3_600_000;
+
+/** Деления оси времени: начало, середина и конец ряда. Ось времени есть только у рядов по оперативному времени. */
+function timeTicks(domain: readonly [number, number]): readonly number[] {
+  if (domain[0] < 1e11 || domain[1] - domain[0] < 60_000) return [];
+  return [domain[0], (domain[0] + domain[1]) / 2, domain[1]];
+}
+
+function formatTime(ms: number, span: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return span >= 24 * HOUR_MS ? `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)} ${time}` : time;
+}
+
 export function LineChart(props: LineChartProps): JSX.Element {
   const { series, forecast, unit, fill, marks, highlighted } = props;
   const pointSeries = series.map(s => s.points);
@@ -66,7 +81,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
     <ChartFrame empty={!hasData} highlighted={highlighted}>
       {({ width, height }) => {
         const margin = dual
-          ? { ...PLOT_MARGIN, top: 78, right: 64 }
+          ? { ...PLOT_MARGIN, top: 78, right: 104 }
           : PLOT_MARGIN;
         const leftSeries = dual ? series.filter(row => seriesUnit(row, unit) === units[0]) : series;
         const rightSeries = dual ? series.filter(row => seriesUnit(row, unit) === units[1]) : [];
@@ -81,7 +96,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
         );
         const rightScales = dual ? buildScales(rightPoints, width, height, undefined, margin) : null;
         if (!scales) return null;
-        const { xScale, yScale, area, yTicks, y0 } = scales;
+        const { xScale, yScale, area, yTicks, y0, xDomain } = scales;
         const yScaleFor = (row: ChartSeries) => (
           dual && seriesUnit(row, unit) === units[1] && rightScales ? rightScales.yScale : yScale
         );
@@ -121,9 +136,23 @@ export function LineChart(props: LineChartProps): JSX.Element {
                   strokeWidth={1}
                 />
                 <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
-                  {tick}
+                  {formatTick(tick)}
                 </text>
               </g>
+            ))}
+
+            {timeTicks(xDomain).map((tick, index, all) => (
+              <text
+                key={`time-${tick}`}
+                data-time-tick
+                x={xScale(tick)}
+                y={area.bottom + 26}
+                textAnchor={index === 0 ? 'start' : index === all.length - 1 ? 'end' : 'middle'}
+                fill={COMMAND_NEUTRAL.muted}
+                fontSize={TV_FONT.axis}
+              >
+                {formatTime(tick, xDomain[1] - xDomain[0])}
+              </text>
             ))}
 
             {dual && rightScales && rightScales.yTicks.map(tick => (
@@ -136,7 +165,7 @@ export function LineChart(props: LineChartProps): JSX.Element {
                 fill={COMMAND_NEUTRAL.chartHighlight}
                 fontSize={TV_FONT.axis}
               >
-                {tick}
+                {formatTick(tick)}
               </text>
             ))}
 

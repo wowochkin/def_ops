@@ -14,7 +14,7 @@ import { CommandAudioContext, silentAudio } from '../src/modern/kshvi/command/au
 import { memoryCommandBus } from '../src/modern/kshvi/command/command-bus';
 import { CommandRoomProvider } from '../src/modern/kshvi/command/room-context';
 import type { CommandRoomView } from '../src/modern/kshvi/command/room-context';
-import { DecisionsScreenView } from '../src/modern/kshvi/command/screens/DecisionsScreen';
+import { DecisionsScreen, DecisionsScreenView } from '../src/modern/kshvi/command/screens/DecisionsScreen';
 import type { DecisionsScreenDeps } from '../src/modern/kshvi/command/screens/decisions/decisions-adapter';
 import { wireDecisionCommand } from '../src/modern/kshvi/command/screens/decisions/decisions-adapter';
 import {
@@ -81,9 +81,17 @@ function renderScreen(deps: DecisionsScreenDeps) {
 }
 
 function clickAreaStrip(area: StaffAreaId) {
-  const strip = document.querySelector('.kshvi-dec-area-strip');
-  expect(strip).toBeTruthy();
-  fireEvent.click(within(strip as HTMLElement).getByRole('button', { name: new RegExp(STAFF_AREA_LABELS[area]) }));
+  const item = [...document.querySelectorAll<HTMLElement>('[data-testid^="section-"]')].find(el =>
+    (el.textContent ?? '').includes(STAFF_AREA_LABELS[area]),
+  );
+  expect(item).toBeTruthy();
+  fireEvent.click(item!);
+}
+
+/** Выбор секции сам открывает конструктор; кнопка остаётся, когда он свёрнут. */
+function openBuilder() {
+  const button = screen.queryByRole('button', { name: 'Собрать решение' });
+  if (button) fireEvent.click(button);
 }
 
 function textInputs(root: HTMLElement) {
@@ -168,7 +176,7 @@ describe('экран 3 в сборе', () => {
     fireEvent.keyDown(window, { code: 'KeyA', altKey: true });
     expect(port.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^Принять/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Передать командующему/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Передать на решение командующему' }));
     expect(screen.getByRole('checkbox', { name: 'Выход за границы' })).toHaveProperty('checked', true);
   });
 
@@ -319,22 +327,22 @@ describe('экран 3 в сборе', () => {
       const box = within(row as HTMLElement).getByRole('checkbox');
       if (!(box as HTMLInputElement).checked) fireEvent.click(box);
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Далее/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Указать на карте (экран 2)' }));
     const fallback = screen.getAllByRole('button', { name: /^Свои:/ })[0]!;
     fireEvent.click(fallback);
-    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Далее/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Далее/ }));
     const sliders = document.querySelectorAll('input[type="range"]');
     if (sliders.length > 0) {
       fireEvent.change(sliders[sliders.length - 1]!, { target: { value: '2' } });
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Далее/ }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(450);
       await Promise.resolve();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Передать командующему/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Передать на решение командующему' }));
     fireEvent.click(screen.getByRole('button', { name: 'Передать командующему' }));
     await act(async () => {
       await Promise.resolve();
@@ -358,7 +366,7 @@ describe('экран 3 в сборе', () => {
     const deps = makeDeps({ projection, actor: officerFires });
     renderScreen(deps);
     fireEvent.click(screen.getByTestId(`section-${fires.id}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    openBuilder();
     fireEvent.click(screen.getByRole('button', { name: actionTypeById('missile-strike-node')!.title }));
     const unitRow = screen.getByText('b-m1').closest('label')!;
     fireEvent.click(within(unitRow as HTMLElement).getByRole('checkbox'));
@@ -405,7 +413,7 @@ describe('экран 3 в сборе', () => {
     const unitRow = within(constructor).getByText('b-m1').closest('label')!;
     expect((within(unitRow as HTMLElement).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TARGET }));
-    expect(screen.getByText(/Свои:|Выбранный/)).toBeTruthy();
+    expect(screen.getByText(/^Выбрано: /)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.TIMING }));
     expect(document.querySelector('input[type="range"]')).toBeTruthy();
   });
@@ -420,7 +428,7 @@ describe('экран 3 в сборе', () => {
       }),
     );
     fireEvent.click(screen.getByTestId(`section-${section.id}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    openBuilder();
     const badRoles = [...container.querySelectorAll('[role="button"], [role="slider"]')].filter(
       el => el.tagName !== 'BUTTON' && !(el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'range'),
     );
@@ -447,7 +455,7 @@ describe('экран 3 в сборе', () => {
     };
     const view = renderScreen(deps);
     fireEvent.click(screen.getByTestId(`section-${open.id}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Собрать решение' }));
+    openBuilder();
     const dead = fixtureSection({ id: open.id, area: 'FIRES', status: 'DEAD' });
     view.rerender(
       <CommandAudioContext.Provider value={silentAudio}>
@@ -500,7 +508,7 @@ describe('экран 3 в сборе', () => {
     expect(screen.getByRole('alert').textContent).toContain(msg);
     const constructor = screen.getByTestId('decision-constructor');
     expect(constructor).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Передать командующему/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Передать на решение командующему' }));
     expect(screen.getByTestId('propose-menu')).toBeTruthy();
   });
 
@@ -540,6 +548,88 @@ describe('экран 3 в сборе', () => {
     affectedIndicatorIds: [] as string[],
     affectedSectionIds: [] as string[],
   };
+
+  it('предлагаемые решения: «Подготовить» → черновик с прогнозом с сервера → итог и «Принять»', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES', title: 'Огонь' });
+    const sent: DecisionCommand[] = [];
+    const contacts: SideProjection['contacts'] = [{
+      id: 'c-red-1', observerSideId: 'blue', unitId: 'red-1', position: [30.15, 50.12],
+      observedAt: '2030-01-01T05:48:00Z', confidence: 0.8, source: 'DRONE', observedClass: 'COMBAT',
+    }];
+    const deps = makeDeps({
+      projection: fixtureProjection({ sections: [section], decisions: [], contacts }),
+      actor: commander,
+      send: async command => { sent.push(command); },
+    });
+    const view = renderScreen(deps);
+    const panel = screen.getByTestId('suggested-panel');
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Подготовить' })[0]!);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const assemble = sent.find(command => command.type === 'assemble') as Extract<DecisionCommand, { type: 'assemble' }> | undefined;
+    expect(assemble).toBeDefined();
+    const draft = fixtureDecision({
+      id: assemble!.draft.id!,
+      sectionId: section.id,
+      actionTypeId: assemble!.draft.actionTypeId,
+      unitIds: assemble!.draft.unitIds,
+      geometry: assemble!.draft.geometry,
+      forecast: readyForecast,
+      assembledBy: { userId: 'cmd', role: 'COMMANDER', area: 'FIRES' },
+    });
+    view.rerender(
+      <CommandAudioContext.Provider value={silentAudio}>
+        <CommandRoomProvider view={roomView(deps.bus)}>
+          <DecisionsScreenView
+            deps={{ ...deps, projection: fixtureProjection({ sections: [section], decisions: [draft], contacts }) }}
+            receivedAt={Date.parse('2030-01-01T06:00:00Z')}
+          />
+        </CommandRoomProvider>
+      </CommandAudioContext.Provider>,
+    );
+    expect(within(screen.getByTestId('suggested-panel')).getByText(/Успех 80 %/)).toBeTruthy();
+  });
+
+  it('с адаптером: поток молчит, после сохранения экран сам подтягивает черновик с прогнозом', async () => {
+    const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES', title: 'Огонь' });
+    const contacts: SideProjection['contacts'] = [{
+      id: 'c-red-1', observerSideId: 'blue', unitId: 'red-1', position: [30.15, 50.12],
+      observedAt: '2030-01-01T05:48:00Z', confidence: 0.8, source: 'DRONE', observedClass: 'COMBAT',
+    }];
+    const base = fixtureProjection({ sections: [section], decisions: [], contacts });
+    const stored: ReturnType<typeof fixtureDecision>[] = [];
+    const client = {
+      commandDecision: vi.fn(async (_e: string, _s: string, _side: string, command: DecisionCommand) => {
+        if (command.type !== 'assemble') return;
+        const d = command.draft;
+        const next = fixtureDecision({
+          id: d.id!, sectionId: d.sectionId, actionTypeId: d.actionTypeId, unitIds: d.unitIds,
+          geometry: d.geometry, forecast: readyForecast,
+          assembledBy: { userId: 'cmd', role: 'COMMANDER', area: 'FIRES' },
+        });
+        const at = stored.findIndex(item => item.id === next.id);
+        if (at >= 0) stored[at] = next; else stored.push(next);
+      }),
+      commandProjection: vi.fn(async () => ({ ...base, decisions: [...stored] })),
+    };
+    const [, bus] = memoryCommandBus();
+    const view = (screenBus: typeof bus) => (
+      <CommandAudioContext.Provider value={silentAudio}>
+        <CommandRoomProvider view={roomView(bus)}>
+          <DecisionsScreen
+            sessionId={base.sessionId} sideId="blue" exerciseId="ex" client={client as never}
+            bus={screenBus} projection={base} link="LIVE" receivedAt={null}
+          />
+        </CommandRoomProvider>
+      </CommandAudioContext.Provider>
+    );
+    const { rerender } = render(view(bus));
+    fireEvent.click(within(screen.getByTestId('suggested-panel')).getAllByRole('button', { name: 'Подготовить' })[0]!);
+    rerender(view({ ...bus }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(client.commandDecision).toHaveBeenCalled();
+    expect(client.commandProjection).toHaveBeenCalled();
+    expect(within(screen.getByTestId('suggested-panel')).getByText(/Успех 80 %/)).toBeTruthy();
+  });
 
   it('принять и продолжить берут свой черновик, а не типовой вариант; явный выбор типового — его id', async () => {
     const section = fixtureSection({ id: 'sec:blue:fires', area: 'FIRES' });
@@ -607,7 +697,7 @@ describe('экран 3 в сборе', () => {
       actor: commander,
     }));
     fireEvent.click(screen.getByTestId(`section-${section.id}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Сколько' }));
+    fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.RESOURCE }));
     expect(screen.queryByText('Запас неизвестен')).toBeNull();
     const range = document.querySelector('input[type="range"]') as HTMLInputElement;
     expect(range.max).toBe(String(trucks * DECISION_RULES.pools.tonsPerReadyTruck));
@@ -633,7 +723,7 @@ describe('экран 3 в сборе', () => {
     };
     const view = renderScreen(deps);
     fireEvent.click(screen.getByTestId(`section-${section.id}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Что' }));
+    fireEvent.click(screen.getByRole('button', { name: CONSTRUCTOR_STEP_LABELS.ACTION }));
     fireEvent.click(screen.getByRole('button', { name: 'Ракетный удар по узлу' }));
     expect(port.send).not.toHaveBeenCalled();
     view.rerender(

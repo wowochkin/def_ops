@@ -52,6 +52,7 @@ import { createDraftSaver, type SaveState } from './ports/draft-saver';
 import { createHighlighter } from './ports/highlighter';
 import { createMapPicker } from './ports/map-picker';
 import { useProjectionChanges } from './useProjectionChanges';
+import { suggestedDecisions } from './model/suggested';
 
 type ConstructorMap = Readonly<Record<string, ConstructorState>>;
 
@@ -147,7 +148,7 @@ function buildDraftView(input: Readonly<{
     input.projection.areaBounds.find(
       item => item.sideId === input.projection.sideId && item.area === input.section.area,
     ) ?? null;
-  const areaUnits = unitsForArea(input.projection.ownUnits, input.section.area);
+  const areaUnits = unitsForArea(input.projection.ownUnits, input.section.area, input.projection.decisions);
   const boundsIssues = [...reviewBoundsIssues({
     bounds,
     actionType,
@@ -244,6 +245,31 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
 
   const focusEcho = useRef(false);
   const saverRef = useRef<ReturnType<typeof createDraftSaver> | null>(null);
+
+  // Принятое (или переданное) решение больше не черновик: сервер не даст его переписать,
+  // поэтому конструктор продолжает с теми же значениями под новым черновиком.
+  const constructorsRef = useRef(constructors);
+  constructorsRef.current = constructors;
+  const settledKey = (projection?.decisions ?? [])
+    .filter(decision => decision.status !== 'DRAFT').map(decision => decision.id).join('|');
+  useEffect(() => {
+    const settled = new Set(settledKey.split('|').filter(Boolean));
+    if (settled.size === 0) return;
+    const changed = Object.keys(constructors).filter(sectionId => settled.has(constructors[sectionId]!.draftId));
+    if (changed.length === 0) return;
+    setConstructors(prev => {
+      const next = { ...prev };
+      for (const sectionId of changed) {
+        if (next[sectionId] && settled.has(next[sectionId]!.draftId)) next[sectionId] = { ...next[sectionId]!, draftId: deps.newDraftId() };
+      }
+      return next;
+    });
+    setSaveBySection(prev => {
+      const next = { ...prev };
+      for (const sectionId of changed) delete next[sectionId];
+      return next;
+    });
+  }, [settledKey, constructors, deps.newDraftId]);
   const pendingOffline = useRef(new Map<string, Extract<DecisionCommand, { type: 'assemble' }>>());
   const pickerRef = useRef<ReturnType<typeof createMapPicker> | null>(null);
   const highlighterRef = useRef<ReturnType<typeof createHighlighter> | null>(null);
@@ -260,14 +286,19 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       },
     });
     saverRef.current = saver;
+    return () => {
+      saver.dispose();
+      saverRef.current = null;
+    };
+  }, [deps.port]);
+
+  useEffect(() => {
     const picker = createMapPicker(deps.bus);
     pickerRef.current = picker;
     const highlighter = createHighlighter(deps.bus);
     highlighterRef.current = highlighter;
     return () => {
-      saver.dispose();
       picker.dispose();
-      saverRef.current = null;
       pickerRef.current = null;
       highlighterRef.current = null;
     };
@@ -516,7 +547,7 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       const variants = typicalVariants({
         section,
         actionTypes: ACTION_TYPES,
-        areaUnits: unitsForArea(projection.ownUnits, section.area),
+        areaUnits: unitsForArea(projection.ownUnits, section.area, projection.decisions),
         clock: projection.clock,
         newDraftId: deps.newDraftId,
       });
@@ -535,6 +566,63 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
       }
     },
     [actor, deps.newDraftId, projection, readOnlyWorkspace],
+  );
+
+  const prepareSuggested = useCallback(
+    async (section: DecisionSection, state: ConstructorState) => {
+      if (!projection || !actor || !canEditArea(actor, section.area)) return;
+      const ownDraftId = constructorsRef.current[section.id]?.draftId;
+      if (ownDraftId) state = { ...state, draftId: ownDraftId };
+      const existing = projection.decisions.find(item => item.id === state.draftId);
+      if (existing && existing.status !== 'DRAFT') state = { ...state, draftId: deps.newDraftId() };
+      setConstructors(prev => ({ ...prev, [section.id]: state }));
+      setSelectedSectionId(section.id);
+      const cmd = toAssembleCommand(state, {
+        sideId: projection.sideId,
+        actor: { userId: actor.userId, role: actor.role },
+        clock: projection.clock,
+      });
+      if (cmd && saverRef.current) {
+        saverRef.current.schedule(section.id, cmd);
+        await saverRef.current.flush(section.id);
+      }
+    },
+    [actor, deps.newDraftId, projection],
+  );
+
+  const openWithState = useCallback(
+    (section: DecisionSection, state: ConstructorState) => {
+      setConstructors(prev => ({
+        ...prev,
+        [section.id]: constructorReducer(state, { type: 'goto', step: 'TARGET' }, ACTION_TYPES),
+      }));
+      openConstructor(section);
+    },
+    [openConstructor],
+  );
+
+  const verdictFor = useCallback(
+    (section: DecisionSection, decision: AssembledDecision) => {
+      if (!projection || !actor) return null;
+      return buildDraftView({ projection, actor, section, decision, stored: constructors[section.id] }).verdict;
+    },
+    [actor, constructors, projection],
+  );
+
+  const suggestions = useMemo(
+    () =>
+      projection && actor
+        ? suggestedDecisions({
+          projection,
+          actor,
+          actionTypes: ACTION_TYPES,
+          newDraftId: deps.newDraftId,
+          poolFor: resource => poolFromProjection(projection, resource),
+        })
+        : [],
+    // Набор предложений пересобирается по секциям и силам, а не по каждому кадру часов.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [actor, projection?.sections, projection?.ownUnits.length, projection?.contacts.length],
   );
 
   const selectSection = useCallback(
@@ -772,6 +860,10 @@ export function useDecisionsScreen(deps: DecisionsScreenDeps) {
     closeConstructor: () => setOpenConstructorSectionId(null),
     openConstructor,
     applyTypical,
+    prepareSuggested,
+    openWithState,
+    verdictFor,
+    suggestions,
     constructors,
     dispatchConstructor,
     readOnlyWorkspace,

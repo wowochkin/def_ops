@@ -65,7 +65,7 @@ function inferService(forceType: string, text: string): string {
 
 const FORCE_BEARING_BOUNDARY_IDS = new Set([
   'source-37-1', 'source-39-1', 'source-39-2', 'source-40-1', 'source-40-2',
-  'source-41-1', 'source-55-1', 'source-61-1', 'source-62-1',
+  'source-41-1', 'source-55-1', 'source-62-1',
 ]);
 
 export function classifyMapSymbol(
@@ -469,6 +469,14 @@ export function syncDraftWithInitialMap(
     }
 
     const cls = classifyMapSymbol(symbol, drawKind);
+    if (!cls.createsForce) {
+      const autoSourceId = `${AUTO_SOURCE_PREFIX}${marker.id}`;
+      const stale = nextForces.find(force => force.source.sourceId === autoSourceId);
+      if (stale) {
+        removedAutoForceIds.add(stale.id);
+        nextForces = nextForces.filter(force => force.id !== stale.id);
+      }
+    }
     const ord = (ordinals.get(symbol.id) ?? 0) + 1;
     ordinals.set(symbol.id, ord);
 

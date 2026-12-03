@@ -19,19 +19,36 @@ import {
   CONTACT_SOURCE_LABELS,
   NEW_HIGHLIGHT_MINUTES,
 } from './info-age';
-import type { SheetIndex } from './sheet-index';
+import { defaultContactSymbol, defaultUnitSymbol, type SheetIndex } from './sheet-index';
 
 type FC = GeoJSON.FeatureCollection;
+
+const CONTACT_CLASS_LABELS: Readonly<Record<ContactClass, string>> = {
+  COMMAND_POST: 'Пункт управления противника',
+  SUPPLY: 'Тыл противника',
+  COMBAT: 'Войска противника',
+  UNKNOWN: 'Противник',
+};
+
+const CONTACT_SHORT_LABELS: Readonly<Record<ContactClass, string>> = {
+  COMMAND_POST: 'ПУ',
+  SUPPLY: 'тыл',
+  COMBAT: 'пр-к',
+  UNKNOWN: 'пр-к',
+};
 
 function unitLayer(unit: CommandUnit): 'OWN_FORCES' | 'SUPPLY' {
   return unit.service === 'LOGISTICS' ? 'SUPPLY' : 'OWN_FORCES';
 }
 
-function personnelCaption(unit: CommandUnit): string {
+function personnelCaption(unit: CommandUnit, named: boolean): string {
   const { strength, authorized } = unit.personnel;
-  if (authorized === 0) return unit.name;
+  const name = named ? '' : unit.name;
+  if (authorized === 0) return name;
   const pct = Math.round((strength / authorized) * 100);
-  return `${unit.name}\n${pct} % состава`;
+  // Полный состав не подписывается: на карте остаётся имя, процент — только при убыли.
+  if (pct >= FULL_STRENGTH_PCT) return name;
+  return name ? `${name}\n${pct} % состава` : `${pct} % состава`;
 }
 
 function pickContact(contacts: readonly LayerContact[]): LayerContact[] {
@@ -52,6 +69,7 @@ function pickContact(contacts: readonly LayerContact[]): LayerContact[] {
   return [...best.values()];
 }
 
+const FULL_STRENGTH_PCT = 95;
 const COMMS_RING_KM = 0.55;
 const UNCONFIRMED_RING_KM = 0.48;
 
@@ -126,14 +144,16 @@ export function buildUnitFeatures(input: Readonly<{
 }>): FC {
   const features = input.units.flatMap(unit => {
     const position = input.positions[unit.id] ?? unit.position;
-    const symbol = input.sheet.symbolFor(unit.id);
+    const onSheet = input.sheet.hasSheetSign(unit.id);
+    const symbol = onSheet ? null : input.sheet.symbolFor(unit.id) ?? defaultUnitSymbol(unit);
     const properties: Record<string, unknown> = {
       id: unit.id,
       layer: unitLayer(unit),
-      caption: personnelCaption(unit),
+      caption: personnelCaption(unit, onSheet),
       comms: unit.comms,
       echelon: unit.echelon,
     };
+    if (onSheet) properties.sheetSign = true;
     if (symbol) properties.image = liveSymbolImageId(symbol, input.sheet.isBlue(symbol.sideId));
     const unitFeatures: GeoJSON.Feature[] = [{
       type: 'Feature',
@@ -156,6 +176,8 @@ export function buildContactFeatures(input: Readonly<{
   contacts: readonly LayerContact[];
   nowIso: string;
   sheet: SheetIndex;
+  /** Сторона зрителя: по ней выбирается цвет знака противника. Не задана — знак только с листа. */
+  ownSideId?: string;
 }>): FC {
   const picked = pickContact(input.contacts);
   const features = picked.flatMap(contact => {
@@ -163,14 +185,20 @@ export function buildContactFeatures(input: Readonly<{
     const conf = confidenceClass(contact.confidence);
     const pct = Math.round(contact.confidence * 100);
     const source = CONTACT_SOURCE_LABELS[contact.source];
-    const symbol = input.sheet.symbolFor(contact.unitId);
-    const title = 'Противник';
-    const caption = `${title}\n${ageLabel(minutes)} · ${pct} % · ${source}`;
+    const onSheet = input.sheet.hasSheetSign(contact.unitId);
+    const symbol = onSheet ? null : input.sheet.symbolFor(contact.unitId)
+      ?? (input.ownSideId ? defaultContactSymbol(contact.observedClass, input.sheet.enemySideId(input.ownSideId)) : null);
+    const title = CONTACT_CLASS_LABELS[contact.observedClass ?? 'UNKNOWN'];
+    const name = input.sheet.labelFor(contact.unitId) ?? CONTACT_SHORT_LABELS[contact.observedClass ?? 'UNKNOWN'];
+    // Знак листа уже подписан: под ним остаётся только отметка неподтверждённых сведений.
+    const caption = onSheet ? (conf === 'UNCONFIRMED' ? '?' : '') : conf === 'UNCONFIRMED' ? `${name}?` : name;
     const properties: Record<string, unknown> = {
       id: contact.id,
       opacity: ageOpacity(minutes),
       confidence: conf,
-      caption,
+      ...(caption ? { caption } : {}),
+      ...(onSheet ? { sheetSign: true } : {}),
+      details: `${title} · ${ageLabel(minutes)} · ${pct} % · ${source}`,
       isNew: minutes <= NEW_HIGHLIGHT_MINUTES,
       layer: 'ENEMY',
     };

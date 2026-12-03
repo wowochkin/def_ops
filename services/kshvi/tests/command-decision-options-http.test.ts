@@ -113,6 +113,25 @@ describe('опции и причина отклонения по HTTP', { timeou
     ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/риск/i) });
   });
 
+  it('черновик командующего сразу виден в проекции вместе с прогнозом', async () => {
+    const read = async () => {
+      const response = await fetch(`http://127.0.0.1:${port}${routeBase}/projection`, {
+        headers: { Authorization: `Bearer ${commanderSession.token}` },
+      });
+      return response.json() as Promise<{ decisions: Array<{ id: string; forecast: unknown }> }>;
+    };
+    await read();
+    const body = assembleDirections({ options: { durationMinutes: null, riskLevel: 'NORMAL' } });
+    await post(commanderSession, {
+      ...body,
+      draft: { ...body.draft, id: 'draft-cmd-1', assembledBy: { userId: 'commander', role: 'COMMANDER', area: 'DIRECTIONS' } },
+    }, 'k-cmd');
+    const after = await read();
+    const draft = after.decisions.find(item => item.id === 'draft-cmd-1');
+    expect(draft).toBeTruthy();
+    expect(draft?.forecast).toBeTruthy();
+  });
+
   it('сборка с BOLD и отклонение с CONFLICT — 200', async () => {
     const assembled = await post(
       officerSession,

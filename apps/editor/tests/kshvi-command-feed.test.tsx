@@ -26,13 +26,14 @@ function frame(tick: number, over: Partial<SideProjection> = {}): string {
 }
 
 type MockSource = EventSourceLike & {
-  emit(type: 'projection' | 'open' | 'error', data?: string): void;
+  emit(type: 'projection' | 'ping' | 'open' | 'error', data?: string): void;
   closed: boolean;
 };
 
 function mockSource(): MockSource {
   const handlers: Record<string, Set<(e: MessageEvent | Event) => void>> = {
     projection: new Set(),
+    ping: new Set(),
     open: new Set(),
     error: new Set(),
   };
@@ -116,7 +117,7 @@ it('переподключившееся окно получает текущи�
   feed.stop();
 });
 
-it('тишина потока дольше 5 с — переподключение', async () => {
+it('тишина потока дольше 15 с — переподключение', async () => {
   const source1 = mockSource();
   const source2 = mockSource();
   let opens = 0;
@@ -130,7 +131,7 @@ it('тишина потока дольше 5 с — переподключени
   await flushLoads();
   expect(load).toHaveBeenCalledTimes(1);
   await act(async () => {
-    vi.advanceTimersByTime(5001);
+    vi.advanceTimersByTime(15_001);
     await Promise.resolve();
     await Promise.resolve();
     vi.advanceTimersByTime(500);
@@ -217,4 +218,20 @@ it('useSideProjection показывает проекцию и связь', asyn
   unmount();
   expect(source.closed).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
+});
+it('пульс потока при стоящих часах не вызывает переподключения', async () => {
+  const source = mockSource();
+  const load = vi.fn(async () => sideProjection(1));
+  const feed = createProjectionFeed(feedDeps({ load, open: () => source }));
+  feed.start();
+  await flushLoads();
+  for (let i = 0; i < 20; i += 1) {
+    act(() => {
+      vi.advanceTimersByTime(2000);
+      source.emit('ping');
+    });
+  }
+  expect(feed.state().link).toBe('LIVE');
+  expect(load).toHaveBeenCalledTimes(1);
+  feed.stop();
 });

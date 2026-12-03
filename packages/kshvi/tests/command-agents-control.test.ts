@@ -3,10 +3,12 @@ import { agentSides, applyDecisionCommand, permissiveBounds, projectSide, projec
 import { agentOperation } from './helpers/command-agents-fixture';
 
 describe('стороны под управлением агентов', () => {
-  it('против компьютера: игрок blue — человек, red — агент с памятью и границами', () => {
+  it('против компьютера: агент ведёт обе стороны, игрок blue командует поверх него', () => {
     const state = agentOperation();
     expect(state.sideControl).toEqual({ blue: 'HUMAN', red: 'AGENT' });
-    expect(agentSides(state)).toEqual(['red']);
+    expect(agentSides(state)).toEqual(['blue', 'red']);
+    expect(state.agents!.blue).toMatchObject({ sideId: 'blue', cycleIndex: 0 });
+    expect(state.areaBounds.blue).toHaveLength(8);
     expect(state.agents!.red).toMatchObject({ boldness: 'BOLD', cycleIndex: 0, pressure: 0, nextCycleAt: state.clock.startAt });
     expect(state.areaBounds.red).toHaveLength(8);
     expect(state.areaBounds.red![0]).toEqual(permissiveBounds('red', state.areaBounds.red![0]!.area));

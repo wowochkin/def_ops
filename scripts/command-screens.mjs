@@ -334,7 +334,7 @@ async function shootPreviews(browser) {
   await shot(map, 'command-screen-map');
 
   const decisions = await context.newPage();
-  await decisions.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1&fit=1`);
+  await decisions.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1`);
   await decisions.getByTestId('command-screen-3').waitFor({ timeout: 30_000 });
   await decisions.waitForTimeout(900);
   await decisions.keyboard.press('Escape');
@@ -342,21 +342,21 @@ async function shootPreviews(browser) {
   await shot(decisions, 'command-screen-decisions');
 
   const commander = await context.newPage();
-  await commander.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1&fit=1`);
+  await commander.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1`);
   await commander.getByTestId('command-screen-3').waitFor({ timeout: 30_000 });
-  await commander.locator('.kshvi-dec-area-card').filter({ hasText: 'Командующий' }).click();
+  await commander.getByRole('button', { name: /Очередь командующего/ }).click();
   await commander.getByTestId('commander-panel').waitFor({ timeout: 15_000 });
   await shotLocator(commander.getByTestId('commander-panel'), 'command-commander-panel');
 
   const constructor = await context.newPage();
-  await constructor.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1&fit=1`);
+  await constructor.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1`);
   await constructor.getByTestId('decision-constructor').waitFor({ timeout: 30_000 });
-  await constructor.getByRole('button', { name: 'Когда' }).click();
+  await constructor.getByRole('button', { name: 'Когда и сколько' }).click();
   await constructor.waitForTimeout(800);
   await shotLocator(constructor.getByTestId('decision-constructor'), 'command-constructor');
 
   const compare = await context.newPage();
-  await compare.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1&fit=1`);
+  await compare.goto(`${base}/src/modern/kshvi/command/screens/decisions/preview.html?shot=1`);
   await compare.getByTestId('compare-col-shot-main').waitFor({ timeout: 20_000 });
   await compare.getByTestId('compare-col-shot-variant-b').waitFor({ timeout: 20_000 });
   await shotLocator(compare.locator('.kshvi-dec-compare-columns'), 'command-variants-compare');

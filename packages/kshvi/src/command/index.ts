@@ -217,6 +217,7 @@ export {
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
   agentSides,
+  ensureSideAgents,
   permissiveBounds,
   resolvePlayerSide,
   seedAgentControl,

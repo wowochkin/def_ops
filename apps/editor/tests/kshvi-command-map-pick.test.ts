@@ -47,7 +47,12 @@ it('Backspace убирает последнюю точку и не уходит 
 
 it('подсказка называет область и клавиши; предпросмотр замкнут для района и тянется к курсору', () => {
   expect(pickHint(startPick('r', 'AREA'), 'FIRES')).toBe(
-    `${STAFF_AREA_LABELS.FIRES}: отметьте район — 0 из 3 точек минимум. Enter — завершить, Backspace — убрать точку, Esc — отмена`);
+    `${STAFF_AREA_LABELS.FIRES}: щёлкните цель на карте — район 5 км вокруг точки; три и больше точек — свой контур`);
+  const one = addPickPoint(startPick('r', 'AREA'), [30.5, 50.5], bounds).state;
+  const circle = finishPick(one)!;
+  expect(circle.kind).toBe('AREA');
+  expect(circle.coordinates).toHaveLength(16);
+  expect(Math.abs(circle.coordinates[0]![1] - 50.5) * 111.32).toBeCloseTo(5, 1);
   const s = addPickPoint(addPickPoint(startPick('r', 'AREA'), [30.5, 50.5], bounds).state, [31, 50.5], bounds).state;
   const fc = pickPreviewFeatures(s, [31, 51]);
   expect(fc.features.some(f => f.geometry.type === 'Point')).toBe(true);

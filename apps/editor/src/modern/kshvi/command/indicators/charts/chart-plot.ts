@@ -1,7 +1,7 @@
 import { extent, linearScale, niceTicks, type SeriesPoint } from '../chart-geometry';
 import { TV_FONT } from '../chart-geometry';
 
-export const PLOT_MARGIN = { top: 12, right: 12, bottom: 40, left: 52 } as const;
+export const PLOT_MARGIN = { top: 16, right: 16, bottom: 40, left: 104 } as const;
 
 export function plotArea(
   width: number,
@@ -32,8 +32,11 @@ export function combinedExtent(
 ): readonly [number, number] | null {
   const base = extent(series, extra);
   if (!base) return null;
-  const pad = (base[1] - base[0]) * 0.05 || 1;
-  return [base[0] - pad, base[1] + pad];
+  // Постоянный ряд не растягивается на всю высоту: шкалу ему подбирает niceTicks (от нуля).
+  if (base[0] === base[1]) return base;
+  const pad = (base[1] - base[0]) * 0.05;
+  // Неотрицательные величины (люди, техника, запасы) не получают отрицательных делений.
+  return [base[0] >= 0 ? Math.max(0, base[0] - pad) : base[0] - pad, base[1] + pad];
 }
 
 function xExtentOf(series: readonly (readonly SeriesPoint[])[]): readonly [number, number] | null {
@@ -80,3 +83,20 @@ export function splitLinePaths(path: string): string[] {
 }
 
 export { TV_FONT };
+
+/** Ряды столбцов для горизонтального показа: самые большие сверху, хвост — одной строкой «Прочие». */
+export function topRows<T>(rows: readonly T[], total: (row: T) => number, maxRows: number, merge: (rest: readonly T[]) => T): readonly T[] {
+  const sorted = [...rows].sort((left, right) => total(right) - total(left));
+  if (sorted.length <= maxRows) return sorted;
+  return [...sorted.slice(0, maxRows - 1), merge(sorted.slice(maxRows - 1))];
+}
+
+/** Подписи под столбцами не помещаются — столбцы кладутся горизонтально. */
+export function needsHorizontal(labels: readonly string[], plotWidth: number): boolean {
+  if (labels.length === 0) return false;
+  const band = plotWidth / labels.length;
+  const longest = Math.max(...labels.map(label => label.length));
+  return longest * TV_FONT.axis * 0.56 > band - 8;
+}
+
+export const BAR_ROW_HEIGHT = 34;

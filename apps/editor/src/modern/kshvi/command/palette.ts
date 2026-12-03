@@ -92,6 +92,8 @@ export const COMMAND_NEUTRAL = {
   mapAdCover: '#50C878',
   mapEw: '#A050DC',
   mapStrike: '#FF922B',
+  mapSideRed: '#F0524A',
+  mapSideBlue: '#5B9BFF',
   mapMine: '#E03131',
   mapMineSuspect: '#F08C00',
   mapFlood: '#4DABF7',

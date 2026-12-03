@@ -1,28 +1,15 @@
 import type { JSX } from 'react';
 import { COMMAND_INDICATORS, type CommandIndicatorGroup } from '@def-ops/kshvi/command';
 import { Quantity } from '../Quantity';
-import { CHART_PAGE_GROUPS, type ChartPageId } from './chart-catalog';
 
-export type PageId = 'OVERVIEW' | ChartPageId;
+export type PageId = 'OVERVIEW' | 'SITUATION' | 'TASKS';
 
-const overviewGroups: readonly CommandIndicatorGroup[] = (() => {
-  const seen = new Set<CommandIndicatorGroup>();
-  const groups: CommandIndicatorGroup[] = [];
-  for (const item of COMMAND_INDICATORS) {
-    if (seen.has(item.group)) continue;
-    seen.add(item.group);
-    groups.push(item.group);
-  }
-  return groups;
-})();
+const overviewGroups: readonly CommandIndicatorGroup[] = [...new Set(COMMAND_INDICATORS.map(item => item.group))];
 
 export const PAGES: readonly Readonly<{ id: PageId; label: string; groups: readonly CommandIndicatorGroup[] }>[] = [
-  { id: 'OVERVIEW', label: 'Обзор', groups: overviewGroups },
-  { id: 'FORCES', label: 'Силы и потери', groups: CHART_PAGE_GROUPS.FORCES },
-  { id: 'FIRE_SUPPLY', label: 'Огонь и снабжение', groups: CHART_PAGE_GROUPS.FIRE_SUPPLY },
-  { id: 'SKY_COMMS', label: 'Небо и связь', groups: CHART_PAGE_GROUPS.SKY_COMMS },
-  { id: 'INTEL_WEATHER', label: 'Разведка и обстановка', groups: CHART_PAGE_GROUPS.INTEL_WEATHER },
-  { id: 'PLAN_STAFF', label: 'План и штаб', groups: CHART_PAGE_GROUPS.PLAN_STAFF },
+  { id: 'OVERVIEW', label: 'Сводка', groups: overviewGroups },
+  { id: 'SITUATION', label: 'Обстановка', groups: [] },
+  { id: 'TASKS', label: 'Боевые задачи', groups: [] },
 ];
 
 export function PageTabs(props: Readonly<{

@@ -2,13 +2,12 @@ import {
   ACTION_TYPES,
   type SideProjection,
 } from '@def-ops/kshvi/command';
-import type { JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import type { KshviClient } from '../../kshvi-api';
 import type { CommandBus } from '../command-bus';
 import type { ProjectionLink } from '../room-types';
 import { Quantity } from '../Quantity';
 import { formatCommandClock } from './screen-common';
-import { AreaStrip } from './decisions/AreaStrip';
 import { CommanderPanel } from './decisions/CommanderPanel';
 import { CompareTray } from './decisions/CompareTray';
 import { ConflictList } from './decisions/ConflictList';
@@ -23,9 +22,10 @@ import { ProposeMenu } from './decisions/ProposeMenu';
 import { RejectMenu } from './decisions/RejectMenu';
 import { SectionDetail } from './decisions/SectionDetail';
 import { SectionList } from './decisions/SectionList';
+import { SuggestedPanel } from './decisions/SuggestedPanel';
 import { unitsForArea } from './decisions/model/availability';
 import { stateFromDecision } from './decisions/model/constructor-state';
-import { rejectCommand } from './decisions/model/decision-actions';
+import { canEditArea, rejectCommand } from './decisions/model/decision-actions';
 import { formatCountdown } from './decisions/model/section-model';
 import { toggleCompare, typicalVariants } from './decisions/model/variants';
 import { draftForAction, useDecisionsScreen } from './decisions/useDecisionsScreen';
@@ -57,6 +57,10 @@ export function DecisionsScreenView(props: Readonly<{
   receivedAt?: number | null;
 }>): JSX.Element {
   const screen = useDecisionsScreen(props.deps);
+  const [mode, setMode] = useState<'SUGGESTED' | 'FULL'>('SUGGESTED');
+  useEffect(() => {
+    if (screen.openConstructorSectionId) setMode('FULL');
+  }, [screen.openConstructorSectionId]);
   const projection = screen.projection;
   const actor = screen.actor;
 
@@ -86,7 +90,7 @@ export function DecisionsScreenView(props: Readonly<{
           item => item.sideId === projection.sideId && item.area === selected.area,
         ) ?? null
       : null;
-  const areaUnits = selected ? unitsForArea(projection.ownUnits, selected.area) : [];
+  const areaUnits = selected ? unitsForArea(projection.ownUnits, selected.area, projection.decisions) : [];
 
   const menu = screen.menu;
   const verdict = screen.draftView?.verdict ?? null;
@@ -105,6 +109,41 @@ export function DecisionsScreenView(props: Readonly<{
     if (draft) screen.openConstructor(section, draft);
   };
 
+  const actionsBlock = verdict && !screen.readOnlyWorkspace && screen.activeDraft && selected ? (
+                    <div className="kshvi-dec-actions" data-testid="decision-actions">
+                      {verdict.canAccept && (
+                        <button
+                          type="button"
+                          className="kshvi-dec-primary kshvi-dec-accept"
+                          aria-keyshortcuts="Alt+A"
+                          title="Alt+A"
+                          onClick={() => screen.acceptCurrent()}
+                        >
+                          Принять решение
+                        </button>
+                      )}
+                      {(verdict.mustPropose || (verdict.canAccept && screen.commandError)) && (
+                        <button
+                          type="button"
+                          className="kshvi-dec-primary"
+                          aria-keyshortcuts="Alt+P"
+                          title="Alt+P"
+                          onClick={() => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
+                        >
+                          Передать на решение командующему
+                        </button>
+                      )}
+                      {!verdict.canAccept && !verdict.mustPropose && verdict.blockers.length > 0 && (
+                        <p className="kshvi-dec-section-warn">
+                          Принять пока нельзя: {verdict.blockers.join('; ')}
+                        </p>
+                      )}
+                      {verdict.warnings.length > 0 && (
+                        <p className="kshvi-dec-muted">Учтите: {verdict.warnings.join('; ')}</p>
+                      )}
+                    </div>
+                  ) : null;
+
   const reconnectLabel = (() => {
     if (props.deps.connection !== 'RECONNECTING') return null;
     const stamp = props.receivedAt ?? Date.now();
@@ -121,19 +160,36 @@ export function DecisionsScreenView(props: Readonly<{
     >
       <header className="kshvi-dec-header">
         <p>{formatCommandClock(projection)}</p>
+        <div className="kshvi-dec-mode-tabs" role="tablist" aria-label="Режим работы">
+          <button type="button" role="tab" aria-selected={mode === 'SUGGESTED'} onClick={() => setMode('SUGGESTED')}>
+            Предлагаемые решения
+          </button>
+          <button type="button" role="tab" aria-selected={mode === 'FULL'} onClick={() => setMode('FULL')}>
+            Полное управление
+          </button>
+        </div>
         <p>
           Ближайший срок:{' '}
           {screen.nearestDeadline === null ? 'срока нет' : formatCountdown(screen.nearestDeadline)}
         </p>
-        <p>
-          Ждут командующего:{' '}
-          <Quantity value={screen.commanderWaiting} unit="ед." />
-        </p>
-        <p>
-          Столкновений:{' '}
-          <Quantity value={screen.conflictCount} unit="ед." />
-        </p>
+        {screen.conflictCount > 0 && (
+          <p className="kshvi-dec-section-warn">
+            Столкновений: <Quantity value={screen.conflictCount} unit="ед." />
+          </p>
+        )}
         {reconnectLabel && <p className="kshvi-dec-section-warn">{reconnectLabel}</p>}
+        <button
+          type="button"
+          className="kshvi-dec-chip kshvi-dec-header-commander"
+          aria-pressed={screen.activePanel === 'COMMANDER'}
+          onClick={() =>
+            screen.setPanel(
+              screen.activePanel === 'COMMANDER' ? (selected?.area ?? 'DIRECTIONS') : 'COMMANDER',
+            )
+          }
+        >
+          Очередь командующего: <Quantity value={screen.commanderWaiting} unit="ед." />
+        </button>
       </header>
 
       {screen.commandError && (
@@ -142,17 +198,9 @@ export function DecisionsScreenView(props: Readonly<{
         </p>
       )}
 
-      <AreaStrip
-        summaries={screen.summaries}
-        commanderWaiting={screen.commanderWaiting}
-        active={screen.activePanel === 'COMMANDER' ? 'COMMANDER' : screen.activePanel}
-        ownAreas={actor.ownAreas}
-        role={actor.role}
-        onSelect={screen.setPanel}
-      />
-
-      <div className="kshvi-dec-screen-body">
-        <aside className="kshvi-dec-screen-sidebar">
+      <div className={mode === 'SUGGESTED' && screen.activePanel !== 'COMMANDER' ? 'kshvi-dec-screen-body is-suggested' : 'kshvi-dec-screen-body'}>
+        <aside className="kshvi-dec-screen-sidebar" aria-label="Что решать" hidden={mode === 'SUGGESTED' && screen.activePanel !== 'COMMANDER'}>
+          <h2 className="kshvi-dec-column-title">Что решать</h2>
           <SectionList
             sections={screen.wallSections}
             clock={projection.clock}
@@ -161,17 +209,48 @@ export function DecisionsScreenView(props: Readonly<{
             incompleteDrafts={screen.incompleteDrafts}
             onContinueDraft={continueDraft}
             onSelect={sectionId => {
+              setMode('FULL');
               screen.selectSection(sectionId);
               const section = projection.sections.find(item => item.id === sectionId);
-              if (section && screen.incompleteDrafts[sectionId]) {
+              if (!section) return;
+              if (screen.incompleteDrafts[sectionId]) {
                 continueDraft(sectionId);
+              } else if (
+                section.status !== 'DEAD'
+                && canEditArea(actor, section.area)
+                && !draftForAction(projection.decisions, sectionId, actor.userId)
+              ) {
+                screen.openConstructor(section);
               }
             }}
           />
         </aside>
 
         <main className="kshvi-dec-screen-workspace">
-          {screen.activePanel === 'COMMANDER' ? (
+          {mode === 'SUGGESTED' && screen.activePanel !== 'COMMANDER' ? (
+            <SuggestedPanel
+              rows={screen.suggestions}
+              decisions={projection.decisions}
+              constructors={screen.constructors}
+              saveBySection={screen.saveBySection}
+              nowMs={Date.parse(projection.clock.now)}
+              verdictFor={screen.verdictFor}
+              onPrepare={(section, state) => void screen.prepareSuggested(section, state)}
+              onAccept={(section, decision) => {
+                screen.selectSection(section.id);
+                void screen.flushAndSend(section.id, { type: 'accept', decisionId: decision.id });
+              }}
+              onPropose={section => {
+                screen.selectSection(section.id);
+                screen.setMenu({ kind: 'propose', sectionId: section.id });
+              }}
+              onOpenFull={(section, state) => {
+                setMode('FULL');
+                if (state) screen.openWithState(section, state);
+                else screen.openConstructor(section);
+              }}
+            />
+          ) : screen.activePanel === 'COMMANDER' ? (
             <CommanderPanel
               actor={actor}
               proposals={proposals}
@@ -198,6 +277,7 @@ export function DecisionsScreenView(props: Readonly<{
                     clock={projection.clock}
                     readOnly={screen.readOnlyWorkspace}
                     notice={null}
+                    constructorOpen={showConstructor}
                     onOpenConstructor={() => screen.openConstructor(selected)}
                     onTypical={index => void screen.applyTypical(selected, index)}
                     typical={typicalVariants({
@@ -225,69 +305,52 @@ export function DecisionsScreenView(props: Readonly<{
                       saveError={saveSlot?.error ?? null}
                       onRetrySave={() => void screen.retrySave(selected.id)}
                       onClose={() => screen.closeConstructor()}
+                      actions={actionsBlock}
                     />
                   )}
 
-                  <ForecastPanel
-                    decision={screen.activeDraft}
-                    actionType={actionType}
-                    indicatorTitles={screen.indicatorTitles}
-                    sectionTitles={screen.sectionTitles}
-                    saveState={saveSlot?.state ?? 'IDLE'}
-                    onHighlight={() => {}}
-                  />
-
-                  <CompareTray
-                    columns={screen.compareColumnsData}
-                    selected={screen.compareIds}
-                    candidates={screen.variantsOfSection(selected, projection.decisions)}
-                    titles={screen.sectionTitles}
-                    onToggle={id => screen.setCompareIds(toggleCompare(screen.compareIds, id))}
-                    onHighlight={() => {}}
-                    onOpen={id => {
-                      const decision = projection.decisions.find(item => item.id === id);
-                      if (decision) continueDraft(decision.sectionId, decision.id);
-                    }}
-                  />
-
-                  <ConflictList
-                    pairs={screen.conflictList}
-                    actor={actor}
-                    sections={projection.sections}
-                    titles={screen.sectionTitles}
-                    onCommands={commands => void screen.sendCommands(commands)}
-                    onPropose={() => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
-                  />
-
-                  {verdict && !screen.readOnlyWorkspace && screen.activeDraft && (
-                    <div className="kshvi-dec-actions">
-                      {verdict.canAccept && (
-                        <button
-                          type="button"
-                          className="kshvi-dec-primary"
-                          aria-keyshortcuts="Alt+A"
-                          onClick={() => screen.acceptCurrent()}
-                        >
-                          Принять (Alt+A)
-                        </button>
-                      )}
-                      {(verdict.mustPropose || (verdict.canAccept && screen.commandError)) && (
-                        <button
-                          type="button"
-                          className="kshvi-dec-primary"
-                          aria-keyshortcuts="Alt+P"
-                          onClick={() => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
-                        >
-                          Передать командующему (Alt+P)
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {!showConstructor && actionsBlock}
                 </>
               )}
             </>
           )}
         </main>
+
+        {mode === 'FULL' && screen.activePanel !== 'COMMANDER' && selected && (
+          <aside className="kshvi-dec-screen-aside" aria-label="Прогноз и варианты">
+                  <ForecastPanel
+                decision={screen.activeDraft}
+                actionType={actionType}
+                indicatorTitles={screen.indicatorTitles}
+                sectionTitles={screen.sectionTitles}
+                saveState={saveSlot?.state ?? 'IDLE'}
+                onHighlight={() => {}}
+              />
+
+              <CompareTray
+                columns={screen.compareColumnsData}
+                selected={screen.compareIds}
+                candidates={screen.variantsOfSection(selected, projection.decisions)}
+                titles={screen.sectionTitles}
+                onToggle={id => screen.setCompareIds(toggleCompare(screen.compareIds, id))}
+                onHighlight={() => {}}
+                onOpen={id => {
+                  const decision = projection.decisions.find(item => item.id === id);
+                  if (decision) continueDraft(decision.sectionId, decision.id);
+                }}
+              />
+
+              <ConflictList
+                pairs={screen.conflictList}
+                actor={actor}
+                sections={projection.sections}
+                titles={screen.sectionTitles}
+                onCommands={commands => void screen.sendCommands(commands)}
+                onPropose={() => screen.setMenu({ kind: 'propose', sectionId: selected.id })}
+              />
+
+          </aside>
+        )}
       </div>
 
       {screen.menu?.kind === 'propose' && screen.activeDraft && (

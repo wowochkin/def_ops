@@ -4,7 +4,7 @@ import {
   type SideProjection,
   type StaffAreaId,
 } from '@def-ops/kshvi/command';
-import { useCallback, useContext, useMemo } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { KshviClient } from '../../../kshvi-api';
 import { CommandAudioContext, type CommandAudioPort } from '../../audio-port';
 import type { CommandBus } from '../../command-bus';
@@ -86,25 +86,33 @@ export function useDecisionsScreenDeps(props: Readonly<{
   const connection: DecisionsScreenDeps['connection'] =
     props.link === 'RECONNECTING' ? 'RECONNECTING' : 'LIVE';
 
-  const post = useCallback(
-    async (command: DecisionCommand) => {
-      if (connection === 'RECONNECTING') return;
-      const wired = wireDecisionCommand(command, props.projection);
-      await props.client.commandDecision(
-        props.exerciseId,
-        props.sessionId,
-        props.sideId,
-        wired,
-      );
-    },
-    [connection, props.client, props.exerciseId, props.projection, props.sessionId, props.sideId],
-  );
+  // Свежее состояние после своей команды: пока часы стоят, кадр из потока может не прийти,
+  // а без него черновик и его прогноз не видны. Первый же кадр потока заменяет его.
+  const [fresh, setFresh] = useState<Readonly<{ base: SideProjection; projection: SideProjection }> | null>(null);
+  const latest = useRef({ connection, props });
+  latest.current = { connection, props };
+  const post = useCallback(async (command: DecisionCommand) => {
+    const { connection: link, props: current } = latest.current;
+    if (link === 'RECONNECTING') throw new Error('Нет связи с сервером');
+    const wired = wireDecisionCommand(command, current.projection);
+    await current.client.commandDecision(current.exerciseId, current.sessionId, current.sideId, wired);
+    const base = current.projection;
+    void current.client.commandProjection(current.exerciseId, current.sessionId, current.sideId).then(
+      projection => {
+        if (latest.current.props.projection !== base) return;
+        if (projection.sessionId !== base.sessionId || projection.clock.tick < base.clock.tick) return;
+        setFresh({ base, projection });
+      },
+      () => undefined,
+    );
+  }, []);
+  const projection = fresh && fresh.base === props.projection ? fresh.projection : props.projection;
 
   const port = useMemo((): DecisionsPort => ({ send: post }), [post]);
 
   return useMemo(
     (): DecisionsScreenDeps => ({
-      projection: props.projection,
+      projection,
       actor,
       bus: props.bus,
       port,
@@ -112,7 +120,7 @@ export function useDecisionsScreenDeps(props: Readonly<{
       newDraftId: defaultNewDraftId,
       connection,
     }),
-    [actor, audio, connection, port, props.bus, props.projection],
+    [actor, audio, connection, port, props.bus, projection],
   );
 }
 

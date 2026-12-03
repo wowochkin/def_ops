@@ -56,6 +56,16 @@ function keyboardFlowProjection(): SideProjection {
   const projection = fixtureProjection({
     sections: [section],
     decisions: [],
+    contacts: [{
+      id: 'c-red-1',
+      observerSideId: 'blue',
+      unitId: 'red-1',
+      position: [30.15, 50.12],
+      observedAt: '2030-01-01T05:48:00Z',
+      confidence: 0.8,
+      source: 'DRONE',
+      observedClass: 'COMBAT',
+    }],
     ownUnits: [
       fixtureUnit({ id: 'b-m1', service: 'MISSILE', name: 'Ракета 1', personnel: { strength: 800, authorized: 1000, killed: 0, wounded: 0 } }),
       fixtureUnit({ id: 'b-m2', service: 'MISSILE', name: 'Ракета 2', personnel: { strength: 800, authorized: 1000, killed: 0, wounded: 0 } }),

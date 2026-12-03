@@ -1,5 +1,5 @@
 import type { ActionType, AreaBounds } from '@def-ops/kshvi/command';
-import type { JSX } from 'react';
+import { useEffect, type JSX } from 'react';
 import { RangeField, Stepper } from '../controls';
 import { RESOURCE_TITLES, RESOURCE_UNIT_LABELS } from '../model/labels';
 import { resourceCeiling } from '../model/bounds-check';
@@ -15,20 +15,27 @@ export function ResourceStep(props: {
   dispatch(action: ConstructorAction): void;
 }): JSX.Element {
   const resource = props.actionType.resource;
+  const isCommander = props.actor.role === 'COMMANDER';
+  const ceiling = resource ? resourceCeiling(props.pool, props.bounds, isCommander) : null;
+  const { dispatch } = props;
+  const unset = props.state.resourceAmount === null;
+  useEffect(() => {
+    if (unset && ceiling !== null && ceiling >= 1) {
+      dispatch({ type: 'setResource', amount: Math.max(1, Math.round(ceiling / 4)) });
+    }
+  }, [unset, ceiling, dispatch]);
   if (resource === null || resource === undefined) {
     return <p className="kshvi-dec-muted">Ресурс не требуется</p>;
   }
 
   const unit = RESOURCE_UNIT_LABELS[resource];
   const title = RESOURCE_TITLES[resource];
-  const isCommander = props.actor.role === 'COMMANDER';
-  const ceiling = resourceCeiling(props.pool, props.bounds, isCommander);
 
-  if (props.pool === null || ceiling === null) {
+  if (props.pool === null || ceiling === null || ceiling < 1) {
     return (
       <div className="kshvi-command-decisions">
         <span className="kshvi-dec-range-label">{title}</span>
-        <p className="kshvi-dec-muted">Запас неизвестен</p>
+        <p className="kshvi-dec-muted">{props.pool === null ? 'Запас неизвестен' : 'Запас исчерпан: выберите другое действие или дождитесь подвоза'}</p>
       </div>
     );
   }

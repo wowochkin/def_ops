@@ -242,7 +242,7 @@ describe('экран 2: живая карта', () => {
     expect(fakeCanvas().setStyle).not.toHaveBeenCalled();
     expect(new Set(canvasStub.mapRefs).size).toBe(1);
     expect([fakeCanvas().layerIds().length, fakeCanvas().sourceIds().length]).toEqual([layersBefore, sourcesBefore]);
-    expect(fakeCanvas().sourceOf('kshvi-live-contacts').setData.mock.calls.length).toBeLessThanOrEqual(101);
+    expect(fakeCanvas().sourceOf('kshvi-live-contacts').setData.mock.calls.length).toBeLessThanOrEqual(102); // 101 такт и одно перечитывание после догрузки знаков
   });
 
   it('медленные слои обновляются раз в такт, а положения сил — в цикле кадров', async () => {
@@ -264,9 +264,13 @@ describe('экран 2: живая карта', () => {
     const sky = screen.getByRole('checkbox', { name: 'Плотность неба' });
     expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'Слои карты' })).getAllByRole('checkbox')[0]);
     fireEvent.click(sky);
+    // Заливочные слои неба по умолчанию выключены: включение одного не трогает другой.
+    expect(sky.getAttribute('aria-checked')).toBe('true');
+    expect(fakeCanvas().layoutOf('kshvi-live-sky-fill')).toBe('visible');
+    expect(fakeCanvas().layoutOf('kshvi-live-ew-fill')).toBe('none');
+    fireEvent.click(sky);
     expect(sky.getAttribute('aria-checked')).toBe('false');
     expect(fakeCanvas().layoutOf('kshvi-live-sky-fill')).toBe('none');
-    expect(fakeCanvas().layoutOf('kshvi-live-ew-fill')).toBe('visible');
   });
 
   it('Home возвращает целый лист одним действием', async () => {
@@ -284,7 +288,7 @@ describe('экран 2: живая карта', () => {
     room.on(msg => received.push(msg));
     room.send({ type: 'focusArea', area: 'FIRES' });
     room.send({ type: 'pickOnMap', requestId: 'req-7', kind: 'AREA' });
-    expect(await screen.findByText(/Огонь: отметьте район/)).toBeTruthy();
+    expect(await screen.findByText(/Огонь: щёлкните цель на карте/)).toBeTruthy();
     for (const [lng, lat] of [[30.5, 50.5], [31.5, 50.5], [31, 51.5]] as const) {
       map.fire('click', { lngLat: { lng, lat }, point: { x: 1, y: 1 } });
     }

@@ -303,6 +303,6 @@ describe('права и действия решений', () => {
     const proposedBusy = { ...busy, status: 'PROPOSED' as const };
     expect(
       acceptVerdict({ actor: commander(), decision: proposedBusy, section: open, boundsIssues: [] }),
-    ).toMatchObject({ canAccept: true, mustPropose: false, warnings: ['Силы заняты другим решением'] });
+    ).toMatchObject({ canAccept: true, mustPropose: false, warnings: ['Силы заняты'] });
   });
 });

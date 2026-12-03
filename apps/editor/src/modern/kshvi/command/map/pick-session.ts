@@ -1,5 +1,5 @@
 import type { DecisionGeometry, LonLat, StaffAreaId } from '@def-ops/kshvi/command';
-import { STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
+import { COMMAND_AGENTS, STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
 import type { Bounds } from '@def-ops/kshvi';
 
 export const PICK_MIN_POINTS: Readonly<Record<DecisionGeometry['kind'], number>> = {
@@ -29,7 +29,29 @@ function nearLast(point: LonLat, last: LonLat | undefined): boolean {
   return Math.abs(point[0] - last[0]) < DUP_EPS && Math.abs(point[1] - last[1]) < DUP_EPS;
 }
 
+/** Радиус района, который строится вокруг одной отмеченной точки, км. */
+export const PICK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
+const CIRCLE_VERTICES = 16;
+
+function circleAround(center: LonLat, radiusKm: number): LonLat[] {
+  const latStep = radiusKm / 111.32;
+  const lonStep = latStep / Math.max(0.1, Math.cos(center[1] * Math.PI / 180));
+  return Array.from({ length: CIRCLE_VERTICES }, (_, index): LonLat => {
+    const angle = (index / CIRCLE_VERTICES) * 2 * Math.PI;
+    return [center[0] + Math.sin(angle) * lonStep, center[1] + Math.cos(angle) * latStep];
+  });
+}
+
+/** Можно ли завершить указание: район — одна точка (круг) или контур от трёх точек. */
+export function canFinishPick(state: PickState): boolean {
+  if (state.kind === 'AREA') return state.points.length === 1 || state.points.length >= 3;
+  return state.points.length >= PICK_MIN_POINTS[state.kind];
+}
+
 function geometryFromState(state: PickState): DecisionGeometry | null {
+  if (state.kind === 'AREA' && state.points.length === 1) {
+    return { kind: 'AREA', coordinates: circleAround(state.points[0]!, PICK_AREA_RADIUS_KM) };
+  }
   if (state.points.length < PICK_MIN_POINTS[state.kind]) return null;
   const coordinates = state.kind === 'AREA'
     ? state.points.map(c => [...c] as LonLat)
@@ -128,14 +150,19 @@ function focusName(area: StaffAreaId | 'COMMANDER'): string {
 }
 
 export function pickHint(state: PickState, area: StaffAreaId | 'COMMANDER' | null): string {
+  let action: string;
   if (state.kind === 'POINT') {
-    return 'Отметьте точку. Esc — отмена';
+    action = 'щёлкните точку на карте';
+  } else if (state.kind === 'AREA') {
+    action = state.points.length === 0
+      ? `щёлкните цель на карте — район ${PICK_AREA_RADIUS_KM} км вокруг точки; три и больше точек — свой контур`
+      : state.points.length === 1
+        ? `«Готово» — район ${PICK_AREA_RADIUS_KM} км вокруг точки; или добавьте точки своего контура`
+        : `контур района: ${state.points.length} из ${PICK_MIN_POINTS.AREA} точек минимум`;
+  } else {
+    const verb = PICK_KIND_VERB[state.kind];
+    action = `отметьте ${verb} по точкам — ${state.points.length} из ${PICK_MIN_POINTS[state.kind]} минимум`;
   }
-  const min = PICK_MIN_POINTS[state.kind];
-  const verb = PICK_KIND_VERB[state.kind];
-  const keys = 'Enter — завершить, Backspace — убрать точку, Esc — отмена';
-  const progress = `${state.points.length} из ${min} точек минимум`;
-  const action = `отметьте ${verb} — ${progress}. ${keys}`;
   if (area) return `${focusName(area)}: ${action}`;
   return action.charAt(0).toUpperCase() + action.slice(1);
 }

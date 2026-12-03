@@ -150,7 +150,9 @@ function applyBreakFact(state: OperationState, fact: OperationFact): OperationSt
 }
 
 function applyRoomFact(state: OperationState, fact: OperationFact): OperationState {
-  return { ...state, journal: [...state.journal, fact] };
+  const tempo = fact.payload.kind === 'tempo' && typeof fact.payload.tempo === 'number' ? fact.payload.tempo : null;
+  const clock = tempo === null ? state.clock : { ...state.clock, tempo };
+  return { ...state, clock, journal: [...state.journal, fact] };
 }
 
 function applyDecisionCommandFact(state: OperationState, fact: OperationFact): OperationState {

@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import type { IndicatorPolarity } from '@def-ops/kshvi/command';
 import { INDICATOR_STATUS_V1 } from '@def-ops/kshvi/command';
-import { bandPath, linePath, type SeriesPoint } from '../chart-geometry';
+import { bandPath, linePath, type SeriesPoint, formatTick } from '../chart-geometry';
 import { COMMAND_NEUTRAL, COMMAND_SEMANTICS, semanticColor } from '../../palette';
 import { ChartFrame } from './ChartFrame';
 import { buildScales, seriesHasData, splitLinePaths, TV_FONT } from './chart-plot';
@@ -140,7 +140,7 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
       {({ width, height }) => {
         const scales = buildScales(allSeries, width, height);
         if (!scales) return null;
-        const { xScale, yScale, area } = scales;
+        const { xScale, yScale, area, yTicks } = scales;
 
         const planPath = linePath(plan, xScale, yScale);
         const factPath = linePath(fact, xScale, yScale);
@@ -148,6 +148,21 @@ export function PlanFactBand(props: PlanFactProps): JSX.Element {
 
         return (
           <g data-plan-fact-band>
+            {yTicks.map(tick => (
+              <g key={`tick-${tick}`} data-axis-tick>
+                <line
+                  x1={area.left}
+                  x2={area.left + area.width}
+                  y1={yScale(tick)}
+                  y2={yScale(tick)}
+                  stroke={COMMAND_NEUTRAL.chartAxis}
+                  strokeWidth={1}
+                />
+                <text x={area.left - 6} y={yScale(tick)} textAnchor="end" dominantBaseline="middle" fill={COMMAND_NEUTRAL.muted} fontSize={TV_FONT.axis}>
+                  {formatTick(tick)}
+                </text>
+              </g>
+            ))}
             {tolerancePath && (
               <path
                 data-tolerance-band

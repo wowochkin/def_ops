@@ -285,7 +285,8 @@ export function selectCandidate(input: SelectCandidateInput): SelectCandidateRes
   );
   const selected = choice?.item ?? null;
   let event: CreatedAutonomyEvent | null = null;
-  let nextState = structuredClone(input.state) as SchedulerRuntimeState;
+  // Состояние дальше меняется только пересборкой полей, глубокая копия на каждую попытку не нужна.
+  let nextState: SchedulerRuntimeState = { ...input.state };
 
   if (selected) {
     const occurrenceKey = canonicalJson({ ...baseKey, ordinal: input.attemptOrdinal });

@@ -124,10 +124,19 @@ function unitRoute(
   decisionId: string,
   unitId: string,
   executionShare: number,
+  groupCenter: LonLat | null = null,
 ): readonly LonLat[] | null {
   if (!geometry) return null;
+  if (geometry.kind === 'AREA' && groupCenter) {
+    const target = formationPoint(unit.position, groupCenter, geometryPoints(geometry));
+    if (target) return [unit.position, distorted ? offsetPoint(target, ctx, decisionId, unitId) : target];
+  }
   if (geometry.kind === 'ROUTE') {
-    let route = truncateRoute(geometry.coordinates, executionShare);
+    // Каждая часть идёт параллельно стрелке от своего места: строй сохраняется, части не сходятся в одну точку.
+    const start = geometry.coordinates[0];
+    const dx = start ? unit.position[0] - start[0] : 0;
+    const dy = start ? unit.position[1] - start[1] : 0;
+    let route: readonly LonLat[] = truncateRoute(geometry.coordinates, executionShare).map(([lon, lat]) => [lon + dx, lat + dy] as LonLat);
     if (!distorted || route.length === 0) return route;
     const last = route[route.length - 1]!;
     return [...route.slice(0, -1), offsetPoint(last, ctx, decisionId, unitId)];
@@ -135,6 +144,18 @@ function unitRoute(
   const target = nearestGeometryPoint(unit.position, geometry);
   const end = distorted ? offsetPoint(target, ctx, decisionId, unitId) : target;
   return [unit.position, end];
+}
+
+/** Место части в районе: её смещение от центра группы, ужатое до размеров района. */
+function formationPoint(position: LonLat, groupCenter: LonLat, ring: readonly LonLat[]): LonLat | null {
+  const center = centroid(ring);
+  if (!center) return null;
+  const radius = Math.max(...ring.map(point => Math.hypot(point[0] - center[0], point[1] - center[1])));
+  const dx = position[0] - groupCenter[0];
+  const dy = position[1] - groupCenter[1];
+  const spread = Math.hypot(dx, dy);
+  const k = spread > radius * 0.8 && spread > 0 ? (radius * 0.8) / spread : 1;
+  return [center[0] + dx * k, center[1] + dy * k];
 }
 
 function offsetPoint(point: LonLat, ctx: StepContext, decisionId: string, unitId: string): LonLat {
@@ -390,6 +411,9 @@ function stepDecision(
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const distorted = new Set(dispatch.distortedUnitIds);
     let units = { ...state.units } as Record<string, CommandUnit>;
+    const groupCenter = deliveredIds.length > 1
+      ? centroid(deliveredIds.flatMap(unitId => (units[unitId] ? [units[unitId]!.position] : [])))
+      : null;
     for (const unitId of deliveredIds) {
       const unit = units[unitId];
       if (!unit) continue;
@@ -401,6 +425,7 @@ function stepDecision(
         decision.id,
         unitId,
         moraleApplied.executionShare,
+        groupCenter,
       );
       units[unitId] = { ...unit, activeDecisionId: decision.id, route };
     }
@@ -467,7 +492,17 @@ function stepDecision(
       });
       return { state, decisions };
     }
-    if (nowMs >= endMs) {
+    // Манёвр по направлению выполнен, когда все уцелевшие части дошли: таймер прогноза у большого
+    // наступления может растянуться на дни, а части уже стоят на рубеже.
+    const arrived = decision.geometry !== null
+      && actionTypeById(decision.actionTypeId)?.area === 'DIRECTIONS'
+      && nowMs > Date.parse(dispatch.executingSince)
+      && deliveredIds.length > 0
+      && deliveredIds.every(unitId => {
+        const unit = state.units[unitId];
+        return !unit || unit.personnel.strength <= 0 || unit.activeDecisionId !== decision.id || unit.route === null;
+      });
+    if (nowMs >= endMs || arrived) {
       let units = { ...state.units } as Record<string, CommandUnit>;
       for (const unitId of deliveredIds) {
         const unit = units[unitId];

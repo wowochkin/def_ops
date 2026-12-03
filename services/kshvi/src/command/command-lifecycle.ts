@@ -50,7 +50,7 @@ export class CommandSessionLifecycle {
     return this.commandSessions.has(sessionId);
   }
 
-  async start(sessionId: string): Promise<{ started: boolean; operationalNow: string }> {
+  async start(sessionId: string, input: Readonly<{ paused?: boolean }> = {}): Promise<{ started: boolean; operationalNow: string }> {
     const existing = this.clocks.get(sessionId);
     if (existing) {
       return { started: false, operationalNow: existing.clock.state().clock.now };
@@ -64,10 +64,15 @@ export class CommandSessionLifecycle {
     const clock = factory(loaded, {
       port,
       onCompleted: async () => { await this.options.completeSession(sessionId); },
+      onIntervalEnd: () => {
+        const entry = this.clocks.get(sessionId);
+        if (entry) entry.paused = true;
+      },
       ...(this.options.clockExtras?.(sessionId) ?? {}),
     });
-    clock.start();
-    this.clocks.set(sessionId, { clock, paused: false });
+    // Работа по интервалам: часы пущены, но стоят на паузе, пока командующий не проиграет интервал.
+    if (input.paused) clock.attachPaused(); else clock.start();
+    this.clocks.set(sessionId, { clock, paused: input.paused === true });
     this.options.onClockCreated?.(sessionId);
     return { started: true, operationalNow: clock.state().clock.now };
   }
@@ -141,6 +146,39 @@ export class CommandSessionLifecycle {
       restored += 1;
     }
     return restored;
+  }
+
+  /** Темп и пауза идущей операции; `null` — часы ещё не пущены. */
+  pace(sessionId: string): { tempo: number; paused: boolean; playingUntil: string | null } | null {
+    const entry = this.clocks.get(sessionId);
+    return entry
+      ? { tempo: entry.clock.state().clock.tempo, paused: entry.paused, playingUntil: entry.clock.intervalEnd?.() ?? null }
+      : null;
+  }
+
+  async setPace(
+    sessionId: string,
+    input: Readonly<{ tempo?: number; paused?: boolean; playMinutes?: number }>,
+  ): Promise<{ tempo: number; paused: boolean; playingUntil: string | null } | null> {
+    const entry = this.clocks.get(sessionId);
+    if (!entry) return null;
+    if (input.tempo !== undefined && input.tempo !== entry.clock.state().clock.tempo) {
+      await entry.clock.setTempo(input.tempo);
+    }
+    if (input.paused === true && !entry.paused) {
+      await entry.clock.pause('TECHNICAL_STOP');
+      entry.paused = true;
+    }
+    if (input.paused === false && entry.paused) {
+      entry.clock.resume();
+      entry.paused = false;
+    }
+    if (input.playMinutes !== undefined) {
+      const now = Date.parse(entry.clock.state().clock.now);
+      entry.clock.playUntil(new Date(now + input.playMinutes * 60_000).toISOString());
+      entry.paused = false;
+    }
+    return this.pace(sessionId);
   }
 
   async stopAll(): Promise<void> {

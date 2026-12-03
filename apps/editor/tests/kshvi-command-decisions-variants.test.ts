@@ -257,7 +257,7 @@ describe('столкновения, варианты, запасной выбо�
 
     const points = geometryOptions('POINT', projectionPoints);
     expect(points).toHaveLength(2);
-    expect(points[0]!.label).toBe('Противник: red-tank-1, сведения 10 мин назад');
+    expect(points[0]!.label).toMatch(/^Противник \(.+\), сведения 10 мин назад$/);
     expect(points[0]!.geometry).toEqual({ kind: 'POINT', coordinates: [[30.25, 50.15]] });
     expect(points[1]!.label).toBe('Свои: Батальон 1');
 

@@ -41,10 +41,11 @@ export const DECISION_RULES = {
     degradedCommsFactor: 0.7,
     highLossesShare: 0.05,
     maxIndicators: 8,
+    stepMinutes: 30,
   },
   conflicts: { roadProximityKm: 1, skyProximityKm: 20 },
   chain: { junctionDeadlineMinutes: 120, neighborUrgencyBoost: 0.3 },
-  variants: { perSection: 3, resourceShare: 0.1 },
+  variants: { perSection: 3, resourceShare: 0.1, forecastsPerStep: 1 },
 } as const;
 
 export const DECISION_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof DECISION_RULES, 'assumptionId'>>> = {

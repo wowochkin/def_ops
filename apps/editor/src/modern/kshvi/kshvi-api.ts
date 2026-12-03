@@ -184,6 +184,10 @@ export type ReadinessRehearsalResponse = Readonly<{
   sha256: string;
 }>;
 
+/** Темп операции (оперативных минут за реальную минуту) и пауза; `tempo: null` — часы не пущены. */
+export type CommandPace = Readonly<{ tempo: number | null; paused: boolean; playingUntil?: string | null }>;
+export type CommandPaceInput = Readonly<{ tempo?: number; paused?: boolean; playMinutes?: number }>;
+
 export interface KshviClient {
   hasCsrfToken?():boolean;
   loginLocal?():Promise<LoginResult>;
@@ -230,6 +234,9 @@ export interface KshviClient {
   command(exerciseId: string, sessionId: string, input: { command: SessionCommand; expectedRevision: number; idempotencyKey: string }): Promise<ExerciseSession>;
   projection(exerciseId: string, sessionId: string, perspective?: 'PARTICIPANT' | 'TRUTH'): Promise<SessionProjectionDto>;
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection>;
+  startCommandOperation?(exerciseId: string, sessionId: string, input?: Readonly<{ paused?: boolean }>): Promise<{ started: boolean; operationalNow: string }>;
+  commandPace?(exerciseId: string, sessionId: string): Promise<CommandPace>;
+  setCommandPace?(exerciseId: string, sessionId: string, pace: CommandPaceInput): Promise<CommandPace>;
   getCommandSheet(exerciseId: string, sessionId: string, sideId: string): Promise<InitialSituationMap>;
   getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
@@ -445,6 +452,16 @@ export class ExerciseClient implements KshviClient {
   commandProjection(exerciseId: string, sessionId: string, sideId: string): Promise<SideProjection> {
     const query = new URLSearchParams({ side: sideId });
     return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/projection?${query}`);
+  }
+  /** Пускает часы операции; повторный вызов отвечает `started: false`. */
+  startCommandOperation(exerciseId: string, sessionId: string, input: Readonly<{ paused?: boolean }> = {}): Promise<{ started: boolean; operationalNow: string }> {
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/start`, input);
+  }
+  commandPace(exerciseId: string, sessionId: string): Promise<CommandPace> {
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/pace`);
+  }
+  setCommandPace(exerciseId: string, sessionId: string, pace: CommandPaceInput): Promise<CommandPace> {
+    return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/pace`, pace);
   }
   getCommandSheet(exerciseId: string, sessionId: string, sideId: string): Promise<InitialSituationMap> {
     const query = new URLSearchParams({ side: sideId });

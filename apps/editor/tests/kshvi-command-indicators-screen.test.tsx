@@ -4,10 +4,11 @@ import { useCallback, useState, type JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FORECAST_V1, type SideProjection } from '@def-ops/kshvi/command';
 import { referenceFeed } from '../src/modern/kshvi/command/indicators/fixtures/reference-feed';
-import { PAGES } from '../src/modern/kshvi/command/indicators/PageTabs';
+import { DASHBOARD_TILES } from '../src/modern/kshvi/command/indicators/dashboard-model';
 import { STATUS_LABELS, STATUS_SHAPES } from '../src/modern/kshvi/command/indicators/StatusMark';
 import { initialRoomSignals, roomSignalsReducer } from '../src/modern/kshvi/command/room-signals';
 import { IndicatorsScreen } from '../src/modern/kshvi/command/screens/IndicatorsScreen';
+import { resetOverviewState } from '../src/modern/kshvi/command/indicators/IndicatorOverview';
 import type { CommandBusMsg } from '../src/modern/kshvi/command/command-bus';
 
 afterEach(() => {
@@ -16,6 +17,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  resetOverviewState();
   globalThis.__INDICATOR_RENDERS__ = {};
 });
 
@@ -73,20 +75,25 @@ function uniqueCharts(container: HTMLElement): Map<string, { kind: string; state
   return out;
 }
 
+function openTile(container: HTMLElement, id: string) {
+  act(() => {
+    fireEvent.click(container.querySelector(`[data-tile="${id}"]`)!);
+  });
+}
+
 function renderAcrossPages(projection: SideProjection) {
   const endFlush = stubAnimationFrame();
   const result = render(<ScreenHost projection={projection} />);
   act(() => endFlush());
   const unionTiles = uniqueTileIds(result.container);
   const unionCharts = new Map<string, { kind: string; state: string }>();
-  for (let index = 0; index < PAGES.length; index += 1) {
-    if (index > 0) {
-      act(() => {
-        fireEvent.keyDown(window, { code: `Digit${index + 1}`, altKey: false });
-      });
-    }
+  for (const tile of DASHBOARD_TILES) {
+    openTile(result.container, tile.id);
     for (const [id, chart] of uniqueCharts(result.container)) unionCharts.set(id, chart);
     for (const id of uniqueTileIds(result.container)) unionTiles.add(id);
+    act(() => {
+      fireEvent.click(result.container.querySelector('.ind-dash-detail__back')!);
+    });
   }
   return { container: result.container, unionTiles, unionCharts };
 }
@@ -103,7 +110,7 @@ describe('экран показателей в сборе', () => {
     expect([...unionCharts.values()].filter(chart => chart.state === 'ready').length).toBeGreaterThanOrEqual(20);
   }, 120_000);
 
-  it('показатель, которого нет в проекции, не получает плитки; null — «нет данных»', () => {
+  it('показатель без значения плитки не получает, пока модель не дала число', () => {
     const nullish: SideProjection = {
       ...projection,
       indicators: projection.indicators
@@ -114,17 +121,15 @@ describe('экран показателей в сборе', () => {
     const { container } = render(<ScreenHost projection={nullish} />);
     act(() => endFlush());
     expect(uniqueTileIds(container).has('personnel.total')).toBe(false);
-    const killed = container.querySelector('[data-indicator-id="personnel.killed"]');
-    expect(killed?.querySelector('.ind-tile__value-text')?.textContent).toBe('нет данных');
+    expect(container.querySelector('[data-indicator-id="personnel.killed"]')).toBeNull();
   });
 
-  it('лист «Обзор» содержит плитку каждого показателя проекции', () => {
-    const endFlush = stubAnimationFrame();
-    const { container } = render(<ScreenHost projection={projection} />);
-    act(() => endFlush());
-    const ids = new Set(projection.indicators.map(item => item.indicatorId));
-    const tiles = uniqueTileIds(container);
-    expect([...ids].every(id => tiles.has(id))).toBe(true);
+  it('сводка: 12 плиток, а их развороты вместе содержат каждый показатель проекции со значением', () => {
+    const { container, unionTiles: tiles } = renderAcrossPages(projection);
+    expect(container.querySelectorAll('.ind-dash-tile').length).toBe(12);
+    const ids = projection.indicators.filter(item => item.value !== null).map(item => item.indicatorId);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.every(id => tiles.has(id))).toBe(true);
   });
 
   it('на проекции изменился один показатель — отрисована одна плитка и графики, зависящие от него', () => {
@@ -142,9 +147,7 @@ describe('экран показателей в сборе', () => {
     };
     rerender(<ScreenHost projection={changed} />);
     act(() => endFlush());
-    act(() => {
-      fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
-    });
+    openTile(document.body, 'PERSONNEL');
     act(() => endFlush());
     const after = globalThis.__INDICATOR_RENDERS__ ?? {};
     const touched = Object.keys(after).filter(key => (after[key] ?? 0) > (before[key] ?? 0));
@@ -152,7 +155,7 @@ describe('экран показателей в сборе', () => {
     expect(touched.some(key => key === 'chart-card:forces-strength-line')).toBe(true);
   });
 
-  it('невидимые листы не смонтированы', () => {
+  it('развороты плиток не смонтированы, пока их не открыли', () => {
     const endFlush = stubAnimationFrame();
     const { container } = render(<ScreenHost projection={projection} />);
     act(() => endFlush());
@@ -169,12 +172,11 @@ describe('экран показателей в сборе', () => {
       />,
     );
     act(() => endFlush());
-    act(() => {
-      fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
-    });
+    expect(container.querySelector('[data-tile="PERSONNEL"][data-highlighted="true"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="OVERVIEW"] [data-badge="highlighted"]')?.textContent).toMatch(/^1(\s|$)/);
+    openTile(container, 'PERSONNEL');
     expect(container.querySelector('[data-indicator-id="personnel.strength"][data-highlighted="true"]')).toBeTruthy();
     expect(container.querySelector('[data-chart-id="forces-strength-line"][data-highlighted="true"]')).toBeTruthy();
-    expect(container.querySelector('[data-page="FORCES"] [data-badge="highlighted"]')?.textContent).toBe('1');
     const cleared = render(
       <IndicatorsScreen
         projection={projection}
@@ -197,7 +199,7 @@ describe('экран показателей в сборе', () => {
     const { container } = render(<ScreenHost projection={broken} />);
     act(() => endFlush());
     expect(container.textContent).toMatch(/Сорвано показателей:\s*[1-9]/);
-    expect(container.querySelector('[data-page="FORCES"] [data-badge="breaks"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="OVERVIEW"] [data-badge="breaks"]')).toBeTruthy();
     expect(container.querySelector('[data-status-shape="crossed-square"]')).toBeTruthy();
     expect(STATUS_SHAPES.BREAK).toBe('crossed-square');
   });
@@ -214,21 +216,23 @@ describe('экран показателей в сборе', () => {
     act(() => {
       fireEvent.keyDown(window, { code: 'Digit3', altKey: false });
     });
-    expect(container.querySelector('[data-page="FIRE_SUPPLY"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="TASKS"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="indicator-tasks"]')).toBeTruthy();
     act(() => {
-      fireEvent.keyDown(window, { code: 'Digit3', altKey: true });
+      fireEvent.keyDown(window, { code: 'Digit2', altKey: true });
     });
-    expect(container.querySelector('[data-page="FIRE_SUPPLY"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="TASKS"][aria-current="page"]')).toBeTruthy();
     const input = container.querySelector('[data-testid="editor-field"]') as HTMLInputElement;
     act(() => {
       input.focus();
-      fireEvent.keyDown(input, { code: 'Digit4', altKey: false });
+      fireEvent.keyDown(input, { code: 'Digit2', altKey: false });
     });
-    expect(container.querySelector('[data-page="FIRE_SUPPLY"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="TASKS"][aria-current="page"]')).toBeTruthy();
     act(() => {
-      fireEvent.keyDown(window, { code: 'ArrowRight', altKey: false });
+      fireEvent.keyDown(window, { code: 'ArrowLeft', altKey: false });
     });
-    expect(container.querySelector('[data-page="SKY_COMMS"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-page="SITUATION"][aria-current="page"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="indicator-situation"]')).toBeTruthy();
   });
 
   it('по англоязычным подписям состояний экран чист', () => {
@@ -271,9 +275,7 @@ describe('экран показателей в сборе', () => {
     const endFlush = stubAnimationFrame();
     const { container } = render(<ScreenHost projection={withForecast} />);
     act(() => endFlush());
-    act(() => {
-      fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
-    });
+    openTile(container, 'PERSONNEL');
     expect(container.textContent).toMatch(/прогноз: 3 прогонов по сведениям стороны/);
     expect(container.textContent).not.toMatch(/прогноз: 5 прогонов/);
     expect(container.querySelector('[data-forecast-band]')?.getAttribute('d')).toBeTruthy();
@@ -295,9 +297,7 @@ describe('экран показателей в сборе', () => {
     };
     const lone = render(<ScreenHost projection={onePoint} />).container;
     act(() => endFlush());
-    act(() => {
-      fireEvent.keyDown(window, { code: 'Digit2', altKey: false });
-    });
+    openTile(lone, 'PERSONNEL');
     expect(lone.textContent).not.toMatch(/прогноз: 3 прогонов/);
     expect(lone.querySelector('[data-forecast-band]')).toBeNull();
   });

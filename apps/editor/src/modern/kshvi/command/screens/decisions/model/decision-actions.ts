@@ -149,14 +149,23 @@ export function suggestedReasons(input: Readonly<{
 }
 
 function collectFeasibility(decision: AssembledDecision): { blockers: string[]; warnings: string[] } {
+  const groups = new Map<AssembledDecision['feasibility'][number]['code'], string[]>();
+  for (const issue of decision.feasibility) {
+    const texts = groups.get(issue.code) ?? [];
+    if (!texts.includes(issue.text)) texts.push(issue.text);
+    groups.set(issue.code, texts);
+  }
   const blockers: string[] = [];
   const warnings: string[] = [];
-  for (const issue of decision.feasibility) {
-    if (BLOCKING_FEASIBILITY.has(issue.code)) {
-      blockers.push(FEASIBILITY_LABELS[issue.code]);
-    } else if (WARNING_FEASIBILITY.has(issue.code)) {
-      warnings.push(FEASIBILITY_LABELS[issue.code]);
-    }
+  for (const [code, texts] of groups) {
+    const names = texts.map(text => /«([^»]+)»/.exec(text)?.[1]).filter((name): name is string => Boolean(name));
+    const line = texts.length === 1
+      ? (texts[0] || FEASIBILITY_LABELS[code])
+      : names.length === texts.length
+        ? `${FEASIBILITY_LABELS[code]} — ${texts.length} ч. (${names.slice(0, 3).join(', ')}${names.length > 3 ? ' и др.' : ''})`
+        : FEASIBILITY_LABELS[code];
+    if (BLOCKING_FEASIBILITY.has(code)) blockers.push(line);
+    else if (WARNING_FEASIBILITY.has(code)) warnings.push(line);
   }
   return { blockers, warnings };
 }

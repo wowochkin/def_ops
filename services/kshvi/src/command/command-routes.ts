@@ -27,6 +27,8 @@ function requestedSide(ctx: Ctx): string | null {
   return side?.trim() ? side : null;
 }
 
+const STREAM_HEARTBEAT_MS = 2000;
+
 function writeProjectionFrame(ctx: Ctx, projection: SideProjection): void {
   if (ctx.res.writableEnded || ctx.res.destroyed) return;
   ctx.res.write(`id: ${projection.clock.tick}\n`);
@@ -41,7 +43,32 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     router.post(`${base}/start`, routeHandler(async ctx => {
       await routeParticipant(ctx, sessions, 'command:decide');
       const sessionId = ctx.params.sessionId;
-      return lifecycle.start(sessionId);
+      const body = await ctx.json<{ paused?: unknown }>().catch(() => ({} as { paused?: unknown }));
+      return lifecycle.start(sessionId, { paused: body?.paused === true });
+    }));
+
+    router.get(`${base}/pace`, routeHandler(async ctx => {
+      await routeParticipant(ctx, sessions, 'projection:read');
+      return reply(200, lifecycle.pace(ctx.params.sessionId) ?? { tempo: null, paused: false, playingUntil: null });
+    }));
+
+    router.post(`${base}/pace`, routeHandler(async ctx => {
+      await routeParticipant(ctx, sessions, 'command:decide');
+      const body = await ctx.json<{ tempo?: unknown; paused?: unknown; playMinutes?: unknown }>();
+      const playMinutes = body.playMinutes === undefined ? undefined : Number(body.playMinutes);
+      if (playMinutes !== undefined && !(Number.isFinite(playMinutes) && playMinutes >= 5 && playMinutes <= 2880)) {
+        throw new HttpError(422, 'invalid_interval', 'Интервал задаётся числом от 5 до 2880 оперативных минут');
+      }
+      const tempo = body.tempo === undefined ? undefined : Number(body.tempo);
+      if (tempo !== undefined && !(Number.isFinite(tempo) && tempo >= 1 && tempo <= 3600)) {
+        throw new HttpError(422, 'invalid_tempo', 'Темп задаётся числом от 1 до 3600 оперативных минут за минуту');
+      }
+      if (body.paused !== undefined && typeof body.paused !== 'boolean') {
+        throw new HttpError(422, 'invalid_pause', 'Пауза задаётся значением «да» или «нет»');
+      }
+      const pace = await lifecycle.setPace(ctx.params.sessionId, { tempo, paused: body.paused as boolean | undefined, playMinutes });
+      if (!pace) throw new HttpError(409, 'command_not_started', 'Операция ещё не начата');
+      return reply(200, pace);
     }));
   }
 
@@ -95,9 +122,14 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
 
     let closed = false;
     let unsubscribe = () => {};
+    // Пока часы стоят, кадров проекции нет: пульс держит окна на связи без полной перезагрузки.
+    const heartbeat = setInterval(() => {
+      if (!closed && !ctx.res.writableEnded && !ctx.res.destroyed) ctx.res.write('event: ping\ndata: {}\n\n');
+    }, STREAM_HEARTBEAT_MS);
     const stop = () => {
       if (closed) return;
       closed = true;
+      clearInterval(heartbeat);
       unsubscribe();
       void command.roomPresence.disconnect(sessionId, side, roomId);
       if (!ctx.res.writableEnded) ctx.res.end();

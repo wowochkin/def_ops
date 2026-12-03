@@ -5,11 +5,11 @@ import type {
   DecisionSection,
   SideProjection,
 } from '@def-ops/kshvi/command';
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import './decisions.css';
 import { CONSTRUCTOR_STEP_LABELS } from './constructor-labels';
 import type { ScreenActor } from './model/decision-actions';
-import { stepsFor, type ConstructorAction, type ConstructorState } from './model/constructor-state';
+import { stepComplete, stepsFor, type ConstructorAction, type ConstructorState, type ConstructorStep } from './model/constructor-state';
 import { sectionCountdown } from './model/section-model';
 import type { SaveState } from './ports/draft-saver';
 import type { createMapPicker } from './ports/map-picker';
@@ -34,12 +34,37 @@ export type ConstructorProps = Readonly<{
   saveState: SaveState;
   saveError: string | null;
   onRetrySave(): void;
+  actions?: ReactNode;
   onClose(): void;
 }>;
 
 function resolveActionType(actionTypes: readonly ActionType[], id: string | null): ActionType | null {
   if (id === null) return null;
   return actionTypes.find(item => item.id === id) ?? null;
+}
+
+function durationText(minutes: number): string {
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} ч` : `${hours} ч ${rest} мин`;
+}
+
+function stepSummary(step: ConstructorStep, state: ConstructorState, actionType: ActionType | null): string | null {
+  switch (step) {
+    case 'ACTION':
+      return actionType?.title ?? null;
+    case 'FORCES':
+      return state.unitIds.length > 0 ? `выбрано: ${state.unitIds.length}` : null;
+    case 'TARGET':
+      return state.geometry ? 'указано' : null;
+    case 'TIMING':
+      return state.durationMinutes !== null ? durationText(state.durationMinutes) : null;
+    case 'RESOURCE':
+      return state.resourceAmount !== null ? String(state.resourceAmount) : null;
+    default:
+      return null;
+  }
 }
 
 export function Constructor(props: ConstructorProps): JSX.Element {
@@ -132,32 +157,41 @@ export function Constructor(props: ConstructorProps): JSX.Element {
         </p>
       )}
       <nav className="kshvi-dec-constructor-steps" aria-label="Шаги конструктора">
-        {flow.map(step => (
-          <button
-            key={step}
-            type="button"
-            className="kshvi-dec-chip"
-            aria-current={props.state.step === step ? 'step' : undefined}
-            onClick={() => props.dispatch({ type: 'goto', step })}
-          >
-            {CONSTRUCTOR_STEP_LABELS[step]}
-          </button>
-        ))}
+        {flow.map((step, index) => {
+          const summary = stepSummary(step, props.state, actionType);
+          const done = step !== 'REVIEW' && stepComplete(step, props.state, actionType);
+          return (
+            <button
+              key={step}
+              type="button"
+              className="kshvi-dec-chip kshvi-dec-step"
+              aria-label={CONSTRUCTOR_STEP_LABELS[step]}
+              aria-current={props.state.step === step ? 'step' : undefined}
+              data-done={done ? 'true' : undefined}
+              onClick={() => props.dispatch({ type: 'goto', step })}
+            >
+              <span className="kshvi-dec-step-n">{done ? '✓' : index + 1}</span>
+              <span>{CONSTRUCTOR_STEP_LABELS[step]}</span>
+              {summary && <span className="kshvi-dec-step-value">{summary}</span>}
+            </button>
+          );
+        })}
       </nav>
       <div className="kshvi-dec-constructor-body">{stepBody}</div>
       <div className="kshvi-dec-constructor-footer">
         {saveLine}
         <div className="kshvi-dec-constructor-nav">
           <button type="button" className="kshvi-dec-chip" disabled={!canBack} onClick={() => props.dispatch({ type: 'back' })}>
-            Назад
+            ← Назад
           </button>
           <button type="button" className="kshvi-dec-chip" disabled={!canNext} onClick={() => props.dispatch({ type: 'next' })}>
-            Далее
+            {canNext ? `Далее: ${CONSTRUCTOR_STEP_LABELS[flow[stepIndex + 1]!].toLowerCase()} →` : 'Далее'}
           </button>
           <button type="button" className="kshvi-dec-chip" onClick={() => props.onClose()}>
-            Закрыть конструктор
+            Свернуть
           </button>
         </div>
+        {props.actions}
       </div>
     </div>
   );

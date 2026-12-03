@@ -25,7 +25,7 @@ import {
   geometryToFeature,
 } from '../src/modern/kshvi/command/map/features-orders';
 import { readMapLayerData } from '../src/modern/kshvi/command/map/map-data';
-import { buildSheetIndex, stripLiveForceMarkers } from '../src/modern/kshvi/command/map/sheet-index';
+import { buildSheetIndex, splitLiveForceMarkers } from '../src/modern/kshvi/command/map/sheet-index';
 import { denseProjection, FIXTURE_NOW } from './helpers/command-map-fixture';
 
 const projection = denseProjection();
@@ -159,9 +159,14 @@ function rgbDistance(a: string, b: string): number {
 }
 
 describe('построители слоёв живой карты', () => {
-  it('лист без живых сил: рубежи и пункты остаются, силы с forceId убираются', () => {
-    const sheet = stripLiveForceMarkers(sheetFixture());
-    expect(sheet.markers.map(m => m.id).sort()).toEqual(['boundary-1', 'force-without-link', 'post-1', 'task-1']);
+  it('знаки части на листе едут вместе с ней, замысел остаётся на месте', () => {
+    const fixture = sheetFixture();
+    const base = fixture.markers.find(m => m.id === 'force-linked')!.geometry!.coordinates as unknown as number[];
+    const split = splitLiveForceMarkers(fixture, new Map([['u1', [base[0]! + 1, base[1]! + 0.5] as const]]));
+    expect(split.intent.map(m => m.id).sort()).toEqual(['boundary-1', 'force-without-link', 'post-1', 'task-1']);
+    expect(split.units.map(m => m.id)).toEqual(['force-linked']);
+    expect(split.units[0]!.geometry!.coordinates).toEqual([base[0]! + 1, base[1]! + 0.5]);
+    expect(buildSheetIndex(fixture).hasSheetSign('u1')).toBe(true);
   });
 
   it('силы рисуются в показываемых положениях, подвоз — на своём слое', () => {
@@ -182,7 +187,8 @@ describe('построители слоёв живой карты', () => {
     expect(new Set(projection.contacts.map(c => c.unitId)).size)
       .toBe(fc.features.filter(f => f.geometry.type === 'Point').length);
     const old = fc.features.find(f => f.properties!.confidence === 'UNCONFIRMED')!;
-    expect(old.properties!.caption).toMatch(/\d+ (мин|ч|сут\.).*назад · \d+ %/);
+    expect(old.properties!.caption).toMatch(/^(пр-к|ПУ|тыл|\S.{0,14})\??$/);
+    expect(old.properties!.details).toMatch(/\d+ (мин|ч|сут\.).*назад · \d+ %/);
     expect(old.properties!.opacity).toBeLessThan(1);
     expect(ids).toHaveLength(new Set(ids).size);
   });

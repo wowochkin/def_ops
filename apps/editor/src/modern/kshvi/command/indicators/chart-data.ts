@@ -280,7 +280,8 @@ function buildSparkTable(
       status: view?.status ?? 'UNKNOWN',
       points: historySeries(history, id),
     };
-  });
+  // Строки без значения и без истории не выводятся: модель по ним ничего не дала.
+  }).filter(row => row.valueText !== 'нет данных' || seriesHasKnown(row.points));
   const ready = rows.some(row => seriesHasKnown(row.points) || row.valueText !== 'нет данных');
   return {
     state: ready ? 'ready' : 'no-data',
@@ -318,14 +319,24 @@ const EQUIPMENT_TYPE_LABELS: Readonly<Record<string, string>> = {
 function equipmentTypeBarLabel(key: string): string {
   const mapped = EQUIPMENT_TYPE_LABELS[key];
   if (mapped) return mapped;
-  if (/[A-Za-z]/.test(key)) return 'Прочая техника';
+  if (/[A-Za-z]/.test(key) || /^[0-9a-f-]{20,}$/i.test(key)) return 'Прочая техника';
   return key;
 }
 
 function buildUnitsEquipmentStacked(spec: ChartSpec, projection: SideProjection): ChartData {
   const rows = equipmentByType(projection.ownUnits);
-  const data = rows.map(row => ({
-    label: equipmentTypeBarLabel(row.type),
+  // Типы без известного названия сводятся в одну строку, а не повторяют подпись.
+  const byLabel = new Map<string, { ready: number; damaged: number; destroyed: number }>();
+  for (const row of rows) {
+    const label = equipmentTypeBarLabel(row.type);
+    const sum = byLabel.get(label) ?? { ready: 0, damaged: 0, destroyed: 0 };
+    sum.ready += row.ready ?? 0;
+    sum.damaged += row.damaged ?? 0;
+    sum.destroyed += row.destroyed ?? 0;
+    byLabel.set(label, sum);
+  }
+  const data = [...byLabel].map(([label, row]) => ({
+    label,
     parts: [
       { key: 'ready', label: 'Исправна', value: row.ready },
       { key: 'damaged', label: 'Повреждена', value: row.damaged },

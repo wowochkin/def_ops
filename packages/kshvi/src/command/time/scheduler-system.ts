@@ -124,7 +124,8 @@ function applyCreatedEvent(
 export const SCHEDULER_SYSTEM: OperationSystem = {
   id: 'scheduler',
   step(state, ctx: StepContext) {
-    if (state.status === 'COMPLETED') return state;
+    // В просчёте вперёд случайные события не разыгрываются: они непредсказуемы, а их розыгрыш — большая часть счёта.
+    if (state.status === 'COMPLETED' || state.lookAhead) return state;
     const withFlow = ensureFlow(state);
     const flow = withFlow.flow!;
     const startMs = Date.parse(withFlow.clock.startAt);

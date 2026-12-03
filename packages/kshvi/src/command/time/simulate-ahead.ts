@@ -23,7 +23,9 @@ export function simulateAheadSample(
 ): OperationState {
   const journal: readonly OperationFact[] = state.journal;
   const rng = state.rng;
-  const working = structuredClone(state) as OperationState;
+  // Журнал только дописывается и его записи не меняются: копировать его целиком на каждый прогноз нельзя —
+  // он растёт всю операцию. Копируется состояние без журнала, журнал передаётся по ссылке.
+  const working = { ...(structuredClone({ ...state, journal: [] }) as OperationState), journal };
   const forkedRng = {
     seed: `${state.rng.seed}:ahead:${sampleIndex}:${state.rng.counter}`,
     counter: 0,
@@ -31,13 +33,15 @@ export function simulateAheadSample(
   const advanced = advanceOperation(
     {
       ...working,
+      lookAhead: true,
       rng: forkedRng,
       decisions: mergeDecisions(working.decisions, overrides),
     },
     new Date(Math.min(Date.parse(working.clock.endAt), Date.parse(working.clock.now) + minutes * 60_000)).toISOString(),
     stepMinutes,
   );
-  return { ...advanced, journal, rng };
+  const { lookAhead: _lookAhead, ...result } = advanced;
+  return { ...result, journal, rng };
 }
 
 export function simulateAhead(

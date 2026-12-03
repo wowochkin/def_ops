@@ -42,6 +42,54 @@ describe('оперативное время', () => {
     expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:24.000Z');
     expect(h.commits).toHaveLength(1);
   });
+  it('интервал: часы доигрывают ровно до границы и встают на паузу; пауза до границы интервал снимает', async () => {
+    let ended = 0;
+    const h = harness({ onIntervalEnd: () => { ended += 1; } });
+    h.clock.attachPaused();
+    h.advanceReal(60_000); await h.clock.tickOnce();
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:00.000Z');
+    h.clock.playUntil('2030-01-01T06:00:30.000Z');
+    expect(h.clock.intervalEnd()).toBe('2030-01-01T06:00:30.000Z');
+    h.advanceReal(1000); await h.clock.tickOnce();
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:24.000Z');
+    expect(ended).toBe(0);
+    h.advanceReal(1000); await h.clock.tickOnce();
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:30.000Z');
+    expect(ended).toBe(1);
+    expect(h.clock.intervalEnd()).toBeNull();
+    h.advanceReal(5000); await h.clock.tickOnce();
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:30.000Z');
+  });
+  it('второй интервал после решения в обход часов: перерыв пишется к свежей операции, ошибки нет', async () => {
+    let stored = flowOperation();
+    const errors: unknown[] = [];
+    const join: NonNullable<CommandClockPort['join']> = async step => { stored = await step(stored); return stored; };
+    const h = harness({ port: { commit: async () => { throw new Error('Операция изменена другим процессом'); }, join }, onError: e => { errors.push(e); } });
+    h.clock.attachPaused();
+    h.clock.playUntil('2030-01-01T06:00:24.000Z');
+    h.advanceReal(1000); await h.clock.tickOnce();
+    expect(h.clock.intervalEnd()).toBeNull();
+    stored = { ...stored, journal: [...stored.journal, { ...stored.journal.at(-1)!, type: 'room', payload: { kind: 'decision' } } as typeof stored.journal[number]] };
+    const decisionFacts = stored.journal.length;
+    h.clock.playUntil('2030-01-01T06:00:48.000Z');
+    h.advanceReal(1000); await h.clock.tickOnce();
+    await Promise.resolve();
+    expect(errors).toEqual([]);
+    expect(stored.journal.length).toBeGreaterThan(decisionFacts);
+    expect(stored.journal.slice(decisionFacts - 1).some(f => f.type === 'room')).toBe(true);
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:48.000Z');
+  });
+  it('смена темпа: время не прыгает, дальше идёт с новой скоростью, темп записан в журнал', async () => {
+    const h = harness(); h.clock.start();
+    h.advanceReal(1000); await h.clock.tickOnce();
+    await h.clock.setTempo(6);
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:24.000Z');
+    expect(h.clock.state().clock.tempo).toBe(6);
+    expect(h.clock.state().journal.at(-1)).toMatchObject({ type: 'room', payload: { kind: 'tempo', tempo: 6 } });
+    h.advanceReal(1000); await h.clock.tickOnce();
+    expect(h.clock.state().clock.now).toBe('2030-01-01T06:00:30.000Z');
+    expect(h.running()).toBe(true);
+  });
 });
 
 describe('дрейф на длинном бою', () => {

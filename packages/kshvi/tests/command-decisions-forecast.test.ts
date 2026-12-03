@@ -52,8 +52,13 @@ describe('прогноз решения', () => {
 });
 
 describe('типовые варианты', () => {
-  it('у каждой открытой секции — три варианта своей области, собранные системой и с прогнозом', { timeout: 35_000 }, () => {
-    const state = ensureTypicalVariants(decisionOperation());
+  it('у каждой открытой секции — три варианта своей области, собранные системой; прогноз дополняется по одному за шаг', { timeout: 35_000 }, () => {
+    let state = ensureTypicalVariants(decisionOperation());
+    const waiting = () => Object.values(state.decisions).filter(item => item.assembledBy.userId === 'system:typical' && item.forecast === null).length;
+    const total = Object.values(state.decisions).filter(item => item.assembledBy.userId === 'system:typical').length;
+    expect(waiting()).toBeGreaterThan(0);
+    for (let i = 0; i < total && waiting() > 0; i += 1) state = ensureTypicalVariants(state);
+    expect(waiting()).toBe(0);
     const fires = state.sections.red!.find(item => item.id === 'sec:red:area:FIRES')!;
     expect(fires.decisionIds).toEqual(expect.arrayContaining(['artillery-fire-area', 'counter-battery', 'missile-strike-node'].map(id => typicalVariantId(fires.id, id))));
     const variant = state.decisions[typicalVariantId(fires.id, 'missile-strike-node')]!;

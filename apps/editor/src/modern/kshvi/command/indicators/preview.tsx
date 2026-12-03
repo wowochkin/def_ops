@@ -34,12 +34,8 @@ declare global {
 
 const PAGE_FROM_QUERY: Record<string, PageId> = {
   overview: 'OVERVIEW',
-  forces: 'FORCES',
-  fire: 'FIRE_SUPPLY',
-  'fire-supply': 'FIRE_SUPPLY',
-  sky: 'SKY_COMMS',
-  intel: 'INTEL_WEATHER',
-  plan: 'PLAN_STAFF',
+  situation: 'SITUATION',
+  tasks: 'TASKS',
 };
 
 function pageDigit(id: PageId): number {
@@ -120,7 +116,7 @@ function PreviewHost(): JSX.Element {
   const showBreak = params.get('break') === '1' || shot;
   const highlightId = params.get('highlight') ?? (shot ? 'personnel.strength' : null);
   const minutes = Math.min(75, Math.max(5, Number(params.get('minutes') ?? '75') || 75));
-  const pageKey = params.get('page') ?? (shot ? 'forces' : 'overview');
+  const pageKey = params.get('page') ?? 'overview';
   const initialPage = PAGE_FROM_QUERY[pageKey] ?? 'OVERVIEW';
 
   const feed = useMemo(() => {
@@ -182,6 +178,20 @@ function PreviewHost(): JSX.Element {
     }, 50);
     return () => clearTimeout(timer);
   }, [highlightId, send]);
+
+  // ?projection=<адрес JSON> — показать сохранённую проекцию настоящего учения вместо эталонной ленты.
+  const projectionUrl = params.get('projection');
+  const [loaded, setLoaded] = useState<SideProjection | null>(null);
+  useEffect(() => {
+    if (!projectionUrl) return;
+    void fetch(projectionUrl).then(response => response.json()).then((body: { projection?: SideProjection }) => {
+      setLoaded(body.projection ?? (body as unknown as SideProjection));
+    });
+  }, [projectionUrl]);
+  if (projectionUrl) {
+    if (!loaded) return <p>Загрузка проекции…</p>;
+    return <IndicatorsScreen projection={loaded} signals={signals} send={send} />;
+  }
 
   const projectionIndex = tickIndex % feed.projections.length;
   let projection = (feed.projections[projectionIndex] ?? feed.projections.at(-1)!) as unknown as SideProjection;

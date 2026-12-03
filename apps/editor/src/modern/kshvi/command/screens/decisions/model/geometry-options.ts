@@ -3,6 +3,13 @@ import type { DecisionGeometry, LonLat, SideProjection } from '@def-ops/kshvi/co
 
 export type GeometryOption = Readonly<{ id: string; label: string; geometry: DecisionGeometry }>;
 
+const CONTACT_KIND: Readonly<Record<string, string>> = {
+  COMMAND_POST: 'пункт управления',
+  SUPPLY: 'тыл',
+  COMBAT: 'войска',
+  UNKNOWN: 'не опознан',
+};
+
 const KM_PER_LAT_DEG = 111.32;
 const HALF_SIDE_KM = 5;
 const LINE_HALF_KM = 5;
@@ -52,7 +59,7 @@ export function geometryOptions(
   const pointSources: readonly Readonly<{ id: string; label: string; position: LonLat }>[] = [
     ...projection.contacts.map(contact => ({
       id: contact.id,
-      label: `Противник: ${contact.unitId}, сведения ${minutesAgo(projection.clock.now, contact.observedAt)} мин назад`,
+      label: `Противник (${CONTACT_KIND[contact.observedClass ?? 'UNKNOWN'] ?? 'не опознан'}), сведения ${minutesAgo(projection.clock.now, contact.observedAt)} мин назад`,
       position: contact.position,
     })),
     ...projection.ownUnits.map(unit => ({

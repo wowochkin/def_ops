@@ -114,8 +114,10 @@ export function pickTool(
   return null;
 }
 
-function openSectionForArea(view: SideProjection, area: ActionType['area']): string | null {
-  const section = view.sections.find(row => row.status === 'OPEN' && row.area === area);
+function openSectionForArea(view: SideProjection, area: ActionType['area'], directionId: string | null = null): string | null {
+  const open = view.sections.filter(row => row.status === 'OPEN' && row.area === area);
+  // Решение по направлению идёт в секцию направления своих частей, чтобы не снять чужой приказ.
+  const section = open.find(row => directionId !== null && row.directionId === directionId) ?? open[0];
   return section?.id ?? null;
 }
 
@@ -149,12 +151,11 @@ export function assembleAgentCommand(
   }>,
 ): Extract<DecisionCommand, { type: 'assemble' }> | null {
   const actionType = resolveActionType(input.slot);
-  const sectionId = openSectionForArea(view, actionType.area);
-  if (!sectionId) return null;
-
   const selected = input.unitIds
     .map(id => view.ownUnits.find(unit => unit.id === id))
     .filter((unit): unit is CommandUnit => unit !== undefined);
+  const sectionId = openSectionForArea(view, actionType.area, selected[0]?.directionId ?? null);
+  if (!sectionId) return null;
 
   const position = input.target.target.position;
   const radiusKm = COMMAND_AGENTS.deception.radiusKm;

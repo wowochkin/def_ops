@@ -3,12 +3,13 @@ import type { IndicatorHistory, SideProjection } from '@def-ops/kshvi/command';
 import type { CommandBusMsg } from '../command-bus';
 import type { RoomSignals } from '../room-signals';
 import { BreakStrip } from '../indicators/BreakStrip';
-import { IndicatorOverview } from '../indicators/IndicatorOverview';
+import { Dashboard, DashboardDetail } from '../indicators/Dashboard';
+import type { DashboardTileId } from '../indicators/dashboard-model';
+import { SituationPage, TasksPage } from '../indicators/SituationPages';
 import { buildIndicatorViews, type IndicatorView } from '../indicators/indicator-model';
 import { formatCommandClock } from './screen-common';
 import { PAGES, PageTabs, type PageId } from '../indicators/PageTabs';
 import { StageScaler } from '../indicators/StageScaler';
-import { ThemePage } from '../indicators/ThemePage';
 import { useFrameProjection } from '../indicators/use-frame-projection';
 import { useIndicatorHistory } from '../indicators/use-indicator-history';
 import '../indicators/indicators.css';
@@ -42,12 +43,7 @@ function pageBadges(
     Readonly<{ breaks: number; highlighted: number }>
   >;
   for (const page of PAGES) {
-    if (page.id === 'OVERVIEW') continue;
-    const slice = views.filter(view => page.groups.includes(view.group));
-    badges[page.id] = {
-      breaks: slice.filter(view => view.status === 'BREAK').length,
-      highlighted: slice.filter(view => highlighted.has(view.id)).length,
-    };
+    if (page.id !== 'OVERVIEW') badges[page.id] = { breaks: 0, highlighted: 0 };
   }
   return badges;
 }
@@ -67,6 +63,8 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
   const previousViews = useRef<Map<string, IndicatorView> | null>(null);
   const breakTimers = useRef(new Map<string, number>());
   const [activePage, setActivePage] = useState<PageId>('OVERVIEW');
+  const [openTile, setOpenTile] = useState<DashboardTileId | null>(null);
+  const closeTile = useCallback(() => setOpenTile(null), []);
   const [flashBroke, setFlashBroke] = useState<ReadonlySet<string>>(() => new Set());
 
   const views = useMemo(() => {
@@ -107,12 +105,19 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
     breakTimers.current.clear();
   }, []);
 
+  /** Показатели, по которым модель хоть раз дала значение. Остальные на экран не выводятся. */
+  const everKnown = useRef(new Set<string>());
   const displayViews = useMemo(
-    () => views.map(view => ({
-      ...view,
-      highlighted: highlighted.has(view.id),
-      justBroke: view.justBroke || flashBroke.has(view.id),
-    })),
+    () => views
+      .filter(view => {
+        if (view.value !== null) everKnown.current.add(view.id);
+        return everKnown.current.has(view.id);
+      })
+      .map(view => ({
+        ...view,
+        highlighted: highlighted.has(view.id),
+        justBroke: view.justBroke || flashBroke.has(view.id),
+      })),
     [views, highlighted, flashBroke],
   );
 
@@ -123,7 +128,10 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
 
   const badges = useMemo(() => pageBadges(displayViews, highlighted), [displayViews, highlighted]);
 
-  const selectPage = useCallback((id: PageId) => setActivePage(id), []);
+  const selectPage = useCallback((id: PageId) => {
+    setActivePage(id);
+    setOpenTile(null);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -132,7 +140,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (target instanceof HTMLElement && target.isContentEditable) return;
 
-      const digit = /^Digit([1-6])$/.exec(e.code);
+      const digit = /^Digit([1-3])$/.exec(e.code);
       if (digit) {
         e.preventDefault();
         setActivePage(PAGES[Number(digit[1]) - 1]!.id);
@@ -168,17 +176,21 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
           highlightedViews={highlightedViews}
         />
         <div className="indicators-screen__body">
-          {activePage === 'OVERVIEW' ? (
-            <IndicatorOverview views={displayViews} />
-          ) : (
-            <ThemePage
-              page={activePage}
+          {activePage === 'OVERVIEW' && openTile === null && (
+            <Dashboard views={displayViews} history={history} onOpen={setOpenTile} />
+          )}
+          {activePage === 'OVERVIEW' && openTile !== null && (
+            <DashboardDetail
+              tileId={openTile}
               views={displayViews}
               projection={stableProjection}
               history={history}
               highlighted={highlighted}
+              onBack={closeTile}
             />
           )}
+          {activePage === 'SITUATION' && <SituationPage projection={stableProjection} views={displayViews} />}
+          {activePage === 'TASKS' && <TasksPage projection={stableProjection} />}
         </div>
       </StageScaler>
     </section>

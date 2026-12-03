@@ -8,9 +8,9 @@ function geometrySummary(
   geometry: ConstructorState['geometry'],
   options: readonly GeometryOption[],
 ): string {
-  if (geometry === null) return 'Цель не выбрана';
+  if (geometry === null) return 'Цель пока не выбрана';
   const match = options.find(item => JSON.stringify(item.geometry) === JSON.stringify(geometry));
-  return match?.label ?? 'Выбранный объект';
+  return `Выбрано: ${match?.label ?? 'указано на карте'}`;
 }
 
 export function TargetStep(props: {
@@ -47,18 +47,26 @@ export function TargetStep(props: {
         Указать на карте (экран 2)
       </button>
       {props.state.picking && (
-        <p className="kshvi-dec-section-warn">Ожидание указания на экране 2…</p>
+        <p className="kshvi-dec-section-warn">Ждём указания на экране 2: щёлкните цель на карте и нажмите там «Готово».</p>
       )}
-      {props.state.picking && fallback.length > 0 && (
-        <ul className="kshvi-dec-section-list">
-          {fallback.map(option => (
-            <li key={option.id}>
-              <button type="button" className="kshvi-dec-chip" onClick={() => pickFallback(option)}>
-                {option.label}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {fallback.length > 0 && (
+        <>
+          <p className="kshvi-dec-section-meta">Или выберите из известного:</p>
+          <ul className="kshvi-dec-section-list">
+            {fallback.map(option => (
+              <li key={option.id}>
+                <button
+                  type="button"
+                  className="kshvi-dec-chip"
+                  aria-pressed={JSON.stringify(option.geometry) === JSON.stringify(props.state.geometry)}
+                  onClick={() => pickFallback(option)}
+                >
+                  {option.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <p className="kshvi-dec-section-meta">{summary}</p>
       {props.state.geometry && (

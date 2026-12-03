@@ -18,10 +18,42 @@ export function permissiveBounds(sideId: string, area: StaffAreaId): AreaBounds 
 }
 
 export function agentSides(state: OperationState): readonly string[] {
-  const control = state.sideControl ?? {};
-  return Object.keys(control)
-    .filter(sideId => control[sideId] === 'AGENT')
-    .sort((a, b) => a.localeCompare(b));
+  // Агент ведёт и сторону компьютера, и сторону игрока: игрок командует поверх его решений.
+  return Object.keys(state.agents ?? {}).sort((a, b) => a.localeCompare(b));
+}
+
+function seedSideAgent(state: OperationState, sideId: string, boldness: AgentSideMemory['boldness']): OperationState {
+  const memory: AgentSideMemory = {
+    sideId,
+    boldness,
+    cycleIndex: 0,
+    nextCycleAt: state.clock.startAt,
+    lastCheckpointIndex: 0,
+    pressure: 0,
+    lastOwnLosses: 0,
+    focusTargetId: null,
+    activeDecisionIds: [],
+    decoyDecisionIds: [],
+  };
+  const actor = { userId: `agent:${sideId}`, role: 'AGENT' as const, sideId, area: null };
+  let next = state;
+  for (const area of STAFF_AREAS) {
+    // Границы, уже заданные командующим, агент не расширяет.
+    if ((next.areaBounds[sideId] ?? []).some(item => item.area === area)) continue;
+    next = applyDecisionCommand(next, { type: 'setBounds', bounds: permissiveBounds(sideId, area) }, actor);
+  }
+  return { ...next, agents: { ...next.agents, [sideId]: memory } };
+}
+
+/** Сеанс против компьютера, начатый до появления агента на стороне игрока: дополняет недостающих агентов. */
+export function ensureSideAgents(state: OperationState): OperationState {
+  if (state.mode !== 'TEAM_VS_COMPUTER') return state;
+  let next = state;
+  for (const side of state.scenario.sides) {
+    if (next.agents?.[side.sideId]) continue;
+    next = seedSideAgent(next, side.sideId, side.agentBoldness);
+  }
+  return next;
 }
 
 export function resolvePlayerSide(scenario: CommandScenario, participantSideId: string | null): string {
@@ -53,27 +85,10 @@ export function seedAgentControl(state: OperationState, playerSideId?: string): 
   }
 
   let next: OperationState = { ...state, sideControl, agents: {} };
-  const agents: Record<string, AgentSideMemory> = {};
-
+  // Против компьютера агент ведёт обе стороны; в игре двух команд агентов нет.
   for (const side of scenario.sides) {
-    if (sideControl[side.sideId] !== 'AGENT') continue;
-    agents[side.sideId] = {
-      sideId: side.sideId,
-      boldness: side.agentBoldness,
-      cycleIndex: 0,
-      nextCycleAt: state.clock.startAt,
-      lastCheckpointIndex: 0,
-      pressure: 0,
-      lastOwnLosses: 0,
-      focusTargetId: null,
-      activeDecisionIds: [],
-      decoyDecisionIds: [],
-    };
-    const actor = { userId: `agent:${side.sideId}`, role: 'AGENT' as const, sideId: side.sideId, area: null };
-    for (const area of STAFF_AREAS) {
-      next = applyDecisionCommand(next, { type: 'setBounds', bounds: permissiveBounds(side.sideId, area) }, actor);
-    }
+    if (mode !== 'TEAM_VS_COMPUTER' && sideControl[side.sideId] !== 'AGENT') continue;
+    next = seedSideAgent(next, side.sideId, side.agentBoldness);
   }
-
-  return { ...next, agents };
+  return next;
 }

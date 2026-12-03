@@ -6,7 +6,7 @@ import type { IndicatorView } from './indicator-model';
 import { useRenderProbe } from './render-probe';
 import { STATUS_LABELS, StatusMark } from './StatusMark';
 
-export type TileDensity = 'compact' | 'large';
+export type TileDensity = 'compact' | 'large' | 'row';
 
 function TrendArrow(props: Readonly<{ trend: TrendDirection | null }>): JSX.Element | null {
   if (!props.trend) return null;
@@ -42,7 +42,7 @@ function IndicatorTileView(props: Readonly<{ view: IndicatorView; density: TileD
   const statusLabel = STATUS_LABELS[view.status];
   const valuePart = formatQuantity(view.value, view.unit);
   const ariaLabel = `${view.title}: ${valuePart}, ${statusLabel}`;
-  const valueSize = density === 'compact' ? 26 : 52;
+  const valueSize = density === 'large' ? 34 : 26;
 
   return (
     <article

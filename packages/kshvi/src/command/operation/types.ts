@@ -11,6 +11,8 @@ export type CommandUnit = Readonly<{
   id: string; sideId: string; echelon: Echelon; parentId: string | null; directionId: string | null;
   name: string; service: 'GROUND' | 'AIR' | 'AIR_DEFENSE' | 'MISSILE' | 'ARTILLERY' | 'DRONES' | 'EW' | 'SPECIAL' | 'NAVY' | 'LOGISTICS' | 'ENGINEERS' | 'SIGNALS' | 'PROTECTION';
   position: LonLat; route: readonly LonLat[] | null; speedKmh: number | null;
+  /** Положение к началу операции: от него карта сдвигает знаки части с листа. */
+  origin?: LonLat;
   personnel: Readonly<{ strength: number; authorized: number; killed: number; wounded: number }>;
   equipment: Readonly<Record<string, Readonly<{ ready: number; damaged: number; destroyed: number }>>>;
   stocks: Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>;
@@ -117,6 +119,8 @@ export type OperationState = Readonly<{
   agents?: Readonly<Record<string, AgentSideMemory>>;
   /** Участник без стороны в роли: один раз выбранная сторона сеанса, userId → sideId. */
   participantSides?: Readonly<Record<string, string>>;
+  /** Просчёт вперёд (прогноз): случайные автономные события в нём не разыгрываются. */
+  lookAhead?: true;
 }>;
 
 export type Rng = Readonly<{ next(purpose: string): number; state(): Readonly<{ seed: string; counter: number }> }>;

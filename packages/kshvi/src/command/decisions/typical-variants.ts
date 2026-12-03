@@ -2,7 +2,7 @@ import type { StaffAreaId } from '../command-scenario';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { actionTypeById, AREA_SERVICES, AREA_TYPICAL_ACTION_IDS } from './action-types';
 import { getAreaBounds, resourceAvailable } from './bounds';
-import { evaluateDecision } from './evaluate';
+import { evaluateDecision, evaluateDecisionWithoutForecast } from './evaluate';
 import { isForecastRunning } from './forecast';
 import { centroid } from './geo';
 import { DECISION_RULES } from './rules';
@@ -120,7 +120,7 @@ function buildTypicalVariant(
     escalationReasons: [],
     acceptedBy: null,
   };
-  return evaluateDecision(state, draft);
+  return evaluateDecisionWithoutForecast(state, draft);
 }
 
 export function ensureTypicalVariants(state: OperationState): OperationState {
@@ -133,6 +133,8 @@ export function ensureTypicalVariants(state: OperationState): OperationState {
   for (const sections of Object.values(state.sections)) {
     for (const section of sections) {
       if (section.status !== 'OPEN') continue;
+      // Стороне, которую ведут агенты, подсказки из типовых вариантов не нужны.
+      if (state.sideControl?.[section.sideId] === 'AGENT') continue;
       const actionIds = AREA_TYPICAL_ACTION_IDS[section.area as StaffAreaId] ?? [];
       for (const actionTypeId of actionIds.slice(0, perSection)) {
         const id = typicalVariantId(section.id, actionTypeId);
@@ -141,6 +143,19 @@ export function ensureTypicalVariants(state: OperationState): OperationState {
         decisions = { ...decisions, [id]: evaluated };
       }
     }
+  }
+
+  // Прогноз типовым вариантам дополняется понемногу, по порядку идентификаторов: просчёт вперёд дорог.
+  const openSectionIds = new Set(
+    Object.values(state.sections).flat().filter(section => section.status === 'OPEN').map(section => section.id),
+  );
+  const waiting = Object.values(decisions)
+    .filter(item => item.assembledBy.userId === TYPICAL_VARIANT_USER
+      && item.status === 'DRAFT' && item.forecast === null && openSectionIds.has(item.sectionId))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .slice(0, DECISION_RULES.variants.forecastsPerStep);
+  for (const item of waiting) {
+    decisions = { ...decisions, [item.id]: evaluateDecision({ ...state, decisions }, item) };
   }
 
   const sectionsOut: Record<string, DecisionSection[]> = {};

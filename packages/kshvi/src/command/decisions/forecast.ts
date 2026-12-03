@@ -172,8 +172,9 @@ export function forecastDecision(
     const bounds = getAreaBounds(state, decision.sideId, area);
     const horizon = Math.min(bounds.maxHorizonMinutes, DECISION_RULES.forecast.maxHorizonMinutes);
 
-    const base = simulateAhead(state, horizon);
-    const withDecision = simulateAhead(state, horizon, [{ ...decision, status: 'ACCEPTED' }]);
+    const step = DECISION_RULES.forecast.stepMinutes;
+    const base = simulateAhead(state, horizon, undefined, step);
+    const withDecision = simulateAhead(state, horizon, [{ ...decision, status: 'ACCEPTED' }], step);
 
     const lossesPersonnel = Math.max(
       0,

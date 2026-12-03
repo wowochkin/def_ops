@@ -10,7 +10,7 @@ export const COMMAND_AGENTS = {
   pressure: {
     gainPerHour: { CAUTIOUS: 0.25, BOLD: 0.4, RECKLESS: 0.7 },
     lossRelief: 1.5,
-    blowThreshold: { CAUTIOUS: 0.8, BOLD: 0.6, RECKLESS: 0.35 },
+    blowThreshold: { CAUTIOUS: 0.4, BOLD: 0.25, RECKLESS: 0.15 },
     afterBlowCarry: 0.4,
   },
   budget: {
@@ -55,10 +55,12 @@ export const COMMAND_AGENTS = {
     confidence: { SATURATED: 0.8, HIGH: 0.6, LOW: 0.4 },
   },
   engine: { fuelReferenceKm: 300, strengthCap: 2 },
+  tasks: { areaRadiusKm: 5, orderAttempts: 3, developStepKm: 20, developStages: 6 },
 } as const;
 
 export const AGENT_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof COMMAND_AGENTS, 'assumptionId'>>> = {
   'kshvi-agents-cycle': 'cycle',
+  'kshvi-agents-tasks': 'tasks',
   'kshvi-agents-pressure': 'pressure',
   'kshvi-agents-budget': 'budget',
   'kshvi-agents-targets': 'targets',

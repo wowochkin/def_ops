@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COMMAND_INDICATORS } from '@def-ops/kshvi/command';
 import { BreakStrip } from '../src/modern/kshvi/command/indicators/BreakStrip';
-import { GROUP_COLORS, IndicatorOverview } from '../src/modern/kshvi/command/indicators/IndicatorOverview';
+import { GROUP_COLORS, IndicatorOverview, resetOverviewState } from '../src/modern/kshvi/command/indicators/IndicatorOverview';
 import { IndicatorTile } from '../src/modern/kshvi/command/indicators/IndicatorTile';
 import type { IndicatorView } from '../src/modern/kshvi/command/indicators/indicator-model';
 import { PAGES, PageTabs } from '../src/modern/kshvi/command/indicators/PageTabs';
@@ -92,7 +92,11 @@ describe('плитки и обзор', () => {
       unit: item.unit,
       valueText: String(100 + index),
     }));
-    const { container } = render(<IndicatorOverview views={views} />);
+    resetOverviewState();
+    const { container, getByRole } = render(<IndicatorOverview views={views} />);
+    // Раздел без срывов свёрнут: видны два первых показателя и кнопка «ещё N».
+    expect(container.querySelectorAll('[data-indicator-id]').length).toBeLessThan(5);
+    fireEvent.click(getByRole('button', { name: 'Развернуть все' }));
     const tiles = container.querySelectorAll('[data-indicator-id]');
     expect(tiles.length).toBe(5);
     const ids = [...tiles].map(tile => tile.getAttribute('data-indicator-id'));
@@ -131,11 +135,8 @@ describe('плитки и обзор', () => {
   it('вкладки: бейдж срыва и подсветки на листе, активная вкладка помечена aria-current', () => {
     const badges = {
       OVERVIEW: { breaks: 2, highlighted: 1 },
-      FORCES: { breaks: 0, highlighted: 0 },
-      FIRE_SUPPLY: { breaks: 0, highlighted: 0 },
-      SKY_COMMS: { breaks: 0, highlighted: 0 },
-      INTEL_WEATHER: { breaks: 0, highlighted: 0 },
-      PLAN_STAFF: { breaks: 0, highlighted: 0 },
+      SITUATION: { breaks: 0, highlighted: 0 },
+      TASKS: { breaks: 0, highlighted: 0 },
     };
     const { container } = render(
       <PageTabs pages={PAGES} active="OVERVIEW" badges={badges} onSelect={() => undefined} />,

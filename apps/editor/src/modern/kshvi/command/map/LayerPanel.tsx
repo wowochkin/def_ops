@@ -1,9 +1,11 @@
 import type { JSX } from 'react';
-import { useRef } from 'react';
-import type { MapWeatherField } from '../../../weather-layer';
-import type { OperationLayerId, LayerVisibility } from './operation-layers';
-import { OPERATION_LAYERS } from './operation-layers';
-import { WEATHER_FIELDS } from './weather-frame';
+import { useRef, useState } from 'react';
+import { mapWeatherFields, type MapWeatherField } from '../../../weather-layer';
+import { weatherFieldLabels } from '../../../environment-api';
+import type { LayerCounts, LayerVisibility, OperationLayerId } from './operation-layers';
+import { LAYER_GROUP_LABELS, OPERATION_LAYERS } from './operation-layers';
+
+const GROUPS = ['FORCES', 'SKY', 'GROUND', 'ENVIRONMENT'] as const;
 
 export function LayerPanel(props: Readonly<{
   visibility: LayerVisibility;
@@ -11,8 +13,11 @@ export function LayerPanel(props: Readonly<{
   weatherField: MapWeatherField;
   onWeatherField(field: MapWeatherField): void;
   onFitSheet(): void;
+  /** Сколько объектов на слое сейчас; 0 — слой пуст, переключатель помечен «нет данных». */
+  counts?: LayerCounts;
 }>): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(true);
 
   return (
     <div
@@ -22,36 +27,57 @@ export function LayerPanel(props: Readonly<{
       aria-label="Слои карты"
       tabIndex={-1}
     >
-      <p className="kshvi-opmap-layers__title">Слои</p>
-      <ul className="kshvi-opmap-layers__list">
-        {OPERATION_LAYERS.map(layer => (
-          <li key={layer.id}>
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={props.visibility[layer.id] ? 'true' : 'false'}
-              className="kshvi-opmap-layers__toggle"
-              onClick={() => props.onToggle(layer.id)}
-            >
-              {layer.label}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <fieldset className="kshvi-opmap-layers__weather">
-        <legend>Поле погоды</legend>
-        {WEATHER_FIELDS.map(field => (
-          <label key={field.id} className="kshvi-opmap-layers__radio">
-            <input
-              type="radio"
-              name="map-weather-field"
-              checked={props.weatherField === field.id}
-              onChange={() => props.onWeatherField(field.id)}
-            />
-            {field.label}
-          </label>
-        ))}
-      </fieldset>
+      <button
+        type="button"
+        className="kshvi-opmap-layers__title"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
+        Слои {open ? '▾' : '▸'}
+      </button>
+      {open && GROUPS.map(group => (
+        <div key={group} className="kshvi-opmap-layers__group">
+          <p className="kshvi-opmap-layers__group-title">{LAYER_GROUP_LABELS[group]}</p>
+          <ul className="kshvi-opmap-layers__list">
+            {OPERATION_LAYERS.filter(layer => layer.group === group).map(layer => {
+              const count = props.counts?.[layer.id];
+              const empty = count === 0;
+              return (
+                <li key={layer.id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={props.visibility[layer.id] ? 'true' : 'false'}
+                    aria-label={layer.label}
+                    className="kshvi-opmap-layers__toggle"
+                    data-empty={empty ? 'true' : undefined}
+                    title={empty ? 'Сейчас на этом слое нет данных' : undefined}
+                    onClick={() => props.onToggle(layer.id)}
+                  >
+                    <span>{layer.label}</span>
+                    {count !== undefined && (
+                      <span className="kshvi-opmap-layers__count">{empty ? 'нет данных' : count}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {group === 'ENVIRONMENT' && (
+            <label className="kshvi-opmap-layers__weather">
+              Поле погоды
+              <select
+                value={props.weatherField}
+                onChange={event => props.onWeatherField(event.currentTarget.value as MapWeatherField)}
+              >
+                {mapWeatherFields.map(field => (
+                  <option key={field} value={field}>{weatherFieldLabels[field] ?? field}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      ))}
       <button type="button" className="kshvi-opmap-layers__fit" onClick={props.onFitSheet}>
         Весь лист
       </button>

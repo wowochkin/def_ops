@@ -2,12 +2,12 @@ import type { CommandUnit, DecisionGeometry } from '@def-ops/kshvi/command';
 import type { ConstructorStep } from './model/constructor-state';
 
 export const CONSTRUCTOR_STEP_LABELS: Readonly<Record<ConstructorStep, string>> = {
-  ACTION: 'Что',
-  FORCES: 'Кем',
-  TARGET: 'Куда',
-  TIMING: 'Когда',
-  RESOURCE: 'Сколько',
-  REVIEW: 'Итог',
+  ACTION: 'Что делать',
+  FORCES: 'Какими силами',
+  TARGET: 'Где',
+  TIMING: 'Когда и сколько',
+  RESOURCE: 'Расход',
+  REVIEW: 'Риск и итог',
 };
 
 const TARGET_KIND_RU: Readonly<Record<NonNullable<DecisionGeometry['kind']>, string>> = {

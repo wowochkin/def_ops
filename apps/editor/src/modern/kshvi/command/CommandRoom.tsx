@@ -11,6 +11,7 @@ import {
   type CommandWindows,
   type WindowSyncStatus,
 } from './command-windows';
+import { ScreenSetup } from './ScreenSetup';
 import './command-room.css';
 import { applyRoomHotkey, useRoomHotkeys } from './hotkeys';
 import { assignAreasCommands, commandActorOf, roomAssignmentFromAreas } from './room-access';
@@ -23,10 +24,41 @@ import type { RoomAreaAssignment, ScreenNumber } from './room-types';
 import { useSideProjection } from './useSideProjection';
 import { DebriefGate } from './debrief/DebriefGate';
 import { IndicatorsScreen } from './screens/IndicatorsScreen';
+import { OperationMapScreen } from './screens/OperationMapScreen';
+import { DecisionsScreen } from './screens/DecisionsScreen';
+import { ScreenGuard } from './ScreenGuard';
+import { formatClockTime } from './screens/decisions/constructor-labels';
+import type { CommandPace, CommandPaceInput } from '../kshvi-api';
 import { RoomStatusBar } from './RoomStatusBar';
 import { AudioToggle } from './audio/AudioToggle';
 import { CommandAudioProvider } from './audio/CommandAudioProvider';
 import { commandWindowHookAttrs } from './command-window-hooks';
+
+/** Темп — оперативных минут за реальную минуту. */
+const PACE_OPTIONS: readonly Readonly<{ tempo: number; label: string }>[] = [
+  { tempo: 6, label: '1 мин за 10 с' },
+  { tempo: 60, label: '1 мин за секунду' },
+  { tempo: 300, label: '5 мин за секунду' },
+  { tempo: 600, label: '10 мин за секунду' },
+  { tempo: 1800, label: '30 мин за секунду' },
+  { tempo: 3600, label: '1 ч за секунду' },
+];
+
+const INTERVAL_MIN_TEMPO = 1800;
+
+const INTERVAL_OPTIONS: readonly Readonly<{ minutes: number; label: string }>[] = [
+  { minutes: 60, label: '1 час' },
+  { minutes: 180, label: '3 часа' },
+  { minutes: 360, label: '6 часов' },
+  { minutes: 720, label: '12 часов' },
+  { minutes: 1440, label: 'сутки' },
+];
+
+const SCREEN_TITLES: Record<ScreenNumber, string> = {
+  1: 'Показатели',
+  2: 'Карта',
+  3: 'Решения',
+};
 
 export function CommandRoom(
   props: Readonly<{
@@ -69,7 +101,7 @@ export function CommandRoom(
     [props.authorities, props.role, props.sideId, props.userId],
   );
 
-  const { projection, link } = useSideProjection(props.session.id, props.sideId, feedDeps);
+  const { projection, link, receivedAt } = useSideProjection(props.session.id, props.sideId, feedDeps);
 
   const serverAssignment = useMemo(
     () => roomAssignmentFromAreas(projection?.areaAssignments),
@@ -92,6 +124,39 @@ export function CommandRoom(
     3: 'ABSENT',
   });
   const [inSync, setInSync] = useState(false);
+  /** Комната занимает всё окно приложения; «Свернуть» возвращает её в раздел. */
+  const [full, setFull] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  /** Экран, показанный в этом окне, и экраны, которые здесь уже открывали (остаются собранными). */
+  const [shown, setShown] = useState<ScreenNumber>(1);
+  const [visited, setVisited] = useState<ReadonlySet<ScreenNumber>>(() => new Set([1]));
+  const statusesRef = useRef(statuses);
+  statusesRef.current = statuses;
+  const inlineMapRef = useRef<{ resize?: () => void } | null>(null);
+  const localSubs = useRef(new Set<(m: CommandBusMsg) => void>());
+  /** Экран открыт отдельным окном и отвечает — здесь его не дублируем. */
+  const detached = useCallback((screen: ScreenNumber) => {
+    const status = statusesRef.current[screen];
+    return screen !== 1 && (status === 'OK' || status === 'LAG');
+  }, []);
+  const showScreen = useCallback((screen: ScreenNumber) => {
+    if (detached(screen)) return;
+    setShown(screen);
+    setVisited((prev) => {
+      // Экран 3 просит указать на карте — карта должна быть собрана заранее.
+      const need: ScreenNumber[] = screen === 3 && !detached(2) ? [3, 2] : [screen];
+      if (need.every((n) => prev.has(n))) return prev;
+      return new Set([...prev, ...need]);
+    });
+  }, [detached]);
+  /** Указание на карте в одном окне: показать карту, после ответа вернуться к решениям. */
+  const followPick = useCallback((msg: CommandBusMsg) => {
+    if (msg.type === 'pickOnMap') showScreen(2);
+    if (msg.type === 'picked' || msg.type === 'pickCancelled') {
+      setShown((current) => (current === 2 && !detached(3) ? 3 : current));
+    }
+  }, [detached, showScreen]);
   const windowsRef = useRef(signals.windows);
   windowsRef.current = signals.windows;
 
@@ -113,9 +178,30 @@ export function CommandRoom(
       if (msg.type === 'assignment') commitAssignment(msg.assignment);
       if (msg.type === 'focusScreen' && msg.screen === 1) window.focus();
       setSignals((state) => roomSignalsReducer(state, msg));
+      for (const f of [...localSubs.current]) f(msg);
     },
     [bus, commitAssignment],
   );
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const followPickRef = useRef(followPick);
+  followPickRef.current = followPick;
+  /** Шина экранов, собранных в этом же окне: слышат и друг друга, и отдельные окна. */
+  const inlineBus = useMemo<CommandBus>(() => ({
+    send: (m) => {
+      sendRef.current(m);
+      followPickRef.current(m);
+    },
+    on: (f) => {
+      localSubs.current.add(f);
+      const off = bus.on(f);
+      return () => {
+        localSubs.current.delete(f);
+        off();
+      };
+    },
+    close: () => {},
+  }), [bus]);
 
   useEffect(() => {
     return bus.on((msg) => {
@@ -126,12 +212,14 @@ export function CommandRoom(
         return;
       }
       if (msg.type === 'focusScreen') {
-        void windows.focus(msg.screen);
+        if (msg.screen === 1 || detached(msg.screen)) void windows.focus(msg.screen);
+        showScreen(msg.screen);
       }
+      followPick(msg);
       if (msg.type === 'assignment') commitAssignment(msg.assignment);
       setSignals((state) => roomSignalsReducer(state, msg));
     });
-  }, [assignment, bus, commitAssignment, windows]);
+  }, [assignment, bus, commitAssignment, detached, followPick, showScreen, windows]);
 
   useEffect(() => {
     if (!projection) return;
@@ -208,10 +296,22 @@ export function CommandRoom(
 
   const focusWindow = useCallback(
     (screen: ScreenNumber) => {
-      void windows.focus(screen);
+      if (screen === 1 || detached(screen)) void windows.focus(screen);
+      showScreen(screen);
     },
-    [windows],
+    [detached, showScreen, windows],
   );
+
+  useEffect(() => {
+    if (shown === 1) return;
+    if (detached(shown)) {
+      setShown(1);
+      return;
+    }
+    if (shown !== 2) return;
+    const id = requestAnimationFrame(() => inlineMapRef.current?.resize?.());
+    return () => cancelAnimationFrame(id);
+  }, [detached, shown, statuses]);
 
   const onHotkey = useCallback(
     (hotkey: Parameters<typeof applyRoomHotkey>[0]) => {
@@ -226,21 +326,20 @@ export function CommandRoom(
 
   useRoomHotkeys(onHotkey);
 
-  const openScreens = () => {
-    void windows.open([2, 3], {
+  const [windowsNotice, setWindowsNotice] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const openWindows = (screens: readonly (2 | 3)[]) => {
+    setWindowsNotice(null);
+    Promise.resolve(windows.open(screens, {
       exerciseId: props.exerciseId,
       sessionId: props.session.id,
       sideId: props.sideId,
+    })).catch((error: unknown) => {
+      setWindowsNotice(error instanceof Error ? error.message : 'Не удалось раскрыть экраны');
     });
   };
-
-  const openScreenAgain = (screen: 2 | 3) => {
-    void windows.open([screen], {
-      exerciseId: props.exerciseId,
-      sessionId: props.session.id,
-      sideId: props.sideId,
-    });
-  };
+  const openScreens = () => openWindows([2, 3]);
+  const openScreenAgain = (screen: 2 | 3) => openWindows([screen]);
 
   const mode = projection?.mode ?? props.session.commandMode ?? 'TEAM_VS_COMPUTER';
   const roomView = useCommandRoomView(windowRef, mode, actor, assignment, bus, props.client);
@@ -258,15 +357,67 @@ export function CommandRoom(
     [props.client, props.exerciseId, props.session.id, props.sideId],
   );
 
+  /** Темп, пауза и идущий интервал: как сервер ответил в последний раз; `null` — ещё не спрашивали. */
+  const [pace, setPace] = useState<CommandPace | null>(null);
+  const [paceError, setPaceError] = useState<string | null>(null);
+  const [intervalMinutes, setIntervalMinutes] = useState(720);
+  const running = projection?.status === 'RUNNING' && link !== 'COMPLETED';
+  useEffect(() => {
+    const read = props.client.commandPace?.bind(props.client);
+    if (!running || !read) return;
+    let cancelled = false;
+    const poll = () => {
+      Promise.resolve(read(props.exerciseId, props.session.id))
+        .then(next => { if (next && !cancelled) setPace(next); })
+        .catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 1500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [props.client, props.exerciseId, props.session.id, running]);
+
+  const startOperation = () => {
+    setStarting(true);
+    setStartError(null);
+    // Операция начинается на паузе: командующий собирает решения и сам проигрывает интервал.
+    Promise.resolve(props.client.startCommandOperation?.(props.exerciseId, props.session.id, { paused: true }))
+      .then(() => props.client.commandPace?.(props.exerciseId, props.session.id))
+      .then(next => { if (next) setPace(next); })
+      .catch((error: unknown) => setStartError(error instanceof Error ? error.message : 'Не удалось начать операцию'))
+      .finally(() => setStarting(false));
+  };
+  const clockCreated = pace !== null && pace.tempo !== null;
+  const notStarted = running && projection.clock.tick === 0 && !clockCreated;
+  const started = running && !notStarted;
+  const paused = pace?.paused ?? false;
+  const playingUntil = pace?.playingUntil ?? null;
+
+  const changePace = (input: CommandPaceInput) => {
+    setPaceError(null);
+    Promise.resolve(props.client.setCommandPace?.(props.exerciseId, props.session.id, input))
+      .then(next => { if (next) setPace(next); })
+      .catch((error: unknown) => setPaceError(error instanceof Error ? error.message : 'Не удалось сменить темп'));
+  };
+  const tempo = projection?.clock.tempo ?? null;
+  const playInterval = () => {
+    // Интервал проигрывается быстро: не медленнее 30 оперативных минут за секунду.
+    const fast = Math.max(tempo ?? 0, INTERVAL_MIN_TEMPO);
+    changePace({ ...(fast !== tempo ? { tempo: fast } : {}), playMinutes: intervalMinutes });
+  };
+
   const screenProps = projection
     ? { projection, signals, send, loadHistory }
     : null;
+  const inline = (screen: 2 | 3) => visited.has(screen) && !detached(screen);
+  const registerInlineMap = useCallback((map: { resize?: () => void }) => {
+    inlineMapRef.current = map;
+  }, []);
 
   return (
     <CommandAudioProvider projection={projection}>
       <CommandRoomProvider view={view}>
         <div
-          className="command-room"
+          className={full ? 'command-room command-room--full' : 'command-room'}
           data-focused-area={signals.focusedArea}
           data-open-draft={signals.openDraftId ?? ''}
           {...commandWindowHookAttrs(1, projection, { completed: link === 'COMPLETED' })}
@@ -278,8 +429,76 @@ export function CommandRoom(
                 {COMMAND_MODE_LABELS[mode]} · сторона {props.sideTitle ?? props.sideId}
               </p>
             </div>
+            <span className="command-room__lenses" role="group" aria-label="Экраны комнаты">
+              {([1, 2, 3] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={shown === n}
+                  title={detached(n) ? 'Открыт отдельным окном' : SCREEN_TITLES[n]}
+                  onClick={() => focusWindow(n)}
+                >
+                  {n} · {SCREEN_TITLES[n]}
+                </button>
+              ))}
+            </span>
+            {started && tempo !== null && (
+              <span className="command-room__pace" role="group" aria-label="Ход операции">
+                <select
+                  aria-label="Интервал"
+                  value={String(intervalMinutes)}
+                  onChange={event => setIntervalMinutes(Number(event.target.value))}
+                >
+                  {INTERVAL_OPTIONS.map(option => (
+                    <option key={option.minutes} value={String(option.minutes)}>{option.label}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="command-room__play"
+                  disabled={playingUntil !== null}
+                  title="Проиграть выбранный интервал и остановиться для новых решений"
+                  onClick={playInterval}
+                >
+                  {playingUntil !== null ? `Идёт до ${formatClockTime(playingUntil)}` : 'Проиграть интервал'}
+                </button>
+                <button type="button" aria-pressed={paused} onClick={() => changePace({ paused: !paused })}>
+                  {paused ? 'Продолжить' : 'Пауза'}
+                </button>
+                <select
+                  aria-label="Темп"
+                  value={String(tempo)}
+                  title={paceError ?? 'Сколько оперативного времени проходит за секунду'}
+                  onChange={event => changePace({ tempo: Number(event.target.value) })}
+                >
+                  {!PACE_OPTIONS.some(option => option.tempo === tempo) && (
+                    <option value={String(tempo)}>{tempo} мин за минуту</option>
+                  )}
+                  {PACE_OPTIONS.map(option => (
+                    <option key={option.tempo} value={String(option.tempo)}>{option.label}</option>
+                  ))}
+                </select>
+              </span>
+            )}
             <AudioToggle />
+            <button type="button" className="command-room__full-toggle" onClick={() => setFull((v) => !v)}>
+              {full ? 'Свернуть' : 'На весь экран'}
+            </button>
           </header>
+          {notStarted && (
+            <div className="command-room__start" role="status">
+              <span>Операция не начата: часы стоят на исходной обстановке.</span>
+              <button type="button" disabled={starting} onClick={startOperation}>
+                {starting ? 'Запуск…' : 'Начать операцию'}
+              </button>
+              {startError && <span className="command-room__start-error">{startError}</span>}
+            </div>
+          )}
+          {started && paused && playingUntil === null && (
+            <div className="command-room__start" role="status">
+              <span>Часы стоят. Соберите и примите решения, затем нажмите «Проиграть интервал».</span>
+            </div>
+          )}
         <main className="command-room__main">
           {link === 'DENIED' ? (
             <p className="command-room__connecting">Нет доступа к стороне.</p>
@@ -292,22 +511,79 @@ export function CommandRoom(
               client={props.client}
               bus={bus}
             />
-          ) : screenProps ? (
-            <IndicatorsScreen {...screenProps} />
+          ) : screenProps && projection ? (
+            <>
+              <div className="command-room__pane" hidden={shown !== 1}>
+                <ScreenGuard title="Показатели"><IndicatorsScreen {...screenProps} /></ScreenGuard>
+              </div>
+              {inline(2) && (
+                <div className="command-room__pane command-room__pane--map" hidden={shown !== 2}>
+                  <ScreenGuard title="Карта">
+                  <OperationMapScreen
+                    projection={projection}
+                    exerciseId={props.exerciseId}
+                    client={props.client}
+                    bus={inlineBus}
+                    registerMap={registerInlineMap}
+                  />
+                  </ScreenGuard>
+                </div>
+              )}
+              {inline(3) && (
+                <div className="command-room__pane" hidden={shown !== 3}>
+                  <ScreenGuard title="Решения">
+                  <DecisionsScreen
+                    sessionId={props.session.id}
+                    sideId={props.sideId}
+                    exerciseId={props.exerciseId}
+                    client={props.client}
+                    bus={inlineBus}
+                    projection={projection}
+                    link={link}
+                    receivedAt={receivedAt}
+                  />
+                  </ScreenGuard>
+                </div>
+              )}
+            </>
           ) : (
             <p className="command-room__connecting">Подключение к операции…</p>
           )}
         </main>
-        <RoomStatusBar
-          statuses={statuses}
-          link={link}
-          pendingSaves={view.pendingSaves}
-          inSync={inSync}
-          onOpenAgain={openScreenAgain}
-        />
-        <button type="button" className="command-room__open-screens" onClick={openScreens}>
-          Раскрыть экраны 2 и 3
-        </button>
+        {windowsNotice && <p className="command-room__notice" role="status">{windowsNotice}</p>}
+        <div className="command-room__foot">
+          <RoomStatusBar
+            statuses={statuses}
+            link={link}
+            pendingSaves={view.pendingSaves}
+            inSync={inSync}
+            onOpenAgain={openScreenAgain}
+          />
+          <button
+            type="button"
+            className="command-room__open-screens"
+            title="Отдельные окна — для трёх мониторов. На одном мониторе экраны переключаются кнопками 1, 2, 3 вверху (Alt+F1, F2, F3)."
+            onClick={openScreens}
+          >
+            Раскрыть экраны 2 и 3
+          </button>
+          <button
+            type="button"
+            className="command-room__open-screens"
+            title="Какой монитор показывает какой экран и куда выводится звук"
+            onClick={() => setSetupOpen(true)}
+          >
+            Экраны и звук
+          </button>
+        </div>
+          {setupOpen && (
+            <ScreenSetup
+              onClose={() => setSetupOpen(false)}
+              onApply={() => {
+                void Promise.resolve(windows.closeAll()).then(openScreens);
+              }}
+            />
+          )}
           {props.children}
         </div>
       </CommandRoomProvider>

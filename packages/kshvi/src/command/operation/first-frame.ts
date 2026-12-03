@@ -275,6 +275,7 @@ export function buildFirstFrame(draft: PreparationDraft): Readonly<{
       name: force.identity.type,
       service: resolveService(force.identity.service)!,
       position,
+      origin: position,
       route: extractRoute(force.position.route, position),
       speedKmh: extractSpeed(force.position.movement),
       personnel: { strength: remainder, authorized: remainder, killed: 0, wounded: 0 },

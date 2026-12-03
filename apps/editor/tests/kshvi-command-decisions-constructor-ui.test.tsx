@@ -237,7 +237,7 @@ describe('конструктор решения (UI)', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByText('Ожидание указания на экране 2…')).toBeTruthy();
+    expect(screen.getByText(/Ждём указания на экране 2/)).toBeTruthy();
     const fallback = screen.getAllByRole('button', { name: /Свои:/ })[0]!;
     fireEvent.click(fallback);
     expect(picker.cancel).toHaveBeenCalled();

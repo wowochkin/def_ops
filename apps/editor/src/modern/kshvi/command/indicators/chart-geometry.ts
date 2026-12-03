@@ -41,9 +41,10 @@ export function niceTicks(min: number, max: number, count: number): readonly num
   if (lo > hi) [lo, hi] = [hi, lo];
 
   if (lo === hi) {
-    const pad = niceSpan(lo === 0 ? 1 : Math.abs(lo));
-    lo -= pad;
-    hi += pad;
+    // Постоянный ряд: шкала от нуля до круглого значения выше ряда, а не узкая щель вокруг него.
+    if (lo === 0) hi = 1;
+    else if (lo > 0) { hi = lo * 1.25; lo = 0; }
+    else { lo *= 1.25; hi = 0; }
   }
 
   const span = niceSpan(hi - lo);
@@ -54,9 +55,6 @@ export function niceTicks(min: number, max: number, count: number): readonly num
   const ticks: number[] = [];
   for (let v = start; v <= end + step * 0.001; v += step) {
     ticks.push(Number(v.toFixed(12)));
-  }
-  if (ticks.length <= 1 && min === max) {
-    return [min - step, min, min + step];
   }
   return ticks;
 }
@@ -245,3 +243,24 @@ export function downsampleMinMax(points: readonly SeriesPoint[], buckets: number
 }
 
 export { heatColor } from '../palette';
+
+const TICK_FORMAT = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+
+/** Подпись деления оси: большие числа — в тысячах и миллионах, чтобы подпись помещалась в поле. */
+export function formatTick(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${TICK_FORMAT.format(value / 1_000_000)} млн`;
+  if (abs >= 10_000) return `${TICK_FORMAT.format(value / 1_000)} тыс.`;
+  return TICK_FORMAT.format(value).replace('-', '−');
+}
+
+/** Примерная ширина строки при кегле оси, пикс. */
+export function textWidth(text: string, fontSize: number = TV_FONT.axis): number {
+  return text.length * fontSize * 0.56;
+}
+
+/** Обрезать подпись под ширину, с многоточием. */
+export function fitLabel(text: string, maxWidth: number, fontSize: number = TV_FONT.axis): string {
+  const maxChars = Math.max(3, Math.floor(maxWidth / (fontSize * 0.56)));
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`;
+}

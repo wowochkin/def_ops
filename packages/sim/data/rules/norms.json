@@ -4224,7 +4224,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/decisions/rules.ts",
       "title": "Прогноз исполнения решений КШВИ (учебное допущение)",
-      "description": "Горизонт прогноза, радиус прибытия, скорость по умолчанию и ограничение индикаторов.",
+      "description": "Горизонт прогноза, шаг просчёта вперёд, радиус прибытия, скорость по умолчанию и ограничение индикаторов. Случайные автономные события в просчёте вперёд не разыгрываются.",
       "source": "Учебное допущение DEC-COMMAND-V1",
       "parameters": {
         "maxHorizonMinutes": 480,
@@ -4232,7 +4232,8 @@
         "defaultSpeedKmh": 20,
         "degradedCommsFactor": 0.7,
         "highLossesShare": 0.05,
-        "maxIndicators": 8
+        "maxIndicators": 8,
+        "stepMinutes": 30
       },
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     },
@@ -4267,11 +4268,12 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/decisions/rules.ts",
       "title": "Варианты решений КШВИ (учебное допущение)",
-      "description": "Число вариантов на секцию и доля ресурса в типовом варианте.",
+      "description": "Число вариантов на секцию, доля ресурса в типовом варианте и число прогнозов типовых вариантов за шаг модели.",
       "source": "Учебное допущение DEC-COMMAND-V1",
       "parameters": {
         "perSection": 3,
-        "resourceShare": 0.1
+        "resourceShare": 0.1,
+        "forecastsPerStep": 1
       },
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     },
@@ -4426,6 +4428,21 @@
       "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-agents-tasks",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Боевые задачи листа и развитие наступления агента КШВИ (учебное допущение)",
+      "description": "Агент отдаёт приказ на наступление по задачам листа; район — концы линий задач. После выполнения рубеж переносится дальше по оси стрелки на шаг, пока этапы не исчерпаны; недошедший приказ повторяется.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "areaRadiusKm": 5,
+        "orderAttempts": 3,
+        "developStepKm": 20,
+        "developStages": 6
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-agents-pressure",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/agents/coefficients.ts",
@@ -4440,9 +4457,9 @@
         },
         "lossRelief": 1.5,
         "blowThreshold": {
-          "CAUTIOUS": 0.8,
-          "BOLD": 0.6,
-          "RECKLESS": 0.35
+          "CAUTIOUS": 0.4,
+          "BOLD": 0.25,
+          "RECKLESS": 0.15
         },
         "afterBlowCarry": 0.4
       },
@@ -4994,9 +5011,21 @@
       "description": "Коэффициенты влияния уровня риска на прогноз решения: вероятность успеха, потери и срок.",
       "source": "Учебное допущение DECISION-RISK-V1",
       "parameters": {
-        "CAUTIOUS": { "success": 0.9, "losses": 0.7, "duration": 1.3 },
-        "NORMAL": { "success": 1, "losses": 1, "duration": 1 },
-        "BOLD": { "success": 1.1, "losses": 1.4, "duration": 0.8 }
+        "CAUTIOUS": {
+          "success": 0.9,
+          "losses": 0.7,
+          "duration": 1.3
+        },
+        "NORMAL": {
+          "success": 1,
+          "losses": 1,
+          "duration": 1
+        },
+        "BOLD": {
+          "success": 1.1,
+          "losses": 1.4,
+          "duration": 0.8
+        }
       },
       "limitations": "Условные числа сценария проведения КШВИ; эмпирическая калибровка не выполнена"
     },

@@ -1,5 +1,6 @@
 import type { LonLat, SideProjection } from '@def-ops/kshvi/command';
-import { STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
+import { actionTypeById, STAFF_AREA_LABELS } from '@def-ops/kshvi/command';
+import { zoomForScale } from '@def-ops/core';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import {
   useCallback,
@@ -33,16 +34,18 @@ import {
   buildStrikeFeatures,
   buildZoneFeatures,
 } from '../map/features-environment';
-import { buildOrderFeatures } from '../map/features-orders';
+import { buildOrderFeatures, classifyOrders } from '../map/features-orders';
 import { createFrameLoop, type FrameLoop } from '../map/frame-loop';
 import { LayerPanel } from '../map/LayerPanel';
 import { installLiveLayers, pulseRadius, type LiveLayerHandle } from '../map/live-layers';
 import { MapLegend } from '../map/MapLegend';
-import { readMapLayerData } from '../map/map-data';
+import { readMapLayerData, ZONE_KIND_LAYER } from '../map/map-data';
+import { MapScale, STRATEGIC_SCALE } from '../map/MapScale';
 import {
   defaultVisibility,
   toggleLayer,
   visibleLayerIds,
+  type LayerCounts,
   type LayerVisibility,
 } from '../map/operation-layers';
 import { PickOverlay } from '../map/PickOverlay';
@@ -54,7 +57,7 @@ import {
   startPick,
   type PickState,
 } from '../map/pick-session';
-import { buildSheetIndex, stripLiveForceMarkers } from '../map/sheet-index';
+import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers } from '../map/sheet-index';
 import {
   retarget,
   retargetAreas,
@@ -71,7 +74,7 @@ import { buildWeatherRasters } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
 import { Quantity } from '../Quantity';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
-import { hexToRgbString } from '../palette';
+import { COMMAND_NEUTRAL, hexToRgbString } from '../palette';
 import './operation-map.css';
 
 function ghostBorder(area: RoomArea | null): string | null {
@@ -86,10 +89,16 @@ function focusLabel(area: RoomArea): string {
 }
 
 const bootedRoomSelection = new Set<string>();
+const strategicViewApplied = new Set<string>();
+
+function orderTitle(actionTypeId: string): string | null {
+  return actionTypeById(actionTypeId)?.title ?? null;
+}
 const sessionFocusArea = new Map<string, RoomArea>();
 
 export function resetOperationMapBootForTests(): void {
   bootedRoomSelection.clear();
+  strategicViewApplied.clear();
   sessionFocusArea.clear();
 }
 
@@ -105,6 +114,7 @@ export function OperationMapScreen(props: Readonly<{
   registerMap?: (map: MapLibreMap) => void;
 }>): JSX.Element {
   const [mapReady, setMapReady] = useState(false);
+  const [liveMap, setLiveMap] = useState<MapLibreMap | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const layerPanelRef = useRef<HTMLDivElement>(null);
   const runtimeRef = useRef<{
@@ -115,6 +125,8 @@ export function OperationMapScreen(props: Readonly<{
     areaBook: AreaBook;
     frameLoop: FrameLoop;
     doubleClickZoomDisabled: boolean;
+    loadSymbols(units: SideProjection['ownUnits']): void;
+    symbolUnits: number;
   } | null>(null);
 
   const liveState = useRef({
@@ -126,6 +138,7 @@ export function OperationMapScreen(props: Readonly<{
     bounds: [0, 0, 0, 0] as [number, number, number, number],
     sheetIndex: buildSheetIndex(null),
     pickCursor: null as LonLat | null,
+    visibility: defaultVisibility(),
   });
 
   const [ui, dispatch] = useReducer(
@@ -171,6 +184,7 @@ export function OperationMapScreen(props: Readonly<{
   );
 
   liveState.current.pick = ui.pick;
+  liveState.current.visibility = ui.visibility;
   liveState.current.selectedUnitId = ui.selectedUnitId;
   liveState.current.openDraftId = ui.openDraftId;
   liveState.current.focusArea = ui.focusArea;
@@ -186,15 +200,89 @@ export function OperationMapScreen(props: Readonly<{
     props.projection?.sideId ?? '',
     manifestKey,
   );
-  const strippedSheet = useMemo(() => {
+  const latestContacts = new Map<string, SideProjection['contacts'][number]>();
+  for (const contact of props.projection?.contacts ?? []) {
+    const prev = latestContacts.get(contact.unitId);
+    if (!prev || contact.observedAt > prev.observedAt) latestContacts.set(contact.unitId, contact);
+  }
+  // Знаки листа едут к живым частям и к последним сведениям о противнике.
+  const ownSideIdForSheet = props.projection?.sideId ?? '';
+  const livePositionKey = [
+    ...(props.projection?.ownUnits ?? []).map(unit => `${unit.id}@${unit.position[0]},${unit.position[1]}`),
+    ...[...latestContacts.values()].map(contact => `${contact.unitId}@${contact.position[0]},${contact.position[1]}`),
+  ].join('|');
+  const originKey = (props.projection?.ownUnits ?? [])
+    .flatMap(unit => (unit.origin ? [`${unit.id}@${unit.origin[0]},${unit.origin[1]}`] : [])).join('|');
+  const splitSheet = useMemo(() => {
     if (!fullSheet || fullSheet === 'error') return null;
-    return stripLiveForceMarkers(fullSheet);
-  }, [manifestKey, fullSheet]);
+    const positions = new Map<string, readonly [number, number]>();
+    for (const entry of livePositionKey.split('|').filter(Boolean)) {
+      const [id, at] = entry.split('@') as [string, string];
+      const [lon, lat] = at.split(',').map(Number) as [number, number];
+      positions.set(id, [lon, lat]);
+    }
+    const origins = new Map<string, readonly [number, number]>();
+    for (const entry of originKey.split('|').filter(Boolean)) {
+      const [id, at] = entry.split('@') as [string, string];
+      const [lon, lat] = at.split(',').map(Number) as [number, number];
+      origins.set(id, [lon, lat]);
+    }
+    return { sheet: fullSheet, ...splitLiveForceMarkers(fullSheet, positions, props.projection?.sideId, origins) };
+  }, [manifestKey, fullSheet, livePositionKey, originKey, props.projection?.sideId]);
+  const strippedSheet = useMemo(
+    () => (splitSheet ? { ...splitSheet.sheet, markers: splitSheet.intent } : null),
+    [splitSheet],
+  );
+  // Знаки замысла (стрелки, рубежи, районы листа) можно убрать, чтобы читалась живая обстановка;
+  // знаки частей листа едут вместе с войсками и подчиняются слою «Свои силы».
+  const shownSheet = useMemo(() => {
+    if (!splitSheet) return null;
+    const markers = [
+      ...(ui.visibility.INTENT ? splitSheet.intent : []),
+      ...splitSheet.units.filter(marker => (
+        marker.sideId === ownSideIdForSheet ? ui.visibility.OWN_FORCES : ui.visibility.ENEMY
+      )),
+    ];
+    return { ...splitSheet.sheet, markers };
+  }, [splitSheet, ui.visibility.INTENT, ui.visibility.OWN_FORCES, ui.visibility.ENEMY, ownSideIdForSheet]);
+
+  const ownSideId = props.projection?.sideId ?? '';
+  const sideColors = useMemo(() => {
+    const index = buildSheetIndex(fullSheet && fullSheet !== 'error' ? fullSheet : null);
+    const colorOf = (sideId: string) => (index.isBlue(sideId) ? COMMAND_NEUTRAL.mapSideBlue : COMMAND_NEUTRAL.mapSideRed);
+    return { own: colorOf(ownSideId), enemy: colorOf(index.enemySideId(ownSideId)) };
+  }, [fullSheet, ownSideId]);
+  const sideColorRef = useRef(sideColors.own);
+  sideColorRef.current = sideColors.own;
 
   const layerData = useMemo(
     () => (props.projection ? readMapLayerData(props.projection) : null),
     [props.projection],
   );
+
+  const layerCounts = useMemo((): LayerCounts => {
+    const projection = props.projection;
+    if (!projection || !layerData) return {};
+    const zoneCount = (layer: string) => layerData.zones.filter(zone => ZONE_KIND_LAYER[zone.kind] === layer).length;
+    return {
+      OWN_FORCES: projection.ownUnits.filter(unit => unit.service !== 'LOGISTICS').length,
+      SUPPLY: projection.ownUnits.filter(unit => unit.service === 'LOGISTICS').length,
+      COMMS: projection.ownUnits.filter(unit => unit.comms !== 'CONNECTED').length,
+      INTENT: strippedSheet?.markers.length ?? 0,
+      OBJECTIVES: projection.objectives.length,
+      ORDERS: classifyOrders(projection.decisions).filter(row => row.decision.geometry).length,
+      ENEMY: new Set(projection.contacts.map(contact => contact.unitId)).size,
+      SKY: layerData.skyAreas.length,
+      AIR_DEFENSE: layerData.airDefense.length,
+      EW: layerData.ew.length,
+      SATELLITE: layerData.satellitePasses.length,
+      MINES: zoneCount('MINES'),
+      FLOOD: zoneCount('FLOOD'),
+      EXCLUSION: zoneCount('EXCLUSION'),
+      INFRASTRUCTURE: zoneCount('INFRASTRUCTURE'),
+      STRIKES: layerData.strikes.length,
+    };
+  }, [layerData, props.projection, strippedSheet]);
 
   const weatherRasters = useMemo((): readonly WeatherRaster[] => {
     if (snapshotState.status !== 'ready' || !props.projection || !environment?.bounds) return [];
@@ -235,6 +323,10 @@ export function OperationMapScreen(props: Readonly<{
   const applyTickLayers = useCallback((projection: SideProjection) => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
+    if (runtime.symbolUnits !== projection.ownUnits.length) {
+      runtime.symbolUnits = projection.ownUnits.length;
+      runtime.loadSymbols(projection.ownUnits);
+    }
     const wallMs = performance.now();
     runtime.motionBook = retarget(runtime.motionBook, projection.ownUnits, wallMs);
     const data = readMapLayerData(projection);
@@ -249,6 +341,7 @@ export function OperationMapScreen(props: Readonly<{
       contacts: projection.contacts,
       nowIso: projection.clock.now,
       sheet: sheetIndex,
+      ownSideId: projection.sideId,
     }));
     handle.setData('routes', buildRouteFeatures(projection.ownUnits));
     handle.setData('zones', buildZoneFeatures(data));
@@ -256,6 +349,9 @@ export function OperationMapScreen(props: Readonly<{
     handle.setData('orders', buildOrderFeatures({
       decisions: projection.decisions,
       openDraftId: openDraftRef.current,
+      units: projection.ownUnits,
+      sideColor: sideColorRef.current,
+      actionTitle: orderTitle,
     }));
     handle.setData('objectives', buildObjectiveFeatures({
       objectives: projection.objectives,
@@ -271,8 +367,11 @@ export function OperationMapScreen(props: Readonly<{
     runtimeRef.current.handle.setData('orders', buildOrderFeatures({
       decisions: props.projection.decisions,
       openDraftId: openDraftRef.current,
+      units: props.projection.ownUnits,
+      sideColor: sideColors.own,
+      actionTitle: orderTitle,
     }));
-  }, [ui.openDraftId, props.projection?.decisions, props.projection]);
+  }, [ui.openDraftId, props.projection?.decisions, props.projection, sideColors.own]);
 
   const lastTickRef = useRef<number | null>(null);
   useEffect(() => {
@@ -327,9 +426,26 @@ export function OperationMapScreen(props: Readonly<{
     canvas.dragRotate.disable();
     canvas.touchZoomRotate.disableRotation();
     const handle = installLiveLayers(canvas, tools.font);
-    canvas.addControl(new tools.lib.ScaleControl({ unit: 'metric' }), 'bottom-left');
     const symbolsSheet = fullSheet && fullSheet !== 'error' ? fullSheet : strippedSheet;
-    if (symbolsSheet) void ensureSymbolImages(canvas, symbolsSheet);
+    // Вместе со знаками листа — знаки библиотеки для частей и контактов без своего знака.
+    // Образы догружаются после первого показа, поэтому по готовности слои перечитываются.
+    const loadSymbols = (units: SideProjection['ownUnits']): void => {
+      if (!symbolsSheet) return;
+      void ensureSymbolImages(canvas, {
+        ...symbolsSheet,
+        markers: [...symbolsSheet.markers, ...defaultSymbolSheet(symbolsSheet, units).markers],
+      }).then(() => handle.refresh(), () => undefined);
+    };
+    loadSymbols(props.projection?.ownUnits ?? []);
+    handle.setVisibility(visibleLayerIds(liveState.current.visibility));
+    // Карта открывается в масштабе стратегического уровня; «Весь лист» возвращает лист целиком.
+    const viewKey = props.projection ? `${props.projection.sessionId}:${props.projection.sideId}` : null;
+    const sheetBounds = props.projection?.environment?.bounds;
+    if (viewKey && sheetBounds && !strategicViewApplied.has(viewKey) && typeof canvas.jumpTo === 'function') {
+      strategicViewApplied.add(viewKey);
+      const center: [number, number] = [(sheetBounds[0] + sheetBounds[2]) / 2, (sheetBounds[1] + sheetBounds[3]) / 2];
+      canvas.jumpTo({ center, zoom: zoomForScale(center[1], STRATEGIC_SCALE) });
+    }
 
     const mapClick = (event: { lngLat: { lng: number; lat: number }; point: { x: number; y: number } }) => {
       const state = liveState.current;
@@ -434,6 +550,8 @@ export function OperationMapScreen(props: Readonly<{
       areaBook: {},
       frameLoop,
       doubleClickZoomDisabled: false,
+      loadSymbols,
+      symbolUnits: props.projection?.ownUnits.length ?? 0,
     };
 
     if (props.projection) {
@@ -441,6 +559,7 @@ export function OperationMapScreen(props: Readonly<{
       applyTickLayers(props.projection);
     }
     props.registerMap?.(canvas);
+    setLiveMap(canvas);
     const resizeFrame = requestAnimationFrame(() => {
       if (typeof canvas.resize === 'function') canvas.resize();
     });
@@ -449,6 +568,7 @@ export function OperationMapScreen(props: Readonly<{
     return () => {
       cancelAnimationFrame(resizeFrame);
       setMapReady(false);
+      setLiveMap(null);
       canvas.off('click', mapClick);
       canvas.off('dblclick', mapDblClick);
       canvas.off('contextmenu', mapContext);
@@ -630,7 +750,7 @@ export function OperationMapScreen(props: Readonly<{
           <InitialMapCanvas
             client={props.client}
             snapshot={snapshotState.snapshot}
-            map={strippedSheet ?? undefined}
+            map={shownSheet ?? undefined}
             weatherRasters={weatherRasters}
             onReady={onMapReady}
             label="Карта операции"
@@ -649,14 +769,36 @@ export function OperationMapScreen(props: Readonly<{
               weatherField={ui.weatherField}
               onWeatherField={field => dispatch({ type: 'weather', field })}
               onFitSheet={() => runtimeRef.current?.fitSheet()}
+              counts={layerCounts}
             />
           </div>
-          <MapLegend />
+          <MapLegend ownColor={sideColors.own} enemyColor={sideColors.enemy} />
+          <MapScale map={liveMap} />
         </>
       )}
 
       {showMap && (
-        <PickOverlay state={ui.pick} area={ui.focusArea} ghostRef={ghostRef} />
+        <PickOverlay
+          state={ui.pick}
+          area={ui.focusArea}
+          ghostRef={ghostRef}
+          onFinish={() => {
+            const pick = liveState.current.pick;
+            const geometry = pick ? finishPick(pick) : null;
+            if (geometry) finishPickSession(geometry);
+          }}
+          onUndo={() => {
+            const pick = liveState.current.pick;
+            if (!pick) return;
+            const next = removeLastPoint(pick);
+            liveState.current.pick = next;
+            dispatch({ type: 'pick', pick: next });
+          }}
+          onCancel={() => {
+            const pick = liveState.current.pick;
+            if (pick) cancelPickSession(pick.requestId);
+          }}
+        />
       )}
     </section>
   );

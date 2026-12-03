@@ -8,6 +8,21 @@ import {
 } from './cues';
 
 export const COMMAND_AUDIO_MUTE_KEY = 'def_ops.command.audio.muted';
+/** Устройство вывода звука пульта: id из списка устройств; пусто — «как в системе». */
+export const COMMAND_AUDIO_OUT_KEY = 'def_ops.command.audio.out';
+
+/** Запомнить устройство вывода и сообщить звуку пульта в этом окне (другие окна узнают сами — по хранилищу). */
+export function setCommandAudioOutput(id: string, storage: Pick<Storage, 'setItem'> = localStorage): void {
+  storage.setItem(COMMAND_AUDIO_OUT_KEY, id);
+  if (typeof window !== 'undefined' && typeof StorageEvent !== 'undefined') {
+    window.dispatchEvent(new StorageEvent('storage', { key: COMMAND_AUDIO_OUT_KEY }));
+  }
+}
+
+export function commandAudioOutputSupported(): boolean {
+  return typeof AudioContext !== 'undefined'
+    && typeof (AudioContext.prototype as { setSinkId?: unknown }).setSinkId === 'function';
+}
 
 export type AudioContextLike = Readonly<{
   currentTime: number;
@@ -97,8 +112,20 @@ export function createCommandAudio(
     notify();
   };
 
+  let sink = '';
+  const applySink = () => {
+    const wanted = storage.getItem(COMMAND_AUDIO_OUT_KEY) ?? '';
+    if (context === null || wanted === sink) return;
+    const setSinkId = (context as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId;
+    if (typeof setSinkId !== 'function') return;
+    sink = wanted;
+    // Устройство отключили — звук остаётся на прежнем выводе, пульт не падает.
+    void setSinkId.call(context, wanted).catch(() => { sink = ''; });
+  };
+
   const onStorage = (event: StorageEvent) => {
     if (event.key === COMMAND_AUDIO_MUTE_KEY) readMuted();
+    if (event.key === COMMAND_AUDIO_OUT_KEY) applySink();
   };
 
   if (typeof window !== 'undefined') {
@@ -108,6 +135,7 @@ export function createCommandAudio(
   const ensureContext = (): AudioContextLike | null => {
     if (!unlocked || !createContext) return null;
     if (context === null) context = createContext();
+    applySink();
     return context;
   };
 

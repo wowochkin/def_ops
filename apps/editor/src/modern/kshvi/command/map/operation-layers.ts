@@ -1,5 +1,6 @@
 export type OperationLayerId =
   | 'OWN_FORCES'
+  | 'INTENT'
   | 'OBJECTIVES'
   | 'ORDERS'
   | 'ENEMY'
@@ -22,6 +23,7 @@ export const OPERATION_LAYERS: readonly Readonly<{
   group: 'FORCES' | 'SKY' | 'GROUND' | 'ENVIRONMENT';
 }>[] = [
   { id: 'OWN_FORCES', label: 'Свои силы', group: 'FORCES' },
+  { id: 'INTENT', label: 'Знаки замысла (лист)', group: 'FORCES' },
   { id: 'OBJECTIVES', label: 'Задачи и рубежи', group: 'FORCES' },
   { id: 'ORDERS', label: 'Приказы', group: 'FORCES' },
   { id: 'ENEMY', label: 'Противник по сведениям', group: 'FORCES' },
@@ -41,9 +43,25 @@ export const OPERATION_LAYERS: readonly Readonly<{
 
 export type LayerVisibility = Readonly<Record<OperationLayerId, boolean>>;
 
+export const LAYER_GROUP_LABELS: Readonly<Record<(typeof OPERATION_LAYERS)[number]['group'], string>> = {
+  FORCES: 'Войска и приказы',
+  SKY: 'Небо и эфир',
+  GROUND: 'Местность',
+  ENVIRONMENT: 'Погода',
+};
+
+/** Слои, закрывающие карту заливкой: по умолчанию выключены, чтобы войска и приказы читались. */
+export const DEFAULT_HIDDEN_LAYERS: ReadonlySet<OperationLayerId> = new Set([
+  'SKY', 'AIR_DEFENSE', 'EW', 'SATELLITE', 'WEATHER',
+]);
+
 export function defaultVisibility(): LayerVisibility {
-  return Object.fromEntries(OPERATION_LAYERS.map(layer => [layer.id, true])) as LayerVisibility;
+  return Object.fromEntries(
+    OPERATION_LAYERS.map(layer => [layer.id, !DEFAULT_HIDDEN_LAYERS.has(layer.id)]),
+  ) as LayerVisibility;
 }
+
+export type LayerCounts = Readonly<Partial<Record<OperationLayerId, number>>>;
 
 export function toggleLayer(visibility: LayerVisibility, id: OperationLayerId): LayerVisibility {
   return { ...visibility, [id]: !visibility[id] };

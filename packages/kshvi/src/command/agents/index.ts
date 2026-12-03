@@ -1,4 +1,4 @@
-export { agentSides, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
+export { agentSides, ensureSideAgents, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
 export { nextPressure, effortBudget, nextAgentCycleAt } from './pressure';
 export { planAgentCycle, applyAgentPlan } from './agent-cycle';
 export { revealIntents, intentReasonsOf } from './intent';

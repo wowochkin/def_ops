@@ -101,6 +101,8 @@ export type AgentSideMemory = Readonly<{
   boldness: AgentBoldness;
   cycleIndex: number;
   nextCycleAt: string;
+  /** Когда шёл прошлый цикл: давление копится за время между циклами. */
+  lastCycleAt?: string;
   lastCheckpointIndex: number;
   pressure: number;
   lastOwnLosses: number;

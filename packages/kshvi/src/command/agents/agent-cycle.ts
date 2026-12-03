@@ -1,5 +1,5 @@
 import { applyDecisionCommand } from '../decisions/apply-command';
-import type { DecisionActor } from '../decisions/types';
+import { STANDING_DECISION_USER, type DecisionActor } from '../decisions/types';
 import { escalationIntensityAt } from '../time/profile';
 import { appendOperationFact } from '../operation/facts';
 import { offsetKm } from '../operation/geo';
@@ -25,6 +25,10 @@ import type {
   PlannedDecision,
   ScoredTarget,
 } from './types';
+
+const TASK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
+
+const TASK_ORDER_ATTEMPTS = COMMAND_AGENTS.tasks.orderAttempts;
 
 function minutesBetween(from: string, to: string): number {
   return (Date.parse(to) - Date.parse(from)) / 60_000;
@@ -121,6 +125,14 @@ function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIn
   return `Разведка и пробы: ${intent.decisions.length} решений`;
 }
 
+function insideSheet(point: LonLat, bounds: readonly number[]): boolean {
+  const [west, south, east, north] = bounds as [number, number, number, number];
+  const insetLon = (east - west) * 0.05;
+  const insetLat = (north - south) * 0.05;
+  return point[0] >= west + insetLon && point[0] <= east - insetLon
+    && point[1] >= south + insetLat && point[1] <= north - insetLat;
+}
+
 export function planAgentCycle(state: OperationState, sideId: string, posture: AgentPosture): AgentCyclePlan {
   const view = projectSide(state, sideId);
   const memory = state.agents?.[sideId];
@@ -130,7 +142,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
   const cycleIndex = memory.cycleIndex + 1;
   const at = view.clock.now;
   const intensity = escalationIntensityAt(state.scenario.escalation, at);
-  const dtMinutes = Math.max(0, minutesBetween(memory.nextCycleAt, at));
+  const dtMinutes = Math.max(0, minutesBetween(memory.lastCycleAt ?? memory.nextCycleAt, at));
   const totalLosses = ownLosses(view.ownUnits);
   const authorized = ownAuthorized(view.ownUnits);
   const lossDelta = Math.max(0, totalLosses - memory.lastOwnLosses);
@@ -163,6 +175,100 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
   let mainBlowTarget = null as ScoredTarget | null;
   let mainBlowPlanned = false;
   const maxConcurrent = COMMAND_AGENTS.budget.maxConcurrent[memory.boldness];
+
+  // Боевые задачи листа: по каждому направлению — один приказ на наступление всем частям с задачей
+  // и их подчинённым. Район — концы линий задач: каждая часть идёт к ближайшему из них.
+  // Приказ выдаётся независимо от позиции агента: задача поставлена планом операции.
+  {
+    const ends = new Map<string, { points: LonLat[]; bearings: number[]; rootIds: string[]; names: string[] }>();
+    for (const marker of state.initialMap?.markers ?? []) {
+      const forceId = marker.links.forceId;
+      const geometry = marker.geometry as { type?: string; coordinates?: unknown } | null;
+      if (marker.kind !== 'TASK' || marker.sideId !== sideId || !forceId || geometry?.type !== 'LineString') continue;
+      if (Date.parse(marker.validFrom) > Date.parse(at)) continue;
+      const unit = view.ownUnits.find(row => row.id === forceId);
+      const points = (geometry.coordinates as readonly LonLat[]) ?? [];
+      if (!unit?.directionId || points.length < 2) continue;
+      const row = ends.get(unit.directionId) ?? { points: [], bearings: [], rootIds: [], names: [] };
+      row.points.push(points[points.length - 1]!);
+      row.bearings.push(bearingRad(points[points.length - 2]!, points[points.length - 1]!));
+      row.rootIds.push(unit.id);
+      row.names.push(marker.name ?? marker.id);
+      ends.set(unit.directionId, row);
+    }
+    const parentOf = new Map<string, string | null>(view.ownUnits.map(row => [row.id, row.parentId ?? null]));
+    const under = (unitId: string, roots: ReadonlySet<string>): boolean => {
+      const seen = new Set<string>();
+      let current: string | null = unitId;
+      while (current && !seen.has(current)) {
+        if (roots.has(current)) return true;
+        seen.add(current);
+        current = parentOf.get(current) ?? null;
+      }
+      return false;
+    };
+    for (const [directionId, row] of [...ends.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const prefix = `agent-task-${sideId}-${directionId}-`;
+      const earlier = Object.values(state.decisions).filter(decision => decision.id.startsWith(prefix));
+      // Повтор — если прежний приказ не дошёл, отклонён или сорван (не больше трёх раз подряд). Задача выполнена —
+      // развитие наступления: рубеж переносится дальше по оси стрелки, пока этапы не исчерпаны.
+      const isFailed = (status: string): boolean => status === 'NOT_DELIVERED' || status === 'REJECTED' || status === 'FAILED';
+      const ordered = [...earlier].sort((a, b) => Number(a.id.slice(prefix.length)) - Number(b.id.slice(prefix.length)));
+      if (ordered.some(decision => decision.status !== 'DONE' && !isFailed(decision.status))) continue;
+      const done = ordered.filter(decision => decision.status === 'DONE').length;
+      let failedInRow = 0;
+      for (let index = ordered.length - 1; index >= 0 && isFailed(ordered[index]!.status); index -= 1) failedInRow += 1;
+      if (failedInRow >= TASK_ORDER_ATTEMPTS) continue;
+      if (done > COMMAND_AGENTS.tasks.developStages) continue;
+      const push = done * COMMAND_AGENTS.tasks.developStepKm;
+      const stagePoints = push === 0
+        ? row.points
+        : row.points.map((point, index) => offsetKm(point, row.bearings[index]!, push));
+      // Развитие наступления не уводит части за пределы листа операции.
+      const sheetBounds = state.initialMap?.bounds;
+      if (push > 0 && sheetBounds && stagePoints.some(point => !insideSheet(point, sheetBounds))) continue;
+      const section = view.sections.find(item => item.status === 'OPEN' && item.area === 'DIRECTIONS' && item.directionId === directionId);
+      if (!section) continue;
+      const roots = new Set(row.rootIds);
+      const unitIds = view.ownUnits
+        .filter(unit => unit.directionId === directionId && (unit.service === 'GROUND' || unit.service === 'SPECIAL'))
+        .filter(unit => unit.personnel.strength > 0 && unit.comms !== 'LOST' && !busyUnits.has(unit.id))
+        .filter(unit => unit.activeDecisionId === null
+          || state.decisions[unit.activeDecisionId]?.assembledBy.userId === STANDING_DECISION_USER)
+        .filter(unit => under(unit.id, roots))
+        .map(unit => unit.id);
+      if (unitIds.length === 0) continue;
+      const coordinates = stagePoints.length >= 3
+        ? stagePoints
+        : [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4].map(bearing =>
+            offsetKm(stagePoints[stagePoints.length - 1]!, bearing, TASK_AREA_RADIUS_KM));
+      for (const unitId of unitIds) busyUnits.add(unitId);
+      decisions.push({
+        command: {
+          type: 'assemble',
+          draft: {
+            id: `${prefix}${earlier.length + 1}`,
+            sideId,
+            sectionId: section.id,
+            actionTypeId: 'attack',
+            unitIds,
+            geometry: { kind: 'AREA', coordinates },
+            startAt: view.clock.now,
+            resourceAmount: null,
+            assembledBy: { userId: `agent:${sideId}`, role: 'AGENT', area: 'DIRECTIONS' },
+            escalationReasons: [],
+          },
+        },
+        slot: 'ATTACK',
+        targetId: directionId,
+        cost: 0,
+        deceptive: false,
+        reasons: [push === 0
+          ? `Боевые задачи по листу: ${row.names.join('; ')}`
+          : `Развитие наступления на ${push} км за рубеж задач: ${row.names.join('; ')}`],
+      });
+    }
+  }
 
   const tryPlan = (
     slot: AgentToolSlot,
@@ -315,7 +421,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     summary: summaryFor({ posture, decisions: intentDecisions, skipped }),
   };
 
-  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!)];
+  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !id.startsWith('agent-task-'))];
   const decoyIds = [
     ...memory.decoyDecisionIds,
     ...decisions.filter(d => d.deceptive).map(d => d.command.draft.id!),
@@ -326,6 +432,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     ...memory,
     cycleIndex,
     nextCycleAt: nextAgentCycleAt(seed, sideId, cycleIndex, at),
+    lastCycleAt: at,
     lastCheckpointIndex: state.clock.checkpointIndex,
     pressure: finalPressure,
     lastOwnLosses: totalLosses,

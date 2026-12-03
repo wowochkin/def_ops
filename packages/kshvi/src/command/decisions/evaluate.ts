@@ -6,7 +6,19 @@ import { decisionFeasibility } from './feasibility';
 import { applyDecisionOptions } from './decision-options';
 import { forecastDecision } from './forecast';
 import { sectionUrgency } from './sections-system';
-import type { AssembledDecision } from './types';
+import { TYPICAL_VARIANT_USER, type AssembledDecision } from './types';
+
+/** Столкновения и исполнимость без просчёта вперёд; прежний прогноз решения сохраняется. */
+export function evaluateDecisionWithoutForecast(state: OperationState, decision: AssembledDecision): AssembledDecision {
+  const conflicts = detectConflicts(state, decision);
+  const conflictsWith = conflicts.map(item => item.otherId);
+  const conflictKinds = Object.fromEntries(conflicts.map(item => [item.otherId, item.kinds]));
+  const next: AssembledDecision = { ...decision, conflictsWith, conflictKinds };
+  return {
+    ...next,
+    feasibility: [...decisionFeasibility(state, next), ...moraleFeasibilityIssues(state, next)],
+  };
+}
 
 export function evaluateDecision(state: OperationState, decision: AssembledDecision): AssembledDecision {
   const conflicts = detectConflicts(state, decision);
@@ -37,7 +49,10 @@ export function refreshOpenDecisions(state: OperationState, sideId: string): Ope
   for (const [id, decision] of Object.entries(decisions)) {
     if (decision.sideId !== sideId) continue;
     if (decision.status !== 'DRAFT' && decision.status !== 'PROPOSED') continue;
-    decisions[id] = evaluateDecision({ ...state, decisions }, decision);
+    // Типовые варианты не пересчитываются вперёд на каждую команду: прогноз им дополняет шаг модели.
+    decisions[id] = decision.assembledBy.userId === TYPICAL_VARIANT_USER
+      ? evaluateDecisionWithoutForecast({ ...state, decisions }, decision)
+      : evaluateDecision({ ...state, decisions }, decision);
   }
 
   const sideSections = [...(state.sections[sideId] ?? [])].map(section => {

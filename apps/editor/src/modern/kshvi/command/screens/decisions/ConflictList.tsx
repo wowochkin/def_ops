@@ -25,6 +25,12 @@ function decisionTitle(decision: AssembledDecision, titles: Readonly<Record<stri
   return titles[decision.sectionId] ?? 'неизвестно';
 }
 
+function uniqueCodes(decision: AssembledDecision): [AssembledDecision['feasibility'][number]['code'], number][] {
+  const counts = new Map<AssembledDecision['feasibility'][number]['code'], number>();
+  for (const issue of decision.feasibility) counts.set(issue.code, (counts.get(issue.code) ?? 0) + 1);
+  return [...counts];
+}
+
 function sectionOf(decision: AssembledDecision, sections: readonly DecisionSection[]): DecisionSection | null {
   return sections.find(item => item.id === decision.sectionId) ?? null;
 }
@@ -39,10 +45,14 @@ export function ConflictList(props: {
 }): JSX.Element {
   return (
     <section className="kshvi-command-decisions kshvi-dec-conflicts" data-testid="conflict-list">
-      <h3>Столкновения</h3>
       {props.pairs.length === 0 ? (
-        <p className="kshvi-dec-muted">Столкновений нет</p>
+        <>
+          <h3>Столкновения</h3>
+          <p className="kshvi-dec-muted">Столкновений нет</p>
+        </>
       ) : (
+        <details className="kshvi-dec-conflict-fold" open={props.pairs.length <= 2}>
+        <summary><h3>Столкновения: {props.pairs.length}</h3></summary>
         <ul className="kshvi-dec-conflict-list">
           {props.pairs.map(pair => {
             const reasonText =
@@ -71,8 +81,8 @@ export function ConflictList(props: {
                     <p>{shortForecast(pair.a)}</p>
                     {pair.a.feasibility.length > 0 && (
                       <ul className="kshvi-dec-feasibility">
-                        {pair.a.feasibility.map(issue => (
-                          <li key={`${pair.id}-a-${issue.code}`}>{FEASIBILITY_LABELS[issue.code]}</li>
+                        {uniqueCodes(pair.a).map(([code, count]) => (
+                          <li key={`${pair.id}-a-${code}`}>{FEASIBILITY_LABELS[code]}{count > 1 ? ` — ${count} ч.` : ''}</li>
                         ))}
                       </ul>
                     )}
@@ -82,8 +92,8 @@ export function ConflictList(props: {
                     <p>{shortForecast(pair.b)}</p>
                     {pair.b.feasibility.length > 0 && (
                       <ul className="kshvi-dec-feasibility">
-                        {pair.b.feasibility.map(issue => (
-                          <li key={`${pair.id}-b-${issue.code}`}>{FEASIBILITY_LABELS[issue.code]}</li>
+                        {uniqueCodes(pair.b).map(([code, count]) => (
+                          <li key={`${pair.id}-b-${code}`}>{FEASIBILITY_LABELS[code]}{count > 1 ? ` — ${count} ч.` : ''}</li>
                         ))}
                       </ul>
                     )}
@@ -143,6 +153,7 @@ export function ConflictList(props: {
             );
           })}
         </ul>
+        </details>
       )}
     </section>
   );
