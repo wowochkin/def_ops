@@ -79,3 +79,6 @@ apps/desktop/server/gis/addons/
 services/cartography/tools/__pycache__/
 apps/desktop/server/gis/assets/
 apps/desktop/server/gis/
+
+# Макеты и рабочие файлы навыков
+.superpowers/
