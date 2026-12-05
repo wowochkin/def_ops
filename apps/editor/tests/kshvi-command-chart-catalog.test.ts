@@ -66,7 +66,7 @@ describe('каталог графиков', () => {
     }
   });
 
-  it('у каждой из 15 групп каталога есть хотя бы один график или плитка страницы', () => {
+  it('у каждой из 16 групп каталога есть хотя бы один график или плитка страницы', () => {
     const onPage = new Set(Object.values(CHART_PAGE_GROUPS).flat());
     for (const group of new Set(COMMAND_INDICATORS.map(item => item.group)) as Set<CommandIndicatorGroup>) {
       const onChart = CHART_CATALOG.some(spec =>
