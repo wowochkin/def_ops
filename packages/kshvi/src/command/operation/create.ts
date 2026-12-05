@@ -1,6 +1,7 @@
 import type { EnvironmentWeather } from '../../environment/provider';
 import type { CommandMode } from '../command-scenario';
 import { seedAgentControl } from '../agents/control';
+import { seedDefense } from '../defense/positions';
 import { seedOperationMorale } from '../morale/initial-morale';
 import { seedModernWar } from '../modern-war/seed';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
@@ -194,7 +195,7 @@ export function createOperation(input: Readonly<{
     weather: snapshotWeather,
   }) as OperationState;
   const withMorale = seedOperationMorale(withModern, draft.forces);
-  const seeded = seedAgentControl(withMorale, playerSideId);
+  const seeded = seedDefense(seedAgentControl(withMorale, playerSideId));
   return {
     ...seeded,
     potentialStart: Object.fromEntries(scenario.sides.map(side => [side.sideId, sidePotential(seeded, side.sideId)])),
