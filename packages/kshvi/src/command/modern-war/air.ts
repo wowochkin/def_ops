@@ -1,6 +1,8 @@
 import { distanceKm } from '../operation/geo';
 import type { LonLat, OperationState, StepContext } from '../operation/types';
 import type { SkyDensity } from '../command-scenario';
+import { DEFENSE } from '../defense/coefficients';
+import { applySuppression } from '../defense/suppression';
 import { MODERN_WAR } from './coefficients';
 import { markOrderFired } from './orders';
 import { damageUnit, emitPhenomenon } from './phenomenon';
@@ -257,6 +259,12 @@ export function executeAirSortieOrder(
       if (hit) {
         const { unit } = damageUnit(hit, { equipment: MODERN_WAR.aircraft.hitEquipmentShare, personnel: 0 });
         working = { ...working, units: { ...working.units, [hit.id]: unit } };
+        working = applySuppression(working, {
+          center: target,
+          radiusKm: DEFENSE.suppression.radiusKm,
+          amount: DEFENSE.suppression.airHit,
+          targetSideId: hit.sideId,
+        });
       }
     }
 

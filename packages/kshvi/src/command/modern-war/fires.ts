@@ -1,5 +1,7 @@
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, StepContext } from '../operation/types';
+import { DEFENSE } from '../defense/coefficients';
+import { applySuppression } from '../defense/suppression';
 import { MODERN_WAR } from './coefficients';
 import { damageUnit, emitPhenomenon } from './phenomenon';
 import { markOrderFired, type ModernOrder } from './orders';
@@ -154,6 +156,12 @@ export function executeArtilleryFireOrder(state: OperationState, ctx: StepContex
     working = { ...working, units: { ...working.units, [unit.id]: unit } };
     affectedUnitIds.push(unit.id);
   }
+  working = applySuppression(working, {
+    center: order.point,
+    radiusKm: DEFENSE.suppression.radiusKm,
+    amount: DEFENSE.suppression.artilleryPerSalvo * (mlrs ? DEFENSE.suppression.mlrsFactor : 1),
+    targetSideId: targets[0]!.sideId,
+  });
 
   return ensureModernWar(
     emitPhenomenon(working, ctx, {
