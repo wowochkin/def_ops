@@ -24,6 +24,11 @@ async function mount(full = false) {
     let firstRun = false;
     try { firstRun = IN_APP && localStorage.getItem(PORTABLE_SETUP_KEY) !== '1'; } catch { firstRun = IN_APP; }
     const wrap = (view: import('react').ReactNode) => <PortableGate firstRun={firstRun} startupError={stressWarning}>{view}</PortableGate>;
+    if (commandRef.mode === 'strike') {
+      const { StrikeScreenWindow } = await import('./modern/kshvi/strike/StrikeScreenWindow');
+      root.render(wrap(<StrikeScreenWindow windowRef={commandRef} />));
+      return;
+    }
     root.render(wrap(
       <CommandScreenWindow windowRef={commandRef} client={new ExerciseClient({ csrfToken: () => readSessionCsrf() })} />,
     ));
