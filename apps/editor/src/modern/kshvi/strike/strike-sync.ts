@@ -14,9 +14,9 @@ export type StrikeState = Readonly<{
   progress: Readonly<Record<string, VariantProgress>>;
   notes: readonly StrikeNote[];
   /** Развёртка потенциала, запрошенная на экране 1. */
-  breakdown?: Readonly<{ arrowId: string; rowId?: string }> | null;
+  breakdown?: Readonly<{ arrowId: string; rowId?: string; seq?: number }> | null;
   /** Принятие варианта: запрос идёт, текст отказа сервера. */
-  accept?: Readonly<{ busy: boolean; error: string | null }>;
+  accept?: Readonly<{ busy: boolean; error: string | null; accepted?: boolean }>;
 }>;
 export type StrikeStateMsg = Readonly<{ type: 'strikeState' }> & StrikeState;
 

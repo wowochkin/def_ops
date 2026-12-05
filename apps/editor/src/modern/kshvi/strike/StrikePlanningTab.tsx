@@ -205,25 +205,43 @@ function StrikeWorkspace(props: Readonly<{
 
   const windows = useMemo(() => props.windows ?? commandWindows(), [props.windows]);
   const showBreakdown = useCallback((arrowId: string, rowId?: string) => {
-    setBreakdown({ arrowId, ...(rowId ? { rowId } : {}) });
+    setBreakdown((prev) => ({ arrowId, ...(rowId ? { rowId } : {}), seq: (prev?.seq ?? 0) + 1 }));
     setSelectedArrowId(arrowId || null);
     setShown(3);
     setVisited((all) => new Set([...all, 3]));
   }, []);
 
-  /** Принятие: сервер фиксирует вариант, сторона сеанса запоминается, открывается «Проведение», окна планирования закрываются. */
+  /** Принятие и переход — отдельные шаги: если переход не удался, повтор не отправляет принятие второй раз. */
+  const acceptedRef = useRef<string | null>(null);
   const acceptVariant = useCallback(async (arrowId: string) => {
     if (acceptingRef.current || !client.planningAccept) return;
+    const record = stateRef.current.view?.record;
+    if (acceptedRef.current === null) {
+      const outcome = record?.results?.find((o) => o.arrowId === arrowId);
+      if (!outcome || 'failed' in outcome) { setAccept({ busy: false, error: 'Вариант не рассчитан — принять его нельзя' }); return; }
+      if (record?.acceptedArrowId) { setAccept({ busy: false, error: 'Вариант уже принят' }); return; }
+    }
     acceptingRef.current = true;
     setAccept({ busy: true, error: null });
     try {
-      await client.planningAccept(exerciseId, sessionId, arrowId);
-      writeRoomSide(sessionId, sideId);
-      await props.onAccepted?.({ exerciseId, sessionId });
+      if (acceptedRef.current === null) {
+        try {
+          await client.planningAccept(exerciseId, sessionId, arrowId);
+        } catch (cause) {
+          if (mounted.current) setAccept({ busy: false, error: errorText(cause) });
+          return;
+        }
+        acceptedRef.current = arrowId;
+        writeRoomSide(sessionId, sideId);
+      }
+      try {
+        await props.onAccepted?.({ exerciseId, sessionId });
+      } catch {
+        if (mounted.current) setAccept({ busy: false, accepted: true, error: 'Принято, но не удалось открыть Проведение' });
+        return;
+      }
       void Promise.resolve(windows.closeAll()).catch(() => undefined);
       if (mounted.current) setAccept({ busy: false, error: null });
-    } catch (cause) {
-      if (mounted.current) setAccept({ busy: false, error: errorText(cause) });
     } finally {
       acceptingRef.current = false;
     }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { memoryCommandBus, type CommandBusMsg } from '../src/modern/kshvi/command/command-bus';
 import { readRoomSide } from '../src/modern/kshvi/command/room-side';
@@ -23,8 +23,8 @@ const result = (arrowId: string) => ({
   arrowId, rows: { 'enemy.guessed': 'да', 'enemy.effort': 'Белгородское' },
   potential: { own: [100, 80], enemy: [60, 30], directionRatio: [null, null] },
   breakdowns: {
-    start: { strike: bd(60, 100), secondEchelon: bd(10, 20), defense: bd(30, 60) },
-    end: { strike: bd(40, 80), secondEchelon: bd(10, 20), defense: bd(10, 30) },
+    start: { side: bd(70, 120), enemySide: bd(35, 70), strike: bd(60, 100), secondEchelon: bd(10, 20), defense: bd(30, 60) },
+    end: { side: bd(50, 100), enemySide: bd(15, 40), strike: bd(40, 80), secondEchelon: bd(10, 20), defense: bd(10, 30) },
   },
   achievedLine: [], lineTakenAt: null,
   mainEffort: { reasons: ['Сосредоточились у Белгорода'], directionId: 'd1', reserveUnitIds: [] },
@@ -74,7 +74,7 @@ it('показывает замысел, оборону, ход суток и р
   expect(screen.getByText(/Начата огневая подготовка/)).toBeTruthy();
   expect(screen.getByText('× МПС')).toBeTruthy();
   expect(screen.getByText('×0,85')).toBeTruthy();
-  expect(screen.getByText(/Начало → конец суток: 100,0 → 80,0 \(-20%\)/)).toBeTruthy();
+  expect(screen.getByText(/Начало → конец суток: 120,0 → 100,0 \(−17%\)\. Больше всего потеряно: Танки/)).toBeTruthy();
 });
 
 it('rowId pot.enemy.start переключает сторону и момент', async () => {
@@ -83,8 +83,22 @@ it('rowId pot.enemy.start переключает сторону и момент'
   expect(screen.getByRole('button', { name: 'Противник' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Начало суток' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Оборона на направлении' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Вся сторона' }).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Наши силы' }));
   expect(screen.getByRole('button', { name: 'Второй эшелон' })).toBeTruthy();
+});
+
+it('новое состояние без нового запроса переключатели не сбрасывает', async () => {
+  const [host, win] = memoryCommandBus();
+  const state = stateOf({ breakdown: { arrowId: 'a1', rowId: 'pot.own.end', seq: 1 } });
+  host.on((m) => { if (m.type === 'strikeHello') host.send(strikeStateMsg(state)); });
+  render(<StrikeScreenWindow windowRef={{ screen: 3, exerciseId: 'e1', sessionId: 's1', sideId: 'blue', mode: 'strike' }} bus={win} />);
+  await screen.findByText('1-я бригада');
+  fireEvent.click(screen.getByRole('button', { name: 'Противник' }));
+  act(() => { host.send(strikeStateMsg({ ...state, breakdown: { arrowId: 'a1', rowId: 'pot.own.end', seq: 1 }, notes: [{ arrowId: 'a1', at: 1, text: 'x' }] })); });
+  expect(screen.getByRole('button', { name: 'Противник' }).getAttribute('aria-pressed')).toBe('true');
+  act(() => { host.send(strikeStateMsg({ ...state, breakdown: { arrowId: 'a1', rowId: 'pot.own.end', seq: 2 } })); });
+  expect(screen.getByRole('button', { name: 'Наши силы' }).getAttribute('aria-pressed')).toBe('true');
 });
 
 it('компонент развёртки: итог и разница', () => {
@@ -145,4 +159,48 @@ it('экран 1: отказ сервера показывается текст�
   win.send({ type: 'strikeAccept', arrowId: 'a1' });
   expect((await screen.findAllByText('Вариант уже принят')).length).toBeGreaterThan(0);
   expect(onAccepted).not.toHaveBeenCalled();
+});
+
+it('экран 1: неудачный вариант и уже принятый не принимаются', async () => {
+  const { client, win, onAccepted } = await openTab();
+  await screen.findByRole('button', { name: 'Выбрать Вар. 1' });
+  win.send({ type: 'strikeAccept', arrowId: 'a2' });
+  expect((await screen.findAllByText(/нельзя/)).length).toBeGreaterThan(0);
+  expect(client.planningAccept).not.toHaveBeenCalled();
+  expect(onAccepted).not.toHaveBeenCalled();
+});
+
+it('экран 1: двойное нажатие даёт один planningAccept', async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => { release = r; });
+  const { client, win, onAccepted } = await openTab({ planningAccept: vi.fn().mockImplementation(async () => { await gate; return viewOf(results); }) });
+  await screen.findByRole('button', { name: 'Выбрать Вар. 1' });
+  win.send({ type: 'strikeAccept', arrowId: 'a1' });
+  win.send({ type: 'strikeAccept', arrowId: 'a1' });
+  release();
+  await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+  expect(client.planningAccept).toHaveBeenCalledTimes(1);
+});
+
+it('экран 1: принято, но переход не удался — повтор только переход', async () => {
+  const card = { id: 'e1', title: 'Белгород', state: 'SEALED' } as unknown as ExerciseCard;
+  const planningAccept = vi.fn().mockResolvedValue(viewOf(results));
+  const client = {
+    list: vi.fn().mockResolvedValue([card]), getCard: vi.fn().mockResolvedValue(card),
+    planningStart: vi.fn().mockResolvedValue({ exerciseId: 'e1', sessionId: 's1' }),
+    planningGet: vi.fn().mockResolvedValue(viewOf(results)), planningAccept,
+  };
+  const [host, win] = memoryCommandBus();
+  const windows = { open: vi.fn(), isOpen: vi.fn(), focus: vi.fn(), closeAll: vi.fn().mockResolvedValue(undefined) };
+  const onAccepted = vi.fn().mockRejectedValueOnce(new Error('сеть')).mockResolvedValue(undefined);
+  render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => info} bus={host} windows={windows} onAccepted={onAccepted} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Синие' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Открыть планирование' }));
+  await screen.findByRole('button', { name: 'Выбрать Вар. 1' });
+  win.send({ type: 'strikeAccept', arrowId: 'a1' });
+  expect(await screen.findByText('Принято, но не удалось открыть Проведение')).toBeTruthy();
+  win.send({ type: 'strikeAccept', arrowId: 'a1' });
+  await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(2));
+  expect(planningAccept).toHaveBeenCalledTimes(1);
 });

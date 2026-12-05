@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMBAT_POTENTIAL, groupPotential, sidePotential, unitPotential, unitPotentialBreakdown,
+  COMBAT_POTENTIAL, groupPotential, sidePotential, sidePotentialBreakdown, unitPotential, unitPotentialBreakdown,
   type CommandUnit, type OperationState,
 } from '../src/command';
 import { fixtureOperation } from './helpers/command-operation-fixture';
@@ -116,5 +116,9 @@ describe('боевой потенциал', () => {
     } as OperationState;
     const delta = sidePotential(withDrones, 'blue') - before;
     expect(delta).toBeCloseTo((100 - pools!.STRIKE_DRONE.ready) * COMBAT_POTENTIAL.sidePools.STRIKE_DRONE, 6);
+    const breakdown = sidePotentialBreakdown(withDrones, 'blue');
+    expect(breakdown.total).toBeCloseTo(sidePotential(withDrones, 'blue'), 9);
+    expect(breakdown.rows.find(r => r.typeId === 'pool:STRIKE_DRONE')).toMatchObject({ ready: 100, coefficient: COMBAT_POTENTIAL.sidePools.STRIKE_DRONE });
+    expect(sidePotentialBreakdown(s, 'blue').total).toBeCloseTo(before, 9);
   });
 });

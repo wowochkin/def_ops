@@ -18,6 +18,7 @@ type ClassRow = { weaponClass: string; ready: number; contribution: number };
 function byClass(b: Breakdown): Map<string, ClassRow> {
   const map = new Map<string, ClassRow>();
   for (const r of b.rows) {
+    if (r.typeId.startsWith('pool:')) continue;
     const row = map.get(r.weaponClass) ?? { weaponClass: r.weaponClass, ready: 0, contribution: 0 };
     row.ready += r.ready;
     row.contribution += r.contribution;
@@ -40,8 +41,21 @@ export function PotentialBreakdown(props: Readonly<{
   const after = end ? byClass(end) : new Map<string, ClassRow>();
   const current = byClass(shown);
   const classes = [...new Set([...before.keys(), ...after.keys()])].filter((k) => current.has(k) || before.has(k) || after.has(k));
-  const weaponsSum = shown.rows.reduce((a, r) => a + r.contribution, 0);
+  const pools = shown.rows.filter((r) => r.typeId.startsWith('pool:'));
+  const poolsSum = pools.reduce((a, r) => a + r.contribution, 0);
+  const weaponsSum = shown.rows.reduce((a, r) => a + r.contribution, 0) - poolsSum + shown.personnel.contribution;
+  let running = weaponsSum;
+  const steps = CORRECTIONS.map(([key, label]) => { running *= shown.corrections[key]; return { key, label, value: shown.corrections[key], running }; });
+  const gap = shown.total - poolsSum - running;
   const change = start && end && start.total > 0 ? Math.round((end.total - start.total) / start.total * 100) : null;
+  const signed = (n: number) => `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n)}%`;
+  let worst: { label: string; drop: number } | null = null;
+  if (start && end) {
+    for (const key of classes) {
+      const drop = (before.get(key)?.contribution ?? 0) - (after.get(key)?.contribution ?? 0);
+      if (drop > 0 && (!worst || drop > worst.drop)) worst = { label: WEAPON_CLASS_LABELS[key] ?? key, drop };
+    }
+  }
   return <table className="potential" aria-label="Развёртка боевого потенциала">
     <thead><tr><th>Класс</th><th>В строю (начало → конец)</th><th>Коэффициент</th><th>Вклад</th></tr></thead>
     <tbody>
@@ -55,21 +69,27 @@ export function PotentialBreakdown(props: Readonly<{
           <td>{c ? num(c.contribution) : '—'}</td>
         </tr>;
       })}
+      {pools.map((r) => <tr key={r.typeId}>
+        <td>{r.title}</td><td>{r.ready}</td><td>{num(r.coefficient, 2)}</td><td>{num(r.contribution)}</td>
+      </tr>)}
       <tr>
         <td>Личный состав</td>
         <td>{start ? num(start.personnel.strength / 1000) : '—'} → {end ? num(end.personnel.strength / 1000) : '—'} тыс.</td>
         <td>{num(shown.personnel.coefficientPer1000, 2)}</td>
         <td>{num(shown.personnel.contribution)}</td>
       </tr>
-      <tr><th scope="row">Сумма по вооружению и личному составу</th><td /><td /><td><strong>{num(weaponsSum + shown.personnel.contribution)}</strong></td></tr>
-      {CORRECTIONS.map(([key, label]) => <tr key={key}>
-        <td>× {label}</td><td /><td /><td>×{num(shown.corrections[key], 2)}</td>
+      <tr><th scope="row">Сумма по вооружению и личному составу</th><td /><td /><td><strong>{num(weaponsSum)}</strong></td></tr>
+      {steps.map((s) => <tr key={s.key}>
+        <td>× {s.label}</td><td /><td>×{num(s.value, 2)}</td><td>{num(s.running)}</td>
       </tr>)}
+      {Math.abs(gap) > 0.05 && poolsSum === 0 && <tr><td>Усреднение поправок по частям</td><td /><td /><td>{num(gap)}</td></tr>}
+      {poolsSum > 0 && <tr><td>+ запасы стороны (без поправок)</td><td /><td /><td>{num(poolsSum)}</td></tr>}
       <tr><th scope="row">Боевой потенциал</th><td /><td /><td><strong>{num(shown.total)}</strong></td></tr>
     </tbody>
     <tfoot><tr><td colSpan={4}>
       {start && end
-        ? <>Начало → конец суток: {num(start.total)} → {num(end.total)}{change === null ? '' : ` (${change > 0 ? '+' : ''}${change}%)`}</>
+        ? <>Начало → конец суток: {num(start.total)} → {num(end.total)}{change === null ? '' : ` (${signed(change)})`}
+          {worst ? `. Больше всего потеряно: ${worst.label} (−${num(worst.drop)})` : ''}</>
         : 'Разница начала и конца суток не определена'}
     </td></tr></tfoot>
   </table>;

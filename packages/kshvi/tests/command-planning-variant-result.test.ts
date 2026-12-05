@@ -73,6 +73,10 @@ describe('строки колонок сравнения', () => {
     expect(result.potential.own[0]).toBeGreaterThan(result.potential.own[1]);
     expect(result.potential.directionRatio[0]).toBe(rows['pot.ratio.start']);
     expect(result.breakdowns.start.strike!.total).toBeGreaterThan(result.breakdowns.end.strike!.total);
+    expect(result.breakdowns.start.side!.total).toBeCloseTo(rows['pot.own.start'] as number, 0);
+    expect(result.breakdowns.end.side!.total).toBeCloseTo(rows['pot.own.end'] as number, 0);
+    expect(result.breakdowns.start.enemySide!.total).toBeCloseTo(rows['pot.enemy.start'] as number, 0);
+    expect(result.breakdowns.end.enemySide!.total).toBeCloseTo(rows['pot.enemy.end'] as number, 0);
   });
 
   it('задача дня: глубина, темп, рубеж, огонь подготовки, подавление до атаки', () => {

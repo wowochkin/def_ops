@@ -7,11 +7,11 @@ import type { StrikeState } from './strike-sync';
 
 type Side = 'own' | 'enemy';
 type Moment = 'start' | 'end';
-type Group = 'strike' | 'secondEchelon' | 'defense';
+type Group = 'side' | 'enemySide' | 'strike' | 'secondEchelon' | 'defense';
 
 const GROUPS: Readonly<Record<Side, ReadonlyArray<readonly [Group, string]>>> = {
-  own: [['strike', 'Ударная группировка'], ['secondEchelon', 'Второй эшелон']],
-  enemy: [['defense', 'Оборона на направлении']],
+  own: [['side', 'Вся сторона'], ['strike', 'Ударная группировка'], ['secondEchelon', 'Второй эшелон']],
+  enemy: [['enemySide', 'Вся сторона'], ['defense', 'Оборона на направлении']],
 };
 
 function isResult(o: unknown): o is VariantResult {
@@ -46,20 +46,23 @@ export function StrikeVariantPanel(props: Readonly<{ state: StrikeState; bus: Co
 
   const [side, setSide] = useState<Side>('own');
   const [moment, setMoment] = useState<Moment>('end');
-  const [group, setGroup] = useState<Group>('strike');
+  const [group, setGroup] = useState<Group>('side');
   const rowId = state.breakdown?.rowId;
+  const requestKey = state.breakdown ? (state.breakdown.seq ?? `${state.breakdown.arrowId}|${rowId ?? ''}`) : null;
   useEffect(() => {
     if (!rowId) return;
     const nextSide: Side | null = rowId.startsWith('pot.enemy.') ? 'enemy' : rowId.startsWith('pot.own.') ? 'own' : null;
     if (nextSide) { setSide(nextSide); setGroup(GROUPS[nextSide][0]![0]); }
     if (rowId.endsWith('.start')) setMoment('start');
     else if (rowId.endsWith('.end')) setMoment('end');
-  }, [rowId, state.breakdown]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
 
   if (!view || !outcome) return <section className="strike-variant"><p role="status">Нет результатов расчёта</p></section>;
   const groups = GROUPS[side];
   const activeGroup = groups.some(([g]) => g === group) ? group : groups[0]![0];
   const accept = state.accept ?? { busy: false, error: null };
+  const alreadyAccepted = !!view.record.acceptedArrowId && !accept.accepted;
   const label = `Вар. ${index + 1}`;
   const effort = result?.mainEffort ?? null;
   const guessed = result?.rows['enemy.guessed'];
@@ -91,8 +94,8 @@ export function StrikeVariantPanel(props: Readonly<{ state: StrikeState; bus: Co
         </ol>
         <h2>Развёртка боевого потенциала</h2>
         <div role="group" aria-label="Сторона">
-          <button type="button" aria-pressed={side === 'own'} onClick={() => { setSide('own'); setGroup('strike'); }}>Наши силы</button>
-          <button type="button" aria-pressed={side === 'enemy'} onClick={() => { setSide('enemy'); setGroup('defense'); }}>Противник</button>
+          <button type="button" aria-pressed={side === 'own'} onClick={() => { setSide('own'); setGroup('side'); }}>Наши силы</button>
+          <button type="button" aria-pressed={side === 'enemy'} onClick={() => { setSide('enemy'); setGroup('enemySide'); }}>Противник</button>
         </div>
         <div role="group" aria-label="Группа">
           {groups.map(([g, title]) => <button key={g} type="button" aria-pressed={activeGroup === g} onClick={() => setGroup(g)}>{title}</button>)}
@@ -108,9 +111,9 @@ export function StrikeVariantPanel(props: Readonly<{ state: StrikeState; bus: Co
         />
       </>}
     {accept.error && <p role="alert">{accept.error}</p>}
-    <button type="button" className="strike-variant__accept" disabled={failed !== null || accept.busy}
+    <button type="button" className="strike-variant__accept" disabled={failed !== null || accept.busy || alreadyAccepted}
       onClick={() => arrowId && bus.send({ type: 'strikeAccept', arrowId })}>
-      Принять вариант и начать КШВИ
+      {accept.accepted ? 'Открыть Проведение' : 'Принять вариант и начать КШВИ'}
     </button>
   </section>;
 }

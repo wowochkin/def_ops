@@ -5,7 +5,7 @@ import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { catalogEntry } from '../potential/catalog';
 import type { WeaponClass } from '../potential/coefficients';
-import { groupPotential, sidePotential, type PotentialBreakdown } from '../potential/potential';
+import { groupPotential, sidePotential, sidePotentialBreakdown, type PotentialBreakdown } from '../potential/potential';
 import { PLANNING } from './coefficients';
 import {
   arrowLengthKm, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointInStrip,
@@ -251,6 +251,8 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
 
   // Разбивки
   const breakdown = (state: OperationState): Record<string, PotentialBreakdown> => ({
+    side: sidePotentialBreakdown(state, sideId),
+    enemySide: enemyId ? sidePotentialBreakdown(state, enemyId) : groupPotential([], state),
     strike: groupOf(state, alive(state, formation.strikeGroup)),
     secondEchelon: groupOf(state, alive(state, formation.secondEchelon)),
     defense: groupOf(state, enemyId ? sideUnits(state, enemyId).filter(unit => pointInStrip(unit.position, arrow, HALF_WIDTH)) : []),

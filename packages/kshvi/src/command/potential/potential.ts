@@ -120,3 +120,28 @@ export function sidePotential(state: OperationState, sideId: string): number {
   }
   return sum;
 }
+
+const POOL_ROWS: Readonly<Record<string, { title: string; weaponClass: WeaponClass }>> = {
+  STRIKE_DRONE: { title: 'Ударные беспилотники стороны', weaponClass: 'UAV' },
+  LOITERING_MUNITION: { title: 'Барражирующие боеприпасы стороны', weaponClass: 'UAV' },
+};
+
+/** Развёртка потенциала всей стороны: живые части и запасы стороны отдельными строками; `total` равен `sidePotential`. */
+export function sidePotentialBreakdown(state: OperationState, sideId: string): PotentialBreakdown {
+  const ids = Object.values(state.units)
+    .filter(unit => unit.sideId === sideId && unit.personnel.strength > 0).map(unit => unit.id);
+  const group = groupPotential(ids, state);
+  const pools = state.modernWar?.sides[sideId]?.pools;
+  const rows = [...group.rows];
+  let total = group.total;
+  if (pools) {
+    for (const [kind, weight] of Object.entries(COMBAT_POTENTIAL.sidePools)) {
+      const ready = pools[kind as keyof typeof pools]?.ready ?? 0;
+      if (ready <= 0) continue;
+      const meta = POOL_ROWS[kind] ?? { title: kind, weaponClass: 'OTHER' as WeaponClass };
+      rows.push({ typeId: `pool:${kind}`, ...meta, ready, coefficient: weight, contribution: ready * weight });
+      total += ready * weight;
+    }
+  }
+  return { ...group, rows, total };
+}
