@@ -116,7 +116,7 @@ describe('множители боя: позиция, подавление, пл�
     it('своя логистика и авиация рядом не подпирают', () => {
       const base = isolated();
       const without = redLoss(noReserve(base));
-      for (const service of ['LOGISTICS', 'AIR', 'MISSILE', 'SIGNALS']) {
+      for (const service of ['LOGISTICS', 'AIR', 'MISSILE', 'SIGNALS'] as const) {
         expect(redLoss(withUnit(base, RESERVE, { service }))).toBeCloseTo(without, 9);
       }
       expect(redLoss(base)).toBeLessThan(without);
