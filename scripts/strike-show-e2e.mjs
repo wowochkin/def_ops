@@ -170,8 +170,7 @@ try {
     const match = /\/exercises\/([^/]+)\/sessions\/([^/]+)\/planning/.exec(url);
     if (match) lastPlanning = { exerciseId: match[1], sessionId: match[2] };
     const upstream = http.request({
-      // Без повторного использования соединений: потоковый ответ расчёта иначе портит сокет, и следующий запрос получает 400.
-      host: '127.0.0.1', port: servicePort, agent: false, method: req.method, path: url.replace(/^\/api/, ''), headers: req.headers,
+      host: '127.0.0.1', port: servicePort, method: req.method, path: url.replace(/^\/api/, ''), headers: req.headers,
     }, response => { res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res); });
     upstream.on('error', error => { if (process.env.KSHVI_SHOW_DEBUG === '1') console.error(`прокси ошибка upstream: ${error.message}`); res.statusCode = 502; res.end(); });
     req.pipe(upstream);

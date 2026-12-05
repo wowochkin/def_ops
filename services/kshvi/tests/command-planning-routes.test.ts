@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { createService, Router } from '@def-ops/service-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '@def-ops/kshvi';
@@ -108,7 +109,7 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
     ];
   };
   const paceOf = (opened: { exerciseId: string; sessionId: string }) => `/kshvi/exercises/${opened.exerciseId}/sessions/${opened.sessionId}/command/pace`;
-  return { call, bare, open, path, arrows, card, operations, paceOf };
+  return { call, bare, open, path, arrows, card, operations, paceOf, port, logins };
 }
 
 function events(text: string): Array<{ event: string; data: any }> {
@@ -178,6 +179,46 @@ describe('маршруты планирования', () => {
     expect((await operations.load('org', opened.sessionId))?.strikePlan).toBeDefined();
     expect((await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(409);
     expect((await call('POST', path(opened, '/compute'), 'blue')).status).toBe(409);
+  }, 60_000);
+
+  // Шлюз берёт соединения к сервису из общего keep-alive пула; Vite и другие прокси пересылают «Connection: close».
+  it.each([
+    ['соединение держится', {}, 1],
+    ['запрос с «Connection: close» (его пересылает прокси)', { connection: 'close' }, 2],
+  ] as const)('запрос после потока расчёта на keep-alive агенте проходит: %s', async (_name, computeHeaders, socketCount) => {
+    const { open, path, arrows, port, logins } = await setup();
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const sockets = new Set<unknown>();
+    const raw = (method: string, target: string, body?: unknown, extra: Record<string, string> = {}) => new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const payload = body === undefined ? undefined : JSON.stringify(body);
+      const request = http.request({
+        host: '127.0.0.1', port, method, path: target, agent,
+        headers: {
+          Authorization: `Bearer ${logins.blue!.token}`, 'X-CSRF-Token': logins.blue!.csrf, ...extra,
+          ...(payload === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
+        },
+      }, response => {
+        sockets.add(response.socket);
+        const chunks: Buffer[] = [];
+        response.on('data', chunk => chunks.push(chunk));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+      });
+      request.on('error', reject);
+      request.end(payload);
+    });
+    try {
+      const opened = await open();
+      expect((await raw('PUT', path(opened, '/arrows'), { arrows: await arrows(opened.sessionId) })).status).toBe(200);
+      const computed = await raw('POST', path(opened, '/compute'), undefined, computeHeaders);
+      expect(computed.status).toBe(200);
+      expect(events(computed.text).at(-1)?.event).toBe('done');
+      const accepted = await raw('POST', path(opened, '/accept'), { arrowId: 'v1' });
+      expect(accepted.status).toBe(200);
+      expect(JSON.parse(accepted.text).record).toMatchObject({ phase: 'CONDUCT', acceptedArrowId: 'v1' });
+      expect(sockets.size).toBe(socketCount);
+    } finally {
+      agent.destroy();
+    }
   }, 60_000);
 
   it('замысел: 404 без принятого плана, с планом — оценка; чужая сторона — 403; потенциал даёт соотношение по плану', async () => {

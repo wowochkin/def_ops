@@ -97,7 +97,8 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
       ctx.res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
+        // Заголовок Connection не задаём: Node сам решает, держать ли соединение. Явный keep-alive при запросе с «Connection: close»
+        // (его пересылает шлюз от Vite/прокси) оставлял сокет открытым в состоянии «закрыто», и следующий запрос получал 400.
         'x-accel-buffering': 'no',
       });
       ctx.res.write('retry: 1000\n\n');
