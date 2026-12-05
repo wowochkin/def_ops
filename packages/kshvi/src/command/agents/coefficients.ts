@@ -63,6 +63,8 @@ export const COMMAND_AGENTS = {
     minConfidence: 0.3,
     contactMaxAgeMinutes: 120,
     hysteresis: 1.3,
+    threatDecay: 0.5,
+    minThreat: 10,
     approachWeight: 0.5,
     fireWeight: 0.3,
     reserveShare: 0.34,

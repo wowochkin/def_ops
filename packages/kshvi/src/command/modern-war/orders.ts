@@ -41,7 +41,7 @@ export type ModernOrder = Readonly<{
 
 function orderFromDecision(decision: AssembledDecision, kind: ModernActionKind): ModernOrder {
   const points = geometryPoints(decision.geometry);
-  const byCentre = kind === 'ARTILLERY_FIRE' && decision.geometry?.kind === 'AREA';
+  const byCentre = (kind === 'ARTILLERY_FIRE' || kind === 'EW_SUPPRESSION') && decision.geometry?.kind === 'AREA';
   return {
     decisionId: decision.id,
     sideId: decision.sideId,

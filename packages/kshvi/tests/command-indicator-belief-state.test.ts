@@ -137,5 +137,8 @@ describe('состояние по сведениям стороны', () => {
     expect(belief.knowledge.blue?.some(contact => contact.id === 'c-false' || contact.isFalse)).toBe(false);
     expect(belief.knowledge.blue?.some(contact => contact.id === 'c-true')).toBe(true);
     expect(belief.reports.blue?.every(report => !Object.hasOwn(report, 'isFalse'))).toBe(true);
+    // Заместители противника — по всем контактам стороны: ложный сторона от настоящего не отличает.
+    expect(belief.units.ghost).toMatchObject({ sideId: 'red', echelon: 'BRIGADE', service: 'GROUND' });
+    expect(belief.units.r1).toMatchObject({ sideId: 'red', echelon: 'BRIGADE' });
   });
 });

@@ -94,6 +94,26 @@ describe('оценка угрозы по направлениям', () => {
     const after = { ...state, units: { ...state.units, 'r-hidden': { ...hidden, position: [30.01, 50.01] as [number, number] } } };
     expect(assessThreats(after, 'blue', null)).toEqual(assessThreats(before, 'blue', null));
   });
+
+  it('не подглядывает: ложный контакт (демонстрация) повышает угрозу направления, как настоящий', () => {
+    const real = byId(assessThreats(setup([contact('r-1', [30.05, 50.05])]), 'blue', null), WEST);
+    const decoy = byId(assessThreats(setup([contact('r-1', [30.05, 50.05], { isFalse: true })]), 'blue', null), WEST);
+    expect(real.threat).toBeGreaterThan(0);
+    expect(decoy.threat).toBe(real.threat);
+  });
+
+  it('не подглядывает: смена истинного звена и рода войск части противника при том же контакте не меняет оценку', () => {
+    // Своя дивизия больше бригады: заместитель противника по истинному звену получил бы её численность.
+    const division = testUnit({ id: 'b-div', sideId: 'blue', directionId: null, position: [40, 60], echelon: 'DIVISION', equipment: TANKS,
+      personnel: { strength: 9000, authorized: 9000, killed: 0, wounded: 0 } });
+    const seen = setup([contact('r-1', [30.05, 50.05])]);
+    const state = { ...seen, units: { ...seen.units, 'b-div': division } };
+    const truth = testUnit({ id: 'r-1', sideId: 'red', position: [30.05, 50.05], echelon: 'BRIGADE', equipment: TANKS });
+    const brigade = { ...state, units: { ...state.units, 'r-1': truth } };
+    const army = { ...state, units: { ...state.units, 'r-1': { ...truth, echelon: 'DIVISION' as const, service: 'SIGNALS' as const } } };
+    expect(assessThreats(army, 'blue', null)).toEqual(assessThreats(brigade, 'blue', null));
+    expect(assessThreats(brigade, 'blue', null)).toEqual(assessThreats(state, 'blue', null));
+  });
 });
 
 function threat(directionId: string, value: number): DirectionThreat {
@@ -113,6 +133,34 @@ describe('выбор основных усилий', () => {
     expect(moved.directionId).toBe('b');
     expect(moved.reasons.join(' ')).toContain('1,4 раза');
     expect(moved.threatByDirection).toEqual({ a: 10, b: 14 });
+  });
+
+  it('прежнее направление пропало из сведений: его угроза берётся из памяти с затуханием, перенос — только выше порога', () => {
+    const start = chooseMainEffort([threat('a', 20), threat('b', 5)], null, AT, 'blue');
+    const remembered = 20 * COMMAND_AGENTS.mainEffort.threatDecay;
+    const held = chooseMainEffort([threat('a', 0), threat('b', 12)], start, AT, 'blue');
+    expect(held.directionId).toBe('a');
+    expect(held.threatByDirection.a).toBe(remembered);
+    expect(held.reasons.join(' ')).toContain('сохранены');
+    const moved = chooseMainEffort([threat('a', 0), threat('b', 14)], start, AT, 'blue');
+    expect(moved.directionId).toBe('b');
+    // Память затухает от цикла к циклу.
+    const later = chooseMainEffort([threat('a', 0), threat('b', 0)], held, AT, 'blue');
+    expect(later.directionId).toBe('a');
+    expect(later.threatByDirection.a).toBe(remembered * COMMAND_AGENTS.mainEffort.threatDecay);
+  });
+
+  it('граница гистерезиса: ровно в 1,3 раза — основные усилия сохраняются, чуть выше — переносятся', () => {
+    const start = chooseMainEffort([threat('a', 10), threat('b', 5)], null, AT, 'blue');
+    expect(chooseMainEffort([threat('a', 10), threat('b', 10 * COMMAND_AGENTS.mainEffort.hysteresis)], start, AT, 'blue').directionId).toBe('a');
+    expect(chooseMainEffort([threat('a', 10), threat('b', 13.01)], start, AT, 'blue').directionId).toBe('b');
+  });
+
+  it('новая угроза ниже minThreat не переносит основные усилия, даже если она во много раз выше прежней', () => {
+    const start = chooseMainEffort([threat('a', 2), threat('b', 1)], null, AT, 'blue');
+    expect(start.directionId).toBe('a');
+    const next = chooseMainEffort([threat('a', 2), threat('b', COMMAND_AGENTS.mainEffort.minThreat - 1)], start, AT, 'blue');
+    expect(next.directionId).toBe('a');
   });
 
   it('первое решение называет, во сколько раз угроза выше; причин не больше трёх', () => {

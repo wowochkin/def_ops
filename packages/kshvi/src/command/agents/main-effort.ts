@@ -1,9 +1,9 @@
-import { buildSideBeliefState } from '../indicators/belief-state';
+import { buildSideBeliefState, seenContacts } from '../indicators/belief-state';
 import { centroid } from '../decisions/geo';
 import { DEFENSE } from '../defense/coefficients';
 import { suppressionOf } from '../defense/suppression';
 import { distanceKm } from '../operation/geo';
-import type { CommandUnit, Contact, LonLat, OperationState } from '../operation/types';
+import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { unitPotential } from '../potential/potential';
 import { COMMAND_AGENTS } from './coefficients';
 
@@ -44,11 +44,13 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Контакты, по которым в оценке состояния стороны построены части-заместители: первый видимый на каждую часть. */
-function firstContacts(state: OperationState, sideId: string): ReadonlyMap<string, Contact> {
-  const out = new Map<string, Contact>();
-  for (const contact of state.knowledge[sideId] ?? []) {
-    if (contact.isFalse || out.has(contact.unitId)) continue;
+type SeenContact = ReturnType<typeof seenContacts>[number];
+
+/** Контакты, по которым в оценке состояния стороны построены части-заместители: первый на каждую цель. */
+function firstContacts(state: OperationState, sideId: string): ReadonlyMap<string, SeenContact> {
+  const out = new Map<string, SeenContact>();
+  for (const contact of seenContacts(state, sideId)) {
+    if (out.has(contact.unitId)) continue;
     out.set(contact.unitId, contact);
   }
   return out;
@@ -138,36 +140,46 @@ export function chooseMainEffort(
 ): MainEffortDecision {
   const ranked = [...threats].sort(byThreat);
   const best = ranked[0];
-  const threatByDirection = Object.fromEntries(threats.map(item => [item.directionId, item.threat]));
+  const threatByDirection: Record<string, number> = Object.fromEntries(threats.map(item => [item.directionId, item.threat]));
   const distanceByDirection = Object.fromEntries(
     threats.flatMap(item => (item.enemyDistanceKm === null ? [] : [[item.directionId, item.enemyDistanceKm] as const])),
   );
   const base = { sideId, threatByDirection, distanceByDirection, reserveUnitIds: [] as readonly string[], at };
   const fallbackCenter = previous?.sectorCenter ?? centroid(threats.map(item => item.sectorCenter)) ?? [0, 0] as LonLat;
 
-  if (!best || best.threat <= 0) {
-    return { ...base, directionId: null, sectorCenter: fallbackCenter, reasons: ['Вблизи секторов противник не обнаружен'] };
-  }
-
+  // Контакты у прежнего направления могли выпасть из сведений: тогда его угроза — из памяти, с затуханием за цикл.
   const kept = previous?.directionId
     ? ranked.find(item => item.directionId === previous.directionId)
     : undefined;
+  const remembered = kept && previous ? (previous.threatByDirection[kept.directionId] ?? 0) * M.threatDecay : 0;
+  const keptThreat = kept ? (kept.threat > 0 ? kept.threat : remembered) : 0;
+  const hold = (reasons: string[]): MainEffortDecision => {
+    threatByDirection[kept!.directionId] = keptThreat;
+    return { ...base, directionId: kept!.directionId, sectorCenter: kept!.sectorCenter, reasons: reasons.slice(0, 3) };
+  };
+
+  if (!best || best.threat <= 0) {
+    if (kept && keptThreat > 0) {
+      return hold([`Противник у секторов не виден; основные усилия сохранены на «${kept.directionName}» по прежним сведениям`]);
+    }
+    return { ...base, directionId: null, sectorCenter: fallbackCenter, reasons: ['Вблизи секторов противник не обнаружен'] };
+  }
+
   const reasons: string[] = [];
   if (best.reasons.length > 0) reasons.push(`На направлении «${best.directionName}»: ${best.reasons.join('; ')}`);
 
-  let chosen = best;
-  if (kept && kept.threat > 0 && kept.directionId !== best.directionId) {
-    const ratio = best.threat / kept.threat;
-    if (ratio <= M.hysteresis) {
-      chosen = kept;
-      reasons.length = 0;
-      if (kept.reasons.length > 0) reasons.push(`На направлении «${kept.directionName}»: ${kept.reasons.join('; ')}`);
-      reasons.push(
-        `Основные усилия сохранены на «${kept.directionName}»: угроза на «${best.directionName}» выше лишь в ${ru(ratio)} раза (порог ${ru(M.hysteresis)})`,
-      );
-    } else {
-      reasons.push(`Основные усилия переносятся с «${kept.directionName}» на «${best.directionName}»: угроза выше в ${ru(ratio)} раза`);
+  if (kept && keptThreat > 0 && kept.directionId !== best.directionId) {
+    const ratio = best.threat / keptThreat;
+    if (ratio <= M.hysteresis || best.threat <= M.minThreat) {
+      const why = ratio <= M.hysteresis
+        ? `угроза на «${best.directionName}» выше лишь в ${ru(ratio)} раза (порог ${ru(M.hysteresis)})`
+        : `угроза на «${best.directionName}» ${ru(best.threat)} не выше порога ${ru(M.minThreat)}`;
+      return hold([
+        ...(kept.reasons.length > 0 ? [`На направлении «${kept.directionName}»: ${kept.reasons.join('; ')}`] : []),
+        `Основные усилия сохранены на «${kept.directionName}»: ${why}`,
+      ]);
     }
+    reasons.push(`Основные усилия переносятся с «${kept.directionName}» на «${best.directionName}»: угроза выше в ${ru(ratio)} раза`);
   } else if (kept && kept.directionId === best.directionId) {
     reasons.push(`Основные усилия остаются на «${best.directionName}»`);
   } else {
@@ -178,5 +190,5 @@ export function chooseMainEffort(
         : `Угроза обнаружена только на направлении «${best.directionName}»`,
     );
   }
-  return { ...base, directionId: chosen.directionId, sectorCenter: chosen.sectorCenter, reasons: reasons.slice(0, 3) };
+  return { ...base, directionId: best.directionId, sectorCenter: best.sectorCenter, reasons: reasons.slice(0, 3) };
 }

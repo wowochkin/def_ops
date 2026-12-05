@@ -41,6 +41,22 @@ describe('РЭБ', () => {
     expect(facts.filter(f => f.type === 'event' && f.payload.kind === 'EW_ZONE')).toHaveLength(1);
     expect(facts.find(f => f.type === 'event')!.payload.indicatorIds).toEqual(['ew-units-affected', 'ew-comms-area-km2', 'ew-gnss-area-km2']);
   });
+  it('подавление по району ставит зоны в центр района, а не в первую вершину', () => {
+    const s = field([], { assets: { blue: { EW_SYSTEM: 2 } } });
+    const area = [[30.4, 50.1], [30.6, 50.1], [30.6, 49.9], [30.4, 49.9]];
+    const order = {
+      ...s,
+      units: { ...s.units, w1: mwUnit({ id: 'w1', sideId: 'blue', service: 'EW', position: [30, 50] }) },
+      decisions: { d1: mwDecision({ id: 'd1', sideId: 'blue', unitIds: ['w1'], actionTypeId: 'ew-suppress', status: 'EXECUTING', geometry: { kind: 'AREA', coordinates: area as never } }) },
+    };
+    const { state } = runSystem(order, 'ew');
+    expect(state.terrain.zones.length).toBeGreaterThan(0);
+    for (const zone of state.terrain.zones) {
+      const ring = zone.polygon.slice(0, -1);
+      const centre: [number, number] = [ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[1], 0) / ring.length];
+      expect(distanceKm(centre, [30.5, 50])).toBeLessThan(0.5);
+    }
+  });
   it('двоение отметок: в зоне навигации у красных появляется ложная отметка своей части, вне зоны её нет; в проекции она неотличима и без isFalse (Review Focus 3)', () => {
     const { state } = runSystem(field([jam('EW_GNSS')]), 'ew');
     const ghost = state.knowledge.red!.find(c => c.unitId === 'r1')!;

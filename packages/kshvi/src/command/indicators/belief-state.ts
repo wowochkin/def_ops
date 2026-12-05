@@ -1,7 +1,7 @@
-import { projectSky, projectTerrain } from '../modern-war/projection';
+import { projectContacts, projectSky, projectTerrain } from '../modern-war/projection';
 import type { MajorEventRuntime, ModernWarState, ScriptedIncident } from '../modern-war/types';
 import { escalationIntensityAt } from '../time/profile';
-import type { CommandUnit, Contact, Echelon, OperationState, Report } from '../operation/types';
+import type { CommandUnit, Contact, ContactClass, Echelon, OperationState, Report } from '../operation/types';
 
 function stripReport(report: Report): Report {
   const { isFalse: _removed, ...rest } = report;
@@ -54,16 +54,23 @@ function equipmentDensityByEchelon(state: OperationState, sideId: string): (eche
   };
 }
 
+type SeenContact = ReturnType<typeof projectContacts>[number];
+
+// Звено и род войск заместителя — по тому, каким сторона видит контакт; истинная часть не читается.
+const PROXY_SERVICE: Readonly<Record<ContactClass, CommandUnit['service']>> = {
+  COMMAND_POST: 'SIGNALS',
+  SUPPLY: 'LOGISTICS',
+  COMBAT: 'GROUND',
+  UNKNOWN: 'GROUND',
+};
+
 function proxyUnit(
-  contact: Contact,
-  truth: CommandUnit | undefined,
+  contact: SeenContact,
+  enemySideId: string,
   strengthByEchelon: ReadonlyMap<Echelon, number>,
   densityOf: (echelon: Echelon) => ReadonlyMap<string, number>,
-  observerSideId: string,
-): CommandUnit | null {
-  const enemySideId = truth?.sideId ?? (contact.unitId.startsWith('b-') || contact.unitId.startsWith('ref-b') ? 'blue' : 'red');
-  if (enemySideId === observerSideId) return null;
-  const echelon = truth?.echelon ?? 'BRIGADE';
+): CommandUnit {
+  const echelon: Echelon = 'BRIGADE';
   const strength = Math.round(strengthByEchelon.get(echelon) ?? 1000);
   // Оценка техники противника — по своему штату того же звена, как и численность.
   const equipment: Record<string, CommandUnit['equipment'][string]> = {};
@@ -75,7 +82,7 @@ function proxyUnit(
     parentId: null,
     directionId: null,
     name: contact.unitId,
-    service: truth?.service ?? 'GROUND',
+    service: PROXY_SERVICE[contact.observedClass ?? 'UNKNOWN'],
     position: [...contact.position],
     route: null,
     speedKmh: null,
@@ -89,16 +96,23 @@ function proxyUnit(
   };
 }
 
+/** Что сторона видит о противнике: контакты проекции, ложные (демонстрации) — наравне с настоящими. */
+export function seenContacts(state: OperationState, sideId: string): readonly SeenContact[] {
+  return projectContacts(state.knowledge[sideId] ?? []);
+}
+
+function enemySideOf(state: OperationState, sideId: string): string {
+  return state.scenario.sides.find(side => side.sideId !== sideId)?.sideId ?? `not:${sideId}`;
+}
+
 function proxyUnits(state: OperationState, sideId: string): Readonly<Record<string, CommandUnit>> {
   const strengthByEchelon = averageStrengthByEchelon(state, sideId);
   const densityOf = equipmentDensityByEchelon(state, sideId);
+  const enemySideId = enemySideOf(state, sideId);
   const out: Record<string, CommandUnit> = {};
-  const seen = new Set<string>();
-  for (const contact of visibleContacts(state, sideId)) {
-    if (seen.has(contact.unitId)) continue;
-    seen.add(contact.unitId);
-    const unit = proxyUnit(contact, state.units[contact.unitId], strengthByEchelon, densityOf, sideId);
-    if (unit) out[unit.id] = unit;
+  for (const contact of seenContacts(state, sideId)) {
+    if (out[contact.unitId]) continue;
+    out[contact.unitId] = proxyUnit(contact, enemySideId, strengthByEchelon, densityOf);
   }
   return out;
 }
