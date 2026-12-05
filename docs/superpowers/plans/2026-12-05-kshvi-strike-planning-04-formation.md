@@ -158,3 +158,37 @@ type StrikePlan = Readonly<{ sideId: string; arrow: StrikeArrow; formation: Form
 
 - [ ] `npm run typecheck 2>&1 | tail -3`.
 - [ ] Замер на «Белгороде» (`.tmp-measure.ts` или `.tmp-review-perf.ts` в корне рабочей копии): выбрать сторону и стрелку — от центра ударной группировки к ближайшему скоплению противника по сведениям на 20–30 км; `applyStrikePlan`, сутки с командирами. Вывести: время (база 27,7 с), фазы плана по времени, число `ARTILLERY_FIRE`/`AIR_RAID`/`FIRE_NO_TARGET`, подавление позиций противника в полосе до атаки (максимум), продвижение передовой части вдоль стрелки (км) и взят ли рубеж, отходы обороны, решения основных усилий обороны (угадала ли направление — по `sectorCenter` относительно полосы). Рост времени > 10 % — профилировать и ускорить ведение плана. `rm -rf` данных после.
+
+---
+
+## Дополнение после итоговой проверки (решения контролёра, журнал части 04)
+
+### Task 7: Темп в соприкосновении
+
+**Files:** `packages/kshvi/src/command/operation/systems/movement.ts` (`stepUnit` / скорость), `packages/kshvi/src/command/operation/coefficients.ts` (секция `movement.contact`), `packages/sim/data/rules/norms.json` (строка `kshvi-operation-movement`), `docs/system.md` (абзац о марше), генераторы описания; Test `packages/kshvi/tests/command-movement-contact.test.ts`.
+
+**Interfaces — Produces:** `OPERATION_COEFFICIENTS.movement.contact = { stopBelowRatio: 1, fullAtRatio: 3, maxFactor: 0.5 }`; `contactSpeedFactor(unit: CommandUnit, state: OperationState): number` (экспорт из `systems/movement.ts`).
+- Часть с непустым маршрутом, у которой в досягаемости прямого огня (`engagementRangeKm` противника, только рода с дальностью ≤ `directFireRangeKm`) есть части противника с `strength > 0`, движется со скоростью × `contactSpeedFactor`.
+- `ratio = power(unit) / Σ power(противники в досягаемости)`, где `power = unitPotential × defenseMultiplier` (сила обороны — с позицией и подавлением, как в бою; своя — без позиции, т. к. часть манёврирует).
+- `ratio < stopBelowRatio` → 0 (часть стоит); `ratio ≥ fullAtRatio` → `maxFactor`; между — линейно от 0 до `maxFactor`.
+- Отходящая (после отхода под давлением, маршрут от противника) и части без противника рядом — без изменения.
+- Расчёт по снимку до шага, детерминированно; кеш сил на шаг.
+
+- [ ] Тесты: перевес 4:1 — скорость × 0,5; 2:1 — × 0,25; 0,8:1 — стоит; подавленная на 0,9 оборона на подготовленной позиции — наступающему проще (выше `ratio`), чем неподавленная; без противника — прежняя скорость; отход — прежняя скорость; детерминизм.
+- [ ] Run (FAIL) → Implement → Run (PASS) + `command-combat.test.ts`, `command-operation-run.test.ts`, `command-operation-advance.test.ts`, `command-planning-apply.test.ts`, `command-agents-strike-plan.test.ts`, тесты базы знаний (предсуществующие падения — те же; ожидания, сдвинутые только скоростью, — пересчёт с перечнем).
+- [ ] Commit — «Бой в проведении: темп наступления в соприкосновении зависит от соотношения сил».
+
+### Task 8: Огонь подготовки по площади; остатки итоговой проверки
+
+**Files:** `packages/kshvi/src/command/modern-war/fires.ts` (радиус поражения района), `agents/strike-plan.ts`, `planning/apply.ts`, `planning/geometry.ts`, `planning/coefficients.ts` + нормы; тесты `command-modern-war-fires.test.ts`, `command-agents-strike-plan.test.ts`, `command-planning-apply.test.ts`, `command-planning-geometry.test.ts`.
+
+- **Огонь по площади:** для приказа `artillery-fire-area` с районом цели ищутся в радиусе `max(MODERN_WAR.fires.targetRadiusKm, половина диагонали района)` от центра; подавление — в том же радиусе. Огонь подготовки плана — район `PLANNING.fires.prepAreaKm` (новое, 3 км) вокруг центра группы контактов.
+- **Свежие цели:** цели огня плана — контакты с возрастом ≤ `PLANNING.fires.maxContactAgeMinutes` (новое, 60) и уверенностью ≥ 0,5.
+- **Атака не ждёт бесполезного выдвижения:** при `now ≥ attackDueMs` атака выдаётся, если хотя бы одно орудие достаёт или целей в полосе нет; новое выдвижение в секции атаки в этот момент не выдаётся.
+- **Отмена приказов листа** при принятии — только у частей построения (ударная группировка, второй эшелон, резерв).
+- **Рубеж:** признак задачи удержания — `/удерж|оборонять|организовать оборону/i` (а не любое «оборон»).
+- [ ] Тесты на каждый пункт; Run (FAIL) → Implement → Run (PASS); описание и генераторы.
+- [ ] Commit — «Планирование удара: огонь подготовки по площади и по свежим целям; атака не ждёт бесполезного выдвижения».
+
+### Task 9: Повторная проверка на «Белгороде»
+- [ ] `.tmp-review4-run.ts`: хорошая стрелка (через оборону) и плохая (по пустому месту) — фазы, огонь, подавление в полосе до атаки, потери, рубеж и время, второй эшелон, отходы обороны; время суток. Ожидание: подавление в полосе > 0 до атаки; хорошая стрелка медленнее и с большими потерями обеих сторон; плохая — быстрее, но поражение противника минимальное.
