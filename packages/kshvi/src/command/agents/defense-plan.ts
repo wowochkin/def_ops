@@ -73,6 +73,7 @@ export function planDefense(
   memory: AgentSideMemory,
   cycleIndex: number,
   busyUnits: Set<string>,
+  rejectedKeys: ReadonlySet<string> = new Set(),
 ): DefensePlan {
   const previous = memory.mainEffort ?? null;
   const threats = assessThreats(state, sideId, previous);
@@ -138,6 +139,8 @@ export function planDefense(
       skipped.push('Резерв не выдвинут: нет открытой секции');
     } else if (blocking) {
       skipped.push(`Резерв не выдвинут: в секции направления «${direction.directionName}» есть незавершённое решение`);
+    } else if (rejectedKeys.has(`RESERVE:${effort.directionId}`)) {
+      skipped.push('Резерв не выдвинут: отклонено в прошлом цикле');
     } else {
       const command = assembleAgentCommand(view, {
         id: `agent-reserve-${sideId}-${cycleIndex}`,
@@ -172,8 +175,8 @@ export function planDefense(
   const clusters = clusterContacts(nearSector, COMMAND_AGENTS.targets.clusterRadiusKm)
     .filter(cluster => cluster.length >= COMMAND_AGENTS.targets.minClusterSize)
     .map(cluster => {
-      const aim = aimContact(cluster)!.position;
-      return { cluster, aim, edgeKm: distanceKm(aim, sector) };
+      const contact = aimContact(cluster)!;
+      return { cluster, aim: contact.position, aimId: contact.id, edgeKm: distanceKm(contact.position, sector) };
     })
     .filter(row => row.edgeKm <= M.threatRadiusKm)
     .sort((a, b) => b.cluster.length - a.cluster.length || a.edgeKm - b.edgeKm);
@@ -188,6 +191,10 @@ export function planDefense(
     if (fires >= M.firesPerCycle) break;
     // По скоплению, по которому уже идёт огонь, второй раз не бьём.
     if (firedAt.some(centre => row.cluster.some(item => distanceKm(centre, item.position) <= COMMAND_AGENTS.choice.fireAreaKm))) continue;
+    if (rejectedKeys.has(`DEFENSIVE_FIRE:FIRE:${row.aimId}`)) {
+      skipped.push('Огонь по скоплению не открыт: отклонено в прошлом цикле');
+      continue;
+    }
     const shooters = view.ownUnits
       .filter(unit =>
         unit.service === 'ARTILLERY'
@@ -207,7 +214,7 @@ export function planDefense(
       skipped.push('Огонь по скоплению не открыт: нет боезапаса для огня');
       break;
     }
-    const target = scored('CONCENTRATION', `FIRE:${fires}`, row.aim, row.cluster);
+    const target = scored('CONCENTRATION', `FIRE:${row.aimId}`, row.aim, row.cluster);
     const command = assembleAgentCommand(view, {
       id: `agent-fire-${sideId}-${cycleIndex}-${fires}`,
       slot: 'DEFENSIVE_FIRE',

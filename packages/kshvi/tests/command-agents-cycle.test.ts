@@ -13,7 +13,9 @@ import {
   type AgentPostureKind,
   type Contact,
   type OperationState,
+  type PlannedDecision,
 } from '../src/command';
+import { summaryFor } from '../src/command/agents/agent-cycle';
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
 import { AT, testUnit } from './helpers/command-morale-fixture';
 
@@ -296,6 +298,48 @@ describe('цикл агента', () => {
     const once = applyAgentPlan(state, plan);
     expect(applyAgentPlan(once, plan)).toEqual(once);
   }, 60_000);
+
+  it('заведомо неисполнимое не собирается: причина с текстом проблемы, отклонённое запоминается на цикл', () => {
+    const state = advanceForCycle(armedOperation(), 'red');
+    const plan = planAgentCycle(state, 'red', posture('HOLD'));
+    const section = state.sections.red!.find(row => row.status === 'OPEN' && row.area === 'DIRECTIONS')!;
+    const broken: PlannedDecision = {
+      command: {
+        type: 'assemble',
+        draft: {
+          id: 'agent-red-x-0', sideId: 'red', sectionId: section.id, actionTypeId: 'attack', unitIds: ['r1'],
+          geometry: { kind: 'POINT', coordinates: [[30.1, 50]] }, startAt: state.clock.now, resourceAmount: null,
+          assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' }, escalationReasons: [],
+        },
+      },
+      slot: 'ATTACK', targetId: 'FRONT:x', cost: 4, deceptive: false, reasons: [],
+    };
+    const after = applyAgentPlan(state, { ...plan, decisions: [broken] });
+    expect(after.decisions['agent-red-x-0']).toBeUndefined();
+    const intent = after.journal.filter(row => row.type === 'agent.intent').at(-1)!.payload as { skipped: string[] };
+    expect(intent.skipped.join(' ')).toContain('Решение неисполнимо: Не указана цель требуемого вида');
+    expect(after.agents!.red!.rejectedKeys).toEqual(['ATTACK:FRONT:x']);
+  }, 60_000);
+
+  it('повтор отклонённого в прошлом цикле не собирается', () => {
+    const state = advanceForCycle(armedOperation(), 'red');
+    const first = planAgentCycle(state, 'red', posture('ADVANCE'));
+    const planned = first.decisions.find(row => !row.command.draft.id!.startsWith('agent-task-'))!;
+    expect(planned).toBeDefined();
+    const key = `${planned.slot}:${planned.targetId}`;
+    const remembered = { ...state, agents: { ...state.agents, red: { ...state.agents!.red!, rejectedKeys: [key] } } };
+    const again = planAgentCycle(remembered, 'red', posture('ADVANCE'));
+    expect(again.decisions.some(row => `${row.slot}:${row.targetId}` === key)).toBe(false);
+    expect(again.intent.skipped.join(' ')).toContain('отклонено в прошлом цикле');
+    expect(again.memoryAfter.rejectedKeys ?? []).toEqual([]);
+  });
+
+  it('цикл только с огнём и резервом обороны — «Оборона: резерв и огонь», не «Разведка и пробы»', () => {
+    const state = advanceForCycle(armedOperation(), 'red');
+    const plan = planAgentCycle(state, 'red', posture('HOLD'));
+    const fire = { ...plan.decisions[0] ?? {}, slot: 'DEFENSIVE_FIRE', cost: 0, targetId: 'FIRE:c', deceptive: false, reasons: [], decisionId: 'agent-fire-red-1-0' };
+    expect(summaryFor({ posture: posture('HOLD'), decisions: [fire as never], skipped: [] })).toBe('Оборона: резерв и огонь, 1 решений');
+  });
 
   it('интервал цикла нерегулярен, но воспроизводим', () => {
     const gaps = [1, 2, 3, 4].map(i => minutesBetween(AT, nextAgentCycleAt('s', 'red', i, AT)));

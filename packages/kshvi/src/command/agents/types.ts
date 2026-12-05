@@ -111,4 +111,6 @@ export type AgentSideMemory = Readonly<{
   activeDecisionIds: readonly string[];
   decoyDecisionIds: readonly string[];
   mainEffort?: MainEffortDecision;
+  /** Отклонённые в прошлом цикле «слот:цель»: в следующем цикле не повторяются, хранятся один цикл. */
+  rejectedKeys?: readonly string[];
 }>;

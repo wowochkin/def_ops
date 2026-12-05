@@ -26,6 +26,8 @@ export type DecisionForecast = Readonly<{
   affectedIndicatorIds: readonly string[];
   affectedSectionIds: readonly string[];
   morale?: DecisionMoraleEffect | null;
+  /** false — просчёта вперёд не было (решение командира компьютера): потери и показатели не прогнозировались. */
+  simulated?: false;
 }>;
 export type FeasibilityIssue = Readonly<{
   code: 'NO_UNITS' | 'UNIT_BUSY' | 'NO_RESOURCE' | 'NO_COMMS' | 'OUT_OF_BOUNDS' | 'TOO_LATE' | 'NO_TARGET' | 'NODE_DESTROYED' | 'MORALE_REFUSAL';

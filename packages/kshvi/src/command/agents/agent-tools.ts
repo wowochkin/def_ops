@@ -1,6 +1,6 @@
 import { actionTypeById } from '../decisions/action-types';
 import type { ActionType } from '../decisions/types';
-import type { DecisionCommand } from '../decisions/types';
+import { STANDING_DECISION_USER, type DecisionCommand } from '../decisions/types';
 import type { AgentBoldness } from '../command-scenario';
 import type { CommandUnit, LonLat } from '../operation/types';
 import { distanceKm, offsetKm } from '../operation/geo';
@@ -61,11 +61,26 @@ function isFireSlot(slot: AgentToolSlot): boolean {
   return slot === 'STRIKE_NODE' || slot === 'ARTILLERY_FIRE' || slot === 'DEFENSIVE_FIRE';
 }
 
-function unitEligible(unit: CommandUnit, services: readonly CommandUnit['service'][], busyUnitIds: ReadonlySet<string>): boolean {
+// Принятое решение ещё не дошло до части (activeDecisionId пуст), но часть уже за ним закреплена.
+const HOLDING_STATUSES = new Set(['ACCEPTED', 'SENT', 'DELIVERED']);
+
+function heldUnitIds(view: SideProjection): ReadonlySet<string> {
+  return new Set(view.decisions
+    .filter(row => row.sideId === view.sideId && HOLDING_STATUSES.has(row.status) && row.assembledBy.userId !== STANDING_DECISION_USER)
+    .flatMap(row => row.unitIds));
+}
+
+function unitEligible(
+  unit: CommandUnit,
+  services: readonly CommandUnit['service'][],
+  busyUnitIds: ReadonlySet<string>,
+  heldIds: ReadonlySet<string>,
+): boolean {
   if (!services.includes(unit.service)) return false;
-  if (busyUnitIds.has(unit.id)) return false;
+  if (busyUnitIds.has(unit.id) || heldIds.has(unit.id)) return false;
   if (unit.activeDecisionId !== null) return false;
   if (unit.comms === 'LOST') return false;
+  if (unit.personnel.strength <= 0) return false;
   return true;
 }
 
@@ -76,8 +91,9 @@ function pickNearestUnits(
   busyUnitIds: ReadonlySet<string>,
   slot: AgentToolSlot,
 ): readonly string[] {
+  const heldIds = heldUnitIds(view);
   const candidates = view.ownUnits
-    .filter(unit => unitEligible(unit, services, busyUnitIds))
+    .filter(unit => unitEligible(unit, services, busyUnitIds, heldIds))
     .filter(unit => !isFireSlot(slot) || (unit.stocks.ammoSalvos ?? 0) !== 0)
     .map(unit => ({ id: unit.id, distance: distanceKm(unit.position, targetPosition) }))
     .sort((a, b) => a.distance - b.distance);
@@ -215,7 +231,9 @@ export function assembleAgentCommand(
         ? squareArea(position, COMMAND_AGENTS.choice.fireAreaKm)
         : input.slot === 'RESERVE'
           ? squareArea(position, COMMAND_AGENTS.mainEffort.reserveAreaKm)
-          : { kind: 'POINT' as const, coordinates: [position] };
+          : input.slot === 'ATTACK'
+            ? squareArea(position, COMMAND_AGENTS.choice.attackAreaKm)
+            : { kind: 'POINT' as const, coordinates: [position] };
 
   return {
     type: 'assemble',

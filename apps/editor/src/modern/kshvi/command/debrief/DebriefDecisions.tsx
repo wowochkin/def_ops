@@ -41,7 +41,7 @@ function DecisionCard(props: Readonly<{ decision: DecisionReview }>): JSX.Elemen
           Прогноз: потери {formatDebriefMeasure(forecast.lossesPersonnel)}, ресурс {formatDebriefMeasure(forecast.resourceSpent)}
         </p>
       ) : (
-        <p>Прогноз: неизвестно</p>
+        <p>Прогноз: не считался</p>
       )}
       {props.decision.actual ? (
         <p>

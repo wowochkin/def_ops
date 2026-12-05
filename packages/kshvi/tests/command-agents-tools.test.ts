@@ -15,7 +15,7 @@ import {
   type ScoredTarget,
 } from '../src/command';
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
-import { AT, testUnit } from './helpers/command-morale-fixture';
+import { AT, testDecision, testUnit } from './helpers/command-morale-fixture';
 
 const targetPos: readonly [number, number] = [30.5, 50.5];
 
@@ -160,6 +160,30 @@ describe('средства агента', () => {
     const centre: [number, number] = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
     expect(distanceKm(centre, [30.55, 50.55])).toBeLessThan(0.05);
   });
+
+  it('часть без людей и часть под принятым, но ещё не исполняемым решением своей стороны не выбираются', () => {
+    const target = scored('FRONT');
+    const dead = testUnit({ id: 'r-dead', sideId: 'red', position: [30.48, 50.48], personnel: { strength: 0, authorized: 1000, killed: 1000, wounded: 0 } });
+    expect(pickTool(projectSide(agentOperation({ units: [dead] }), 'red'), target, new Set())).toBeNull();
+
+    const held = testUnit({ id: 'r-held', sideId: 'red', position: [30.48, 50.48] });
+    const state = agentOperation({ units: [held] });
+    for (const status of ['ACCEPTED', 'SENT', 'DELIVERED'] as const) {
+      const order = testDecision({ id: `dec:red:held-${status}`, sideId: 'red', unitIds: ['r-held'], sectionId: 'sec:red:area:FIRES', actionTypeId: 'defend', status });
+      const busy = { ...state, decisions: { ...state.decisions, [order.id]: order } };
+      expect(pickTool(projectSide(busy, 'red'), target, new Set())?.unitIds ?? []).not.toContain('r-held');
+    }
+  });
+
+  it('наступление собирается районом: квадрат со стороной attackAreaKm вокруг цели, и принимается', () => {
+    const state = agentOperation({ units: [testUnit({ id: 'r-gnd', sideId: 'red', position: [30.48, 50.48] })] });
+    const command = assembleAgentCommand(projectSide(state, 'red'), { id: 'dec:red:agent-attack', slot: 'ATTACK', unitIds: ['r-gnd'], target: scored('FRONT'), boldness: 'BOLD', mainBlow: true })!;
+    expect(command.draft.geometry!.kind).toBe('AREA');
+    const ring = command.draft.geometry!.coordinates;
+    expect(distanceKm(ring[0]!, ring[1]!)).toBeCloseTo(COMMAND_AGENTS.choice.attackAreaKm, 1);
+    const next = applyDecisionCommand(state, command, { userId: 'agent:red', role: 'AGENT', sideId: 'red', area: command.draft.assembledBy.area });
+    expect(next.decisions[command.draft.id!]!.status).toBe('ACCEPTED');
+  }, 60_000);
 
   it('ракетный удар осторожной стороны: залпов не меньше одного, но не больше запаса', () => {
     const state = agentOperation({

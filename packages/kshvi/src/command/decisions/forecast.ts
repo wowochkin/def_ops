@@ -160,6 +160,28 @@ function affectedSectionIds(
   return [...ids].sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * Прогноз без просчёта вперёд — для решений командира компьютера: срок по маршу, связь и задетые секции;
+ * потерь и затронутых показателей нет, в разборе он показывается как «прогноз не считался».
+ */
+export function quickForecast(
+  state: OperationState,
+  decision: AssembledDecision,
+  conflictsWith: readonly string[],
+): DecisionForecast {
+  const baseDurationMinutes = durationMinutes(state, decision);
+  return {
+    successProbability: commsFactor(state, decision.unitIds),
+    lossesPersonnel: 0,
+    resourceSpent: decision.resourceAmount ?? 0,
+    durationMinutes: baseDurationMinutes,
+    baseDurationMinutes,
+    affectedIndicatorIds: [],
+    affectedSectionIds: affectedSectionIds(state, decision, conflictsWith),
+    simulated: false,
+  };
+}
+
 export function forecastDecision(
   state: OperationState,
   decision: AssembledDecision,

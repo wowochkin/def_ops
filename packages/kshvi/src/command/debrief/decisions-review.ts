@@ -197,6 +197,7 @@ function buildOne(
     fact => fact.type === 'decision.proposed' && decisionIdOf(fact) === decision.id,
   );
   const variantsCompared = (section?.decisionIds ?? []).filter(id => id !== decision.id);
+  const forecast = decision.forecast?.simulated === false ? null : decision.forecast;
   return {
     decisionId: decision.id,
     sectionId: decision.sectionId,
@@ -212,9 +213,9 @@ function buildOne(
     escalationReasons: [...decision.escalationReasons],
     commanderChoice: commanderChoice(final, decision, section),
     variantsCompared,
-    forecast: decision.forecast,
+    forecast,
     actual,
-    forecastVsActual: forecastVsActual(decision.forecast, actual),
+    forecastVsActual: forecastVsActual(forecast, actual),
     delivery: deliveryInfo(final, decision, section),
     failure: decision.failure?.text ?? null,
     concurrentOpposingDecisionIds: concurrentOpposingDecisionIds(final, decision.sideId, decision.id),

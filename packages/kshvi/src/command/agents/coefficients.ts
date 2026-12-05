@@ -40,6 +40,7 @@ export const COMMAND_AGENTS = {
     skyRisk: { LOW: 0, HIGH: 0.2, SATURATED: 0.4 },
     resourceShare: { CAUTIOUS: 0.05, BOLD: 0.1, RECKLESS: 0.2 },
     fireAreaKm: 1,
+    attackAreaKm: 2,
   },
   deception: {
     share: { CAUTIOUS: 0.1, BOLD: 0.25, RECKLESS: 0.4 },
