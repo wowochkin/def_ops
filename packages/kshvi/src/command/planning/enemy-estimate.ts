@@ -48,7 +48,10 @@ export function estimateEnemy(state: OperationState, sideId: string): EnemyEstim
   };
 
   const seen = new Map<string, ReturnType<typeof seenContacts>[number]>();
-  for (const contact of seenContacts(state, sideId)) if (!seen.has(contact.unitId)) seen.set(contact.unitId, contact);
+  for (const contact of seenContacts(state, sideId)) {
+    if (state.units[contact.unitId]?.sideId === sideId) continue;
+    if (!seen.has(contact.unitId)) seen.set(contact.unitId, contact);
+  }
 
   const byClass: Record<ContactClass, number> = { COMBAT: 0, SUPPLY: 0, COMMAND_POST: 0, UNKNOWN: 0 };
   let confidence = 0;

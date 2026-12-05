@@ -67,4 +67,12 @@ describe('оценка противника по штату', () => {
     const per1000 = estimateEnemy(setup([contact('c1', 'g1', 'COMBAT')], [red('g1', 'GROUND', 1000)]), 'blue').potential.mid;
     expect(noCp.potential.mid).toBeCloseTo(per1000 * 1.5, 6);
   });
+
+  it('двойник своей части (ложная цель РЭБ) противником не считается', () => {
+    const units = [red('g1', 'GROUND', 1000), red('g2', 'GROUND', 3000), testUnit({ id: 'b1', sideId: 'blue', service: 'GROUND', personnel: staff(800), morale: null })];
+    const withGhost = estimateEnemy(setup([contact('c1', 'g1', 'COMBAT'), contact('e1', 'b1', 'COMBAT', 0.5, true)], units), 'blue');
+    const plain = estimateEnemy(setup([contact('c1', 'g1', 'COMBAT')], units), 'blue');
+    expect(withGhost.units).toBe(1);
+    expect(withGhost.potential.mid).toBe(plain.potential.mid);
+  });
 });
