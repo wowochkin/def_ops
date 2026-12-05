@@ -32,6 +32,17 @@ describe('клиент планирования удара', () => {
     for (const [, init] of fetch.mock.calls) expect((init!.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-1');
   });
 
+  it('planningIntent и commandPotential: адреса и методы чтения', async () => {
+    const fetch = vi.fn<Fetch>(async () => jsonResponse({}));
+    const client = new ExerciseClient({ fetch, baseUrl: '/api/kshvi', csrfToken: () => 'csrf-3' });
+    await client.planningIntent('e1', 's 1');
+    await client.commandPotential('e1', 's1', 'blue');
+    expect(fetch.mock.calls.map(([url, init]) => [url, init!.method])).toEqual([
+      ['/api/kshvi/exercises/e1/sessions/s%201/planning/intent', 'GET'],
+      ['/api/kshvi/exercises/e1/sessions/s1/command/potential?side=blue', 'GET'],
+    ]);
+  });
+
   it('compute разбирает поток, склеенный из частей посреди события, и отдаёт итог', async () => {
     const text = frame('progress', { arrowId: 'v1', hour: 1 }) + frame('variant', { arrowId: 'v1', result: {} })
       + frame('failed', { arrowId: 'v2', reason: 'сбой' }) + frame('done', view);

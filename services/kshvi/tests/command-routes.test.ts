@@ -61,6 +61,16 @@ describe('проекция по HTTP', () => {
     expect((await get('/projection?side=red', 'none')).status).toBe(403);
     expect((await get('/projection?side=red')).status).toBe(401);
   });
+  it('потенциал: своя развёртка и оценка противника, чужая сторона — 403', async () => {
+    const { get } = await setup();
+    const response = await get('/potential?side=red', 'red');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ sideId: 'red', own: { total: expect.any(Number), rows: expect.any(Array) }, enemy: { potential: { low: expect.any(Number), mid: expect.any(Number), high: expect.any(Number) }, confidence: expect.any(Number) }, ratio: null });
+    expect((await get('/potential?side=blue', 'red')).status).toBe(403);
+    expect((await get('/potential?side=red', 'none')).status).toBe(403);
+    expect((await get('/potential?side=red')).status).toBe(401);
+  });
   it('против компьютера первая проекция берёт сторону из запроса и не отдаёт сторону агента', async () => {
     const { get } = await setup();
     const response = await get('/projection?side=blue', 'free');

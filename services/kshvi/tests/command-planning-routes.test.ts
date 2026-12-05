@@ -177,6 +177,25 @@ describe('маршруты планирования', () => {
     expect((await call('POST', path(opened, '/compute'), 'blue')).status).toBe(409);
   }, 60_000);
 
+  it('замысел: 404 без принятого плана, с планом — оценка; чужая сторона — 403; потенциал даёт соотношение по плану', async () => {
+    const { open, call, path, arrows } = await setup();
+    const opened = await open();
+    expect((await call('GET', path(opened, '/intent'), 'blue')).status).toBe(404);
+    expect((await call('GET', path(opened, '/intent'), 'red')).status).toBe(403);
+    const potential = `/kshvi/exercises/${opened.exerciseId}/sessions/${opened.sessionId}/command/potential?side=blue`;
+    expect(await (await call('GET', potential, 'blue')).json()).toMatchObject({ sideId: 'blue', ratio: null });
+    await call('PUT', path(opened, '/arrows'), 'blue', { arrows: await arrows(opened.sessionId) });
+    await call('POST', path(opened, '/compute'), 'blue').then(response => response.text());
+    expect((await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(200);
+    const intent = await call('GET', path(opened, '/intent'), 'blue');
+    expect(intent.status).toBe(200);
+    expect(await intent.json()).toMatchObject({ ours: { arrowLabel: 'Вариант 1' }, ratio: { needed: expect.any(Number) }, notes: expect.any(Array) });
+    expect((await call('GET', path(opened, '/intent'), undefined)).status).toBe(401);
+    const after = await (await call('GET', potential, 'blue')).json();
+    expect(after).toMatchObject({ sideId: 'blue', own: { total: expect.any(Number) }, enemy: { potential: { mid: expect.any(Number) } } });
+    expect(after).toHaveProperty('ratio');
+  }, 60_000);
+
   it('темп не снимает паузу планирования: снять паузу и «проиграть интервал» нельзя до принятия варианта, темп меняется', async () => {
     const { open, call, path, arrows, paceOf } = await setup();
     const opened = await open();

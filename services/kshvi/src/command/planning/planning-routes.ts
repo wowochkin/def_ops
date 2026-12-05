@@ -63,6 +63,12 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
     return reply(200, await planning.get(participant.organizationId, ctx.params.sessionId));
   }));
 
+  router.get(`${base}/intent`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE);
+    await ownRecord(ctx, planning, participant);
+    return reply(200, await planning.intent(participant.organizationId, ctx.params.sessionId));
+  }));
+
   router.put(`${base}/arrows`, routeHandler(async ctx => {
     const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE, true);
     await ownRecord(ctx, planning, participant);

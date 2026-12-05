@@ -2,6 +2,7 @@ import { HttpError } from '@def-ops/service-kit';
 import {
   PLANNING,
   applyStrikePlan,
+  assessIntent,
   estimateEnemy,
   buildFormation,
   groupPotential,
@@ -10,6 +11,7 @@ import {
   compareVariants,
   validateArrows,
   validateCommandScenario,
+  type IntentAssessment,
   type VariantResult,
   type ArrowIssue,
   type CommandMode,
@@ -325,6 +327,16 @@ export class PlanningService {
       });
     }
     return this.view(record);
+  }
+
+  /** Оценка замысла принятого плана стороны; без принятого плана — 404. */
+  async intent(organizationId: string, sessionId: string): Promise<IntentAssessment> {
+    const record = await this.required(organizationId, sessionId);
+    const state = await this.options.command.loadOperation(organizationId, sessionId);
+    if (!state) throw new HttpError(404, 'operation_not_found', 'Операция сеанса не найдена');
+    const assessment = assessIntent(state, record.sideId);
+    if (!assessment) throw new HttpError(404, 'intent_not_found', 'План стороны ещё не принят — замысла нет');
+    return assessment;
   }
 
   saveArrows(organizationId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {

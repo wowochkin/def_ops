@@ -6,7 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { ArrowIssue, AssembledDecision, CommandMode, DecisionCommand, IndicatorHistory, LonLat, SideProjection, StrikeArrow, VariantResult, WeaponClass } from '@def-ops/kshvi/command';
+import type { ArrowIssue, AssembledDecision, CommandMode, DecisionCommand, EnemyEstimateResult, IndicatorHistory, IntentAssessment, PotentialBreakdown, LonLat, SideProjection, StrikeArrow, VariantResult, WeaponClass } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -243,6 +243,8 @@ export interface KshviClient {
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
   planningStart?(exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }>;
   planningGet?(exerciseId: string, sessionId: string): Promise<PlanningView>;
+  planningIntent?(exerciseId: string, sessionId: string): Promise<IntentAssessment>;
+  commandPotential?(exerciseId: string, sessionId: string, sideId: string): Promise<CommandPotential>;
   planningSaveArrows?(exerciseId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView>;
   planningCompute?(exerciseId: string, sessionId: string, onEvent?: (event: PlanningEvent) => void, signal?: AbortSignal): Promise<PlanningView>;
   planningAccept?(exerciseId: string, sessionId: string, arrowId: string): Promise<PlanningView>;
@@ -278,6 +280,10 @@ export type PlanningRecord = Readonly<{
   arrows: readonly StrikeArrow[]; results: readonly PlanningOutcome[] | null;
   summary: string | null; best: Readonly<Record<string, readonly string[]>> | null;
   acceptedArrowId: string | null; updatedAt: string;
+}>;
+/** Потенциал стороны в проведении: своя развёртка, оценка противника по разведке, соотношение на направлении принятого плана. */
+export type CommandPotential = Readonly<{
+  sideId: string; own: PotentialBreakdown; enemy: EnemyEstimateResult; ratio: number | null;
 }>;
 export type PlanningView = Readonly<{
   record: PlanningRecord;
@@ -545,6 +551,13 @@ export class ExerciseClient implements KshviClient {
   }
   planningGet(exerciseId: string, sessionId: string): Promise<PlanningView> {
     return this.request('GET', this.planningPath(exerciseId, sessionId));
+  }
+  planningIntent(exerciseId: string, sessionId: string): Promise<IntentAssessment> {
+    return this.request('GET', this.planningPath(exerciseId, sessionId, '/intent'));
+  }
+  commandPotential(exerciseId: string, sessionId: string, sideId: string): Promise<CommandPotential> {
+    const query = new URLSearchParams({ side: sideId });
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/potential?${query}`);
   }
   planningSaveArrows(exerciseId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {
     return this.request('PUT', this.planningPath(exerciseId, sessionId, '/arrows'), { arrows });

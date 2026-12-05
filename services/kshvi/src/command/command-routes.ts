@@ -1,5 +1,5 @@
 import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
-import { sheetForSide, type SideProjection } from '@def-ops/kshvi/command';
+import { assessIntent, estimateEnemy, sheetForSide, sidePotentialBreakdown, type SideProjection } from '@def-ops/kshvi/command';
 import { authorize, type ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
 import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
@@ -99,6 +99,21 @@ export function registerCommandRoutes(router: Router, options: {
     const sheet = sheetForSide(opened.state, opened.sideId);
     if (!sheet) throw new HttpError(404, 'command_sheet_missing', 'Исходный лист сеанса недоступен');
     return reply(200, sheet);
+  }));
+
+  router.get(`${base}/potential`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, 'projection:read');
+    const actor = toCommandActor(participant);
+    const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
+    const { state, sideId } = opened;
+    return reply(200, {
+      sideId,
+      own: sidePotentialBreakdown(state, sideId),
+      enemy: estimateEnemy(state, sideId),
+      // Соотношение на направлении — только у стороны с принятым планом.
+      ratio: assessIntent(state, sideId)?.ratio.now ?? null,
+    });
   }));
 
   router.get(`${base}/indicator-history`, routeHandler(async ctx => {
