@@ -43,7 +43,7 @@ export type OperationFact = Readonly<{
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
     | 'agent.intent' | 'room' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break'
-    | 'morale.changed' | 'operation.stopped';
+    | 'morale.changed' | 'operation.stopped' | 'plan.accepted';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
 

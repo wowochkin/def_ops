@@ -2,6 +2,7 @@ export { PLANNING, PLANNING_NORM_ROWS } from './coefficients';
 export {
   arrowLengthKm, dayTaskLine, distanceAlongArrowKm, firstCrossKm, pointAlongArrow, pointInStrip, stripPolygon,
 } from './geometry';
+export { applyStrikePlan, planningPosture } from './apply';
 export { buildFormation } from './formation';
 export type { ArrowIssue, Formation, StrikeArrow, StrikePlan } from './types';
 export { validateArrows } from './validate';

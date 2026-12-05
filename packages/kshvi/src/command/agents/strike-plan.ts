@@ -176,7 +176,12 @@ export function planStrikeCycle(
       echelonCause = attack.status === 'DONE' ? 'атака ударной группировки завершена' : 'атака ударной группировки сорвана';
     }
   }
-  const note = phase === plan.phase ? null : PHASE_NOTES[phase];
+  const phaseNote = phase === plan.phase ? null : PHASE_NOTES[phase];
+  // Первый цикл сразу после принятия: причина принятия идёт в замысле первой.
+  const acceptance = plan.issuedDecisionIds.length === 0 && now === plan.acceptedAt
+    ? `Принят вариант ${arrow.label}: ударная группировка ${partsText(strikeUnits.length)}, атака в ${clockText(plan.assaultAt)}`
+    : null;
+  const note = [acceptance, phaseNote].filter(Boolean).join('. ') || null;
 
   const end = arrow.points[arrow.points.length - 1]!;
 

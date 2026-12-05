@@ -180,6 +180,14 @@ function applyAgentIntentFact(state: OperationState, fact: OperationFact): Opera
   return { ...withAgents, journal: [...withAgents.journal, fact] };
 }
 
+function applyPlanAcceptedFact(state: OperationState, fact: OperationFact): OperationState {
+  const sideRoles = fact.payload.sideRoles as OperationState['sideRoles'];
+  const strikePlan = fact.payload.strikePlan as StrikePlan;
+  const last = state.journal[state.journal.length - 1];
+  const journal = last !== undefined && factKey(last) === factKey(fact) ? state.journal : [...state.journal, fact];
+  return { ...state, sideRoles, strikePlan, journal };
+}
+
 function applyStoppedFact(state: OperationState, fact: OperationFact): OperationState {
   return { ...state, status: 'COMPLETED', journal: [...state.journal, fact] };
 }
@@ -203,6 +211,7 @@ export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   'area.bounds': applyDecisionCommandFact,
   'area.assigned': applyDecisionCommandFact,
   'agent.intent': applyAgentIntentFact,
+  'plan.accepted': applyPlanAcceptedFact,
 };
 
 export function replayOperation(
