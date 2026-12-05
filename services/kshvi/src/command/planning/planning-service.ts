@@ -1,9 +1,13 @@
 import { HttpError } from '@def-ops/service-kit';
 import {
+  PLANNING,
+  applyStrikePlan,
   buildSideBeliefState,
+  compareVariants,
   sidePotential,
   validateArrows,
   validateCommandScenario,
+  type VariantResult,
   type ArrowIssue,
   type CommandMode,
   type StrikeArrow,
@@ -13,6 +17,7 @@ import { ExerciseStoreError } from '../../store/exercise-store';
 import type { CommandSessionLifecycle } from '../command-lifecycle';
 import type { CommandSessionService } from '../command-session-service';
 import type { PlanningRecord, PlanningStore } from './planning-store';
+import { computeVariants, type PoolEvent } from './variant-pool';
 
 export const MAX_VARIANTS = 4;
 const ENEMY_SPREAD = 0.2;
@@ -33,11 +38,16 @@ export type PlanningView = Readonly<{
 
 export type PlanningServiceOptions = Readonly<{
   exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession'>;
-  command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation'>;
-  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession'>;
+  command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation' | 'mutate'>;
+  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace'>;
   store: PlanningStore;
   now?: () => Date;
+  /** Поток расчёта; в тестах — `fixed` вместо движка на Rust. */
+  engine?: 'rust' | 'fixed';
+  compute?: typeof computeVariants;
 }>;
+
+export const MIN_VARIANTS = 2;
 
 const ROUND = (value: number): number => Math.round(value * 10) / 10;
 
@@ -50,9 +60,21 @@ function preparationOf(payload: unknown): Record<string, unknown> | null {
 }
 
 export class PlanningService {
+  private readonly chains = new Map<string, Promise<unknown>>();
+  private readonly computing = new Map<string, AbortController>();
   private readonly starting = new Map<string, Promise<{ exerciseId: string; sessionId: string }>>();
 
   constructor(private readonly options: PlanningServiceOptions) {}
+
+  /** Чтение-изменение-запись записи планирования идёт по очереди на сеанс. */
+  private locked<T>(organizationId: string, sessionId: string, job: () => Promise<T>): Promise<T> {
+    const key = `${organizationId}/${sessionId}`;
+    const run = (this.chains.get(key) ?? Promise.resolve()).catch(() => undefined).then(job);
+    const tail = run.catch(() => undefined);
+    this.chains.set(key, tail);
+    void tail.then(() => { if (this.chains.get(key) === tail) this.chains.delete(key); });
+    return run;
+  }
 
   private now(): Date {
     return (this.options.now ?? (() => new Date()))();
@@ -131,7 +153,11 @@ export class PlanningService {
     return this.view(record);
   }
 
-  async saveArrows(organizationId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {
+  saveArrows(organizationId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {
+    return this.locked(organizationId, sessionId, () => this.saveArrowsNow(organizationId, sessionId, arrows));
+  }
+
+  private async saveArrowsNow(organizationId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {
     const record = await this.required(organizationId, sessionId);
     if (record.phase !== 'PLANNING') {
       throw new HttpError(409, 'planning_phase', 'Стрелки можно менять только в фазе планирования');
@@ -144,6 +170,96 @@ export class PlanningService {
     };
     await this.options.store.put(next);
     return this.view(next);
+  }
+
+  /**
+   * Расчёт вариантов. Повторный вызов отменяет предыдущий расчёт сеанса; зависший после перезапуска
+   * COMPUTING тоже пересчитывается. Стрелки в это время не меняются (409).
+   */
+  async compute(
+    organizationId: string,
+    sessionId: string,
+    onEvent: (event: PoolEvent) => void = () => undefined,
+    signal?: AbortSignal,
+  ): Promise<PlanningView> {
+    const controller = new AbortController();
+    const onOuterAbort = (): void => controller.abort();
+    signal?.addEventListener('abort', onOuterAbort, { once: true });
+    if (signal?.aborted) controller.abort();
+    const key = `${organizationId}/${sessionId}`;
+    try {
+      const started = await this.locked(organizationId, sessionId, async () => {
+        const record = await this.required(organizationId, sessionId);
+        if (record.phase === 'CONDUCT') throw new HttpError(409, 'planning_phase', 'План уже принят: расчёт невозможен');
+        if (record.arrows.length < MIN_VARIANTS || record.arrows.length > MAX_VARIANTS) {
+          throw new HttpError(422, 'variant_count', `Для расчёта нужно от ${MIN_VARIANTS} до ${MAX_VARIANTS} вариантов`);
+        }
+        const state = await this.options.command.loadOperation(organizationId, sessionId);
+        if (!state) throw new HttpError(404, 'operation_not_found', 'Операция сеанса не найдена');
+        const issues = validateArrows(state, record.sideId, record.arrows);
+        if (issues.length > 0) throw new HttpError(422, 'invalid_arrows', issues[0]!.message);
+        this.computing.get(key)?.abort();
+        this.computing.set(key, controller);
+        await this.options.store.put({ ...record, phase: 'COMPUTING', results: null, summary: null, best: null, updatedAt: this.now().toISOString() });
+        return { record, state };
+      });
+      const run = this.options.compute ?? computeVariants;
+      const outcomes = await run(
+        { base: started.state, sideId: started.record.sideId, arrows: started.record.arrows, hours: PLANNING.formation.dayTaskHours },
+        { onEvent: event => { if (!controller.signal.aborted) onEvent(event); }, signal: controller.signal, ...(this.options.engine ? { engine: this.options.engine } : {}) },
+      );
+      return await this.locked(organizationId, sessionId, async () => {
+        if (this.computing.get(key) !== controller) throw new HttpError(409, 'compute_superseded', 'Расчёт отменён более новым расчётом');
+        this.computing.delete(key);
+        const fresh = await this.required(organizationId, sessionId);
+        const done = outcomes.filter((item): item is VariantResult => !('failed' in item));
+        const labels = Object.fromEntries(fresh.arrows.map(arrow => [arrow.id, arrow.label]));
+        const verdict = done.length > 0 ? compareVariants(done, labels) : { best: {}, summary: 'Ни один вариант не удалось рассчитать' };
+        const next: PlanningRecord = {
+          ...fresh, phase: 'PLANNING', results: structuredClone([...outcomes]), summary: verdict.summary, best: verdict.best,
+          updatedAt: this.now().toISOString(),
+        };
+        await this.options.store.put(next);
+        return this.view(next);
+      });
+    } catch (error) {
+      if (this.computing.get(key) === controller) {
+        this.computing.delete(key);
+        await this.locked(organizationId, sessionId, async () => {
+          const record = await this.options.store.get(organizationId, sessionId);
+          if (record?.phase === 'COMPUTING') await this.options.store.put({ ...record, phase: 'PLANNING', updatedAt: this.now().toISOString() });
+        });
+      }
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', onOuterAbort);
+    }
+  }
+
+  accept(organizationId: string, sessionId: string, arrowId: string): Promise<PlanningView> {
+    return this.locked(organizationId, sessionId, async () => {
+      const record = await this.required(organizationId, sessionId);
+      if (record.phase === 'CONDUCT') throw new HttpError(409, 'planning_phase', 'План уже принят');
+      if (record.phase === 'COMPUTING') throw new HttpError(409, 'planning_phase', 'Идёт расчёт: принять план можно после его окончания');
+      const outcome = record.results?.find(item => item.arrowId === arrowId);
+      if (!record.results) throw new HttpError(409, 'no_results', 'Сначала рассчитайте варианты');
+      if (!outcome) throw new HttpError(422, 'unknown_variant', 'Такого варианта нет среди рассчитанных');
+      if ('failed' in outcome) throw new HttpError(409, 'variant_failed', `Вариант не рассчитан: ${outcome.failed}`);
+      const arrow = record.arrows.find(item => item.id === arrowId);
+      if (!arrow) throw new HttpError(422, 'unknown_variant', 'Такой стрелки нет в плане');
+      await this.options.command.mutate(organizationId, record.exerciseId, sessionId, state => {
+        const applied = applyStrikePlan(state, record.sideId, arrow);
+        if (applied.formation.strikeGroup.length === 0) {
+          throw new HttpError(422, 'plan_not_applicable', applied.issues[0] ?? 'План не удалось применить');
+        }
+        return applied.state;
+      });
+      const next: PlanningRecord = { ...record, phase: 'CONDUCT', acceptedArrowId: arrowId, updatedAt: this.now().toISOString() };
+      await this.options.store.put(next);
+      const pace = await this.options.lifecycle.setPace(sessionId, { paused: false });
+      if (!pace) await this.options.lifecycle.start(sessionId, { paused: false });
+      return this.view(next);
+    });
   }
 
   private async required(organizationId: string, sessionId: string): Promise<PlanningRecord> {

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '@def-ops/kshvi';
 import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
 import { CommandSessionService } from '../src/command/command-session-service';
 import { InMemoryCommandOperationStore } from '../src/command/operation-store';
-import { PlanningService } from '../src/command/planning/planning-service';
+import { computeVariants } from '../src/command/planning/variant-pool';
+import { PlanningService, type PlanningServiceOptions } from '../src/command/planning/planning-service';
 import { InMemoryPlanningStore } from '../src/command/planning/planning-store';
 import { InMemoryExerciseStore, type ExerciseSession } from '../src/store/exercise-store';
 import { fixtureDraft } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
@@ -40,12 +41,13 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
   };
   const operations = new InMemoryCommandOperationStore();
   const store = new InMemoryPlanningStore();
+  const clockCalls: string[] = [];
   const clock = {
-    attachPaused: () => {}, start: () => {}, stop: async () => {}, pause: async () => {}, resume: () => {},
+    attachPaused: () => {}, start: () => {}, stop: async () => {}, pause: async () => {}, resume: () => { clockCalls.push('resume'); },
     tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '' } }),
   };
   // «Перезапуск сервера»: новые сервисы и жизненный цикл поверх тех же хранилищ.
-  const boot = (ex: typeof exercises = exercises) => {
+  const boot = (compute?: PlanningServiceOptions['compute'], ex: typeof exercises = exercises) => {
     const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
     const lifecycle = new CommandSessionLifecycle({
       loadOperation: async sessionId => {
@@ -56,11 +58,11 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
       completeSession: async () => {},
       clockFactory: () => clock as never,
     });
-    const service = new PlanningService({ exercises: ex, command, lifecycle, store, now: () => new Date('2030-01-01T12:00:00Z') });
+    const service = new PlanningService({ exercises: ex, command, lifecycle, store, engine: 'fixed', compute, now: () => new Date('2030-01-01T12:00:00Z') });
     return { command, lifecycle, service };
   };
   const first = boot();
-  return { exercises, sessions, boot, store, exerciseId: card.id, operations, ...first };
+  return { exercises, sessions, boot, clockCalls, store, exerciseId: card.id, operations, ...first };
 }
 
 const GOOD = [{ id: 'a1', label: 'Вариант 1', points: [[30.0, 50.0], [30.5, 50.0]] as [number, number][] }];
@@ -191,6 +193,7 @@ describe('сервис планирования: открыть и стрелк�
     const flaky = {
       ...command,
       loadOperation: command.loadOperation.bind(command),
+      mutate: command.mutate.bind(command),
       ensureOperation: async (...args: Parameters<typeof command.ensureOperation>) => {
         if (fail) throw new Error('сбой хранилища операций');
         return command.ensureOperation(...args);
@@ -230,5 +233,103 @@ describe('сервис планирования: открыть и стрелк�
     const view = await service.get('org', sessionId);
     expect(view.enemy.potential.mid).toBeGreaterThan(0);
     expect(view.enemy.confidence).toBe(0.8);
+  });
+
+  const arrowsFor = async (operations: InMemoryCommandOperationStore, sessionId: string) => {
+    const state = (await operations.load('org', sessionId))!;
+    const own = Object.values(state.units).find(unit => unit.sideId === 'blue' && unit.personnel.strength > 0 && unit.position[0] < 30.35)!;
+    const [lon, lat] = own.position;
+    return [
+      { id: 'v1', label: 'Вариант 1', points: [[lon, lat], [lon - 0.2, lat]] as [number, number][] },
+      { id: 'v2', label: 'Вариант 2', points: [[lon, lat], [lon - 0.2, lat + 0.03]] as [number, number][] },
+    ];
+  };
+
+  it('расчёт двух стрелок: события наружу, результаты, вывод; фаза возвращается в PLANNING', async () => {
+    const { service, operations, store, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    const events: string[] = [];
+    const view = await service.compute('org', sessionId, event => events.push(event.type));
+    expect(events).toContain('done');
+    expect(view.record.phase).toBe('PLANNING');
+    expect(view.record.results?.map(item => item.arrowId)).toEqual(['v1', 'v2']);
+    expect(view.record.summary).toEqual(expect.any(String));
+    expect(await store.get('org', sessionId)).toMatchObject({ phase: 'PLANNING', summary: view.record.summary });
+  }, 60_000);
+
+  it('расчёт требует 2–4 стрелки без ошибок проверки; ошибки названы по-русски', async () => {
+    const { service, operations, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    const arrows = await arrowsFor(operations, sessionId);
+    await service.saveArrows('org', sessionId, arrows.slice(0, 1));
+    await expect(service.compute('org', sessionId)).rejects.toMatchObject({ status: 422, code: 'variant_count' });
+    await service.saveArrows('org', sessionId, [arrows[0]!, { id: 'bad', label: 'x', points: [[30, 50]] }]);
+    await expect(service.compute('org', sessionId)).rejects.toMatchObject({ status: 422, code: 'invalid_arrows' });
+  });
+
+  it('отказ одного варианта: в результатах failed, остальные на месте', async () => {
+    const stub: PlanningServiceOptions['compute'] = async (input, options) => {
+      const outcomes = [] as Awaited<ReturnType<typeof computeVariants>>[number][];
+      for (const arrow of input.arrows) {
+        outcomes.push(arrow.id === 'v2' ? { arrowId: 'v2', failed: 'сбой расчёта' } : (await computeVariants({ ...input, arrows: [arrow] }, options))[0]!);
+      }
+      return outcomes;
+    };
+    const { operations, boot, exerciseId } = await setup();
+    const { service } = boot(stub);
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    const view = await service.compute('org', sessionId);
+    expect(view.record.results?.[1]).toEqual({ arrowId: 'v2', failed: 'сбой расчёта' });
+    expect(view.record.results?.[0]).toHaveProperty('rows');
+    await expect(service.accept('org', sessionId, 'v2')).rejects.toMatchObject({ status: 409, code: 'variant_failed' });
+  }, 60_000);
+
+  it('принятие: strikePlan в операции, фаза CONDUCT, часы идут; двойное принятие и расчёт после — 409', async () => {
+    const { service, operations, store, lifecycle, clockCalls, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await expect(service.accept('org', sessionId, 'v1')).rejects.toMatchObject({ status: 409, code: 'no_results' });
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    await service.compute('org', sessionId);
+    await expect(service.accept('org', sessionId, 'нет')).rejects.toMatchObject({ status: 422 });
+    expect(lifecycle.pace(sessionId)?.paused).toBe(true);
+    const view = await service.accept('org', sessionId, 'v1');
+    expect(view.record).toMatchObject({ phase: 'CONDUCT', acceptedArrowId: 'v1' });
+    expect((await operations.load('org', sessionId))?.strikePlan).toBeDefined();
+    expect((await store.get('org', sessionId))?.phase).toBe('CONDUCT');
+    expect(lifecycle.pace(sessionId)?.paused).toBe(false);
+    expect(clockCalls).toContain('resume');
+    await expect(service.accept('org', sessionId, 'v1')).rejects.toMatchObject({ status: 409 });
+    await expect(service.compute('org', sessionId)).rejects.toMatchObject({ status: 409 });
+    await expect(service.saveArrows('org', sessionId, [])).rejects.toMatchObject({ status: 409 });
+  }, 60_000);
+
+  it('принятие во время расчёта — 409, а повторный расчёт отменяет предыдущий', async () => {
+    const gates: Array<() => void> = [];
+    const signals: AbortSignal[] = [];
+    const slow: PlanningServiceOptions['compute'] = (input, options) => new Promise(resolve => {
+      signals.push(options.signal!);
+      const outcomes = input.arrows.map(arrow => ({ arrowId: arrow.id, failed: 'отменено' }));
+      options.signal!.addEventListener('abort', () => resolve(outcomes));
+      gates.push(() => resolve(outcomes));
+    });
+    const { operations, boot, store, exerciseId } = await setup();
+    const { service } = boot(slow);
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    const first = service.compute('org', sessionId);
+    const firstResult = first.then(() => 'ok', (error: { status?: number }) => error.status);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect((await store.get('org', sessionId))?.phase).toBe('COMPUTING');
+    await expect(service.accept('org', sessionId, 'v1')).rejects.toMatchObject({ status: 409 });
+    await expect(service.saveArrows('org', sessionId, [])).rejects.toMatchObject({ status: 409 });
+    const second = service.compute('org', sessionId);
+    await vi.waitFor(() => expect(signals).toHaveLength(2));
+    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[1]!.aborted).toBe(false);
+    gates[1]!();
+    expect((await second).record.phase).toBe('PLANNING');
+    expect(await firstResult).toBe(409);
   });
 });
