@@ -2,14 +2,14 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PlanningView } from '../src/modern/kshvi/kshvi-api';
-import { StrikeColumns } from '../src/modern/kshvi/strike/StrikeColumns';
+import { StrikeColumns, formatValue } from '../src/modern/kshvi/strike/StrikeColumns';
 
 afterEach(cleanup);
 
 const arrows = ['a1', 'a2', 'a3'].map((id) => ({ id, label: id, points: [[36, 50], [37, 51]] as [number, number][] }));
 
 const results = [
-  { arrowId: 'a1', rows: { 'pot.own.end': 300, 'pot.enemy.end': 120, 'own.killed': 40, 'enemy.reserve.units': null, 'day.taken': '14:00' } },
+  { arrowId: 'a1', rows: { 'pot.own.end': 300, 'pot.enemy.end': 120, 'own.killed': 40, 'day.fireprep': 5, 'enemy.reserve.units': null, 'day.taken': '14:00' } },
   { arrowId: 'a2', rows: { 'pot.own.end': 350, 'pot.enemy.end': 150, 'own.killed': 25, 'enemy.reserve.units': null, 'day.taken': null } },
   { arrowId: 'a3', failed: 'не хватает сил' },
 ] as unknown as NonNullable<PlanningView['record']['results']>;
@@ -31,8 +31,8 @@ function setup(selected: string | null = null) {
 it('показывает вывод, колонки по вариантам и группы; потенциал — первым', () => {
   setup();
   expect(screen.getByText('Вариант 2 сохраняет больше сил')).toBeTruthy();
-  expect(screen.getByRole('button', { name: /Вар\. 1/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /Вар\. 3/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Выбрать Вар. 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Выбрать Вар. 3' })).toBeTruthy();
   const groups = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
   expect(groups[0]).toBe('Боевой потенциал');
   expect(groups).toContain('Наши силы');
@@ -55,16 +55,32 @@ it('лучшее значение подсвечено, у отказавшег�
 
 it('нажатие на колонку выбирает вариант, выбранная выделена', () => {
   const { onSelect } = setup('a2');
-  fireEvent.click(screen.getByRole('button', { name: /Вар\. 1/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать Вар. 1' }));
   expect(onSelect).toHaveBeenCalledWith('a1');
-  expect(screen.getByRole('button', { name: /Вар\. 2/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Выбрать Вар. 2' }).getAttribute('aria-pressed')).toBe('true');
   const row = screen.getByText('Наш потенциал в конце').closest('tr')!;
   expect(within(row).getAllByRole('cell')[1]!.getAttribute('data-selected')).toBe('true');
 });
 
-it('нажатие на строку потенциала открывает развёртку', () => {
+it('развёртка открывается для варианта нажатой колонки', () => {
   const { onBreakdown } = setup('a2');
-  fireEvent.click(screen.getByRole('button', { name: /Наш потенциал в конце/ }));
-  expect(onBreakdown).toHaveBeenCalledWith('pot.own.end');
-  expect(screen.queryByRole('button', { name: /Наши потери|Погибшие/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Вар. 1: Наш потенциал в конце' }));
+  expect(onBreakdown).toHaveBeenCalledWith('a1', 'pot.own.end');
+  expect(screen.queryByRole('button', { name: /Вар\. 1: Погибшие/ })).toBeNull();
+});
+
+it('формат чисел по единице', () => {
+  expect(formatValue(40.4, 'чел.')).toBe('40');
+  expect(formatValue(12.34, 'км')).toBe('12,3');
+  expect(formatValue(80, '%')).toBe('80,0');
+  expect(formatValue(2.5, 'к 1')).toBe('2,5');
+  expect(formatValue('14:00', 'время')).toBe('14:00');
+  expect(formatValue(null, 'км')).toBe('—');
+});
+
+it('подсказка строки видна сноской, лучшее и отказ отмечены в тексте', () => {
+  setup();
+  expect(screen.getByText(/ⓘ Огонь подготовки: Удары огня/)).toBeTruthy();
+  expect(screen.getAllByText('лучшее').length).toBeGreaterThan(0);
+  expect(screen.getByText(/не рассчитано вариантов: 1/)).toBeTruthy();
 });

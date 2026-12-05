@@ -274,7 +274,7 @@ function StrikeWorkspace(props: Readonly<{
           ? <StrikeColumns
             view={view} selectedArrowId={selectedArrowId}
             onSelect={(id) => select(id, true)}
-            onBreakdown={(rowId) => bus.send({ type: 'strikeBreakdown', arrowId: selectedArrowId ?? view.record.arrows[0]?.id ?? '', open: true, rowId })}
+            onBreakdown={(arrowId, rowId) => bus.send({ type: 'strikeBreakdown', arrowId, open: true, rowId })}
           />
           : <StrikeDrawPanel
           view={view} stage={stage} isBlue={open.isBlue} selectedArrowId={selectedArrowId}

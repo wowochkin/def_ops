@@ -12,9 +12,14 @@ function valueOf(outcome: PlanningOutcome | undefined, rowId: string): number | 
   return outcome && 'rows' in outcome ? outcome.rows[rowId] ?? null : null;
 }
 
-function format(value: number | string | null): string {
+const WHOLE_UNITS = new Set(['чел.', 'шт.', 'частей', 'залпов', 'ударов', 'усл. ед.']);
+
+/** Люди, техника и счётные величины — целыми; километры, проценты, темп и соотношения — с одним знаком; строки как есть. */
+export function formatValue(value: number | string | null, unit: string): string {
   if (value === null) return '—';
-  return typeof value === 'number' ? value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : value;
+  if (typeof value === 'string') return value;
+  const digits = WHOLE_UNITS.has(unit) ? 0 : 1;
+  return value.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 /** Экран 1, этап результатов: колонка на вариант, строки по группам; лучшее подсвечено, выбор — за оператором. */
@@ -22,7 +27,7 @@ export function StrikeColumns(props: Readonly<{
   view: PlanningView;
   selectedArrowId: string | null;
   onSelect(arrowId: string): void;
-  onBreakdown(rowId: string): void;
+  onBreakdown(arrowId: string, rowId: string): void;
 }>): JSX.Element {
   const { view, selectedArrowId } = props;
   const { arrows, results, summary, best } = view.record;
@@ -36,15 +41,16 @@ export function StrikeColumns(props: Readonly<{
     else groups.push({ title: row.group, rows: [row] });
   }
   const failed = outcomes.map(failedOf);
+  const failedCount = failed.filter((f) => f).length;
 
   return <section className="strike-columns" aria-label="Сравнение вариантов">
     <p role="status" className="strike-columns__summary">
-      <span>Расчёт завершён.</span> {summary && <strong>{summary}</strong>}
+      <span>Расчёт завершён{failedCount > 0 ? `, не рассчитано вариантов: ${failedCount}` : ''}.</span> {summary && <strong>{summary}</strong>}
     </p>
     <div className="strike-columns__head" style={{ gridTemplateColumns: `repeat(${arrows.length}, minmax(0, 1fr))` }}>
       {arrows.map((arrow, index) => {
         const selected = arrow.id === selectedArrowId;
-        return <button key={arrow.id} type="button" className="strike-columns__pick" aria-pressed={selected} data-selected={selected}
+        return <button key={arrow.id} type="button" className="strike-columns__pick" aria-label={`Выбрать Вар. ${index + 1}`} aria-pressed={selected} data-selected={selected}
           onClick={() => props.onSelect(arrow.id)}>
           <span className="strike-columns__badge">{index + 1}</span>
           <span style={{ fontWeight: selected ? 700 : 400 }}>Вар. {index + 1}</span>
@@ -59,22 +65,29 @@ export function StrikeColumns(props: Readonly<{
       <h3>{group.title}</h3>
       <table>
         <tbody>
-          {group.rows.map((row) => <tr key={row.id} title={row.hint}>
+          {group.rows.map((row) => <tr key={row.id}>
             <th scope="row">
-              {group.title === POTENTIAL_GROUP
-                ? <button type="button" className="strike-columns__row-open" title="Развёртка расчёта — на экране 3" onClick={() => props.onBreakdown(row.id)}>{row.title}</button>
-                : row.title}
+              {row.title}
               {row.unit && <small> {row.unit}</small>}
+              {row.hint && <span className="strike-columns__hint" tabIndex={0} title={row.hint} aria-label={`${row.title}: ${row.hint}`}> ⓘ</span>}
             </th>
             {arrows.map((arrow, index) => {
               const isBest = (best?.[row.id] ?? []).includes(arrow.id);
+              const text = failed[index] ? '—' : formatValue(valueOf(outcomes[index], row.id), row.unit);
               return <td key={arrow.id} data-best={isBest} data-selected={arrow.id === selectedArrowId}>
-                {failed[index] ? '—' : format(valueOf(outcomes[index], row.id))}
+                {group.title === POTENTIAL_GROUP && !failed[index]
+                  ? <button type="button" className="strike-columns__cell-open" aria-label={`Вар. ${index + 1}: ${row.title}`} title="Развёртка расчёта — на экране 3"
+                    onClick={() => props.onBreakdown(arrow.id, row.id)}>{text}</button>
+                  : text}
+                {isBest && <span className="strike-columns__sr"> лучшее</span>}
               </td>;
             })}
           </tr>)}
         </tbody>
       </table>
+      {group.rows.some((row) => row.hint) && <ul className="strike-columns__notes">
+        {group.rows.filter((row) => row.hint).map((row) => <li key={row.id}>ⓘ {row.title}: {row.hint}</li>)}
+      </ul>}
     </div>)}
   </section>;
 }
