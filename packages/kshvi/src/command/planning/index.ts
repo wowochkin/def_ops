@@ -4,6 +4,7 @@ export {
   stripPolygon,
 } from './geometry';
 export { applyStrikePlan, planningPosture } from './apply';
+export { createPlanningFork } from './fork';
 export { buildFormation } from './formation';
 export type { ArrowIssue, Formation, StrikeArrow, StrikePlan } from './types';
 export { validateArrows } from './validate';

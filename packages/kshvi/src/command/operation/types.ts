@@ -105,6 +105,8 @@ export type OperationState = Readonly<{
   areaAssignments: Readonly<Record<string, readonly AreaAssignment[]>>;
   rng: Readonly<{ seed: string; counter: number }>;
   journal: readonly OperationFact[];
+  /** Форк для расчёта планирования удара: экран решений не нужен, прогнозы типовых вариантов не считаются. */
+  planningRun?: true;
   weather: OperationWeather | null;
   environment?: Readonly<{
     snapshotId: string | null;

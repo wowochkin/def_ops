@@ -149,7 +149,8 @@ export function ensureTypicalVariants(state: OperationState): OperationState {
   const openSectionIds = new Set(
     Object.values(state.sections).flat().filter(section => section.status === 'OPEN').map(section => section.id),
   );
-  const waiting = Object.values(decisions)
+  // В расчёте планирования прогнозы не нужны (экрана решений нет): варианты остаются без прогноза.
+  const waiting = state.planningRun ? [] : Object.values(decisions)
     .filter(item => item.assembledBy.userId === TYPICAL_VARIANT_USER
       && item.status === 'DRAFT' && item.forecast === null && openSectionIds.has(item.sectionId))
     .sort((a, b) => a.id.localeCompare(b.id))
