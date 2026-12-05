@@ -376,7 +376,7 @@ export class PlanningService {
       const formation = buildFormation(state, record.sideId, arrow);
       formations[arrow.id] = {
         strike: formation.strikeGroup.map(ref), echelon: formation.secondEchelon.map(ref), reserve: formation.reserve.map(ref),
-        fires: formation.artillery.map(ref), dayLine: formation.objectiveId ? formation.dayTaskLine : null,
+        fires: formation.artillery.map(ref), dayLine: formation.dayTaskLine.length >= 2 ? formation.dayTaskLine : null,
       };
     }
     const ownIds = Object.values(state.units).filter(unit => unit.sideId === record.sideId && unit.personnel.strength > 0).map(unit => unit.id);

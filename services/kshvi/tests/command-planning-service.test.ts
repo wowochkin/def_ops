@@ -160,9 +160,10 @@ describe('сервис планирования: открыть и стрелк�
     expect(view.own.potential).toBeGreaterThan(0);
     expect(view.own.byClass.personnel).toBeGreaterThan(0);
     expect(view.enemy.byClass).toHaveProperty('COMBAT');
-    expect(view.dayTask.line === null || view.dayTask.line.length >= 2).toBe(true);
     const preview = view.formations.a1!;
     expect(preview).toBeDefined();
+    expect(preview.dayLine?.length).toBeGreaterThanOrEqual(2);
+    expect(view.dayTask.line).toEqual(preview.dayLine);
     expect(preview.strike.length + preview.echelon.length + preview.reserve.length).toBeGreaterThan(0);
     for (const unit of [...preview.strike, ...preview.fires]) {
       expect(unit.name.length).toBeGreaterThan(0);
