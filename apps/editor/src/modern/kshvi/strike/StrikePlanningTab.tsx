@@ -4,6 +4,7 @@ import { commandBus, memoryCommandBus, type CommandBus } from '../command/comman
 import { commandWindows, type CommandWindows } from '../command/command-windows';
 import type { CommandWindowRef, ScreenNumber } from '../command/room-types';
 import type { ExerciseCard, KshviClient, PlanningEvent, PlanningView } from '../kshvi-api';
+import { StrikeColumns } from './StrikeColumns';
 import { StrikeDrawPanel } from './StrikeDrawPanel';
 import { StrikeScreenWindow } from './StrikeScreenWindow';
 import { bindStrikeHost, strikeStateMsg, type StrikeNote, type StrikeStage, type StrikeState } from './strike-sync';
@@ -269,7 +270,13 @@ function StrikeWorkspace(props: Readonly<{
     {windowsNotice && <p role="status" className="strike-tab__notice">{windowsNotice}</p>}
     <div className="strike-tab__pane" hidden={shown !== 1}>
       {view
-        ? <StrikeDrawPanel
+        ? stage === 'RESULTS'
+          ? <StrikeColumns
+            view={view} selectedArrowId={selectedArrowId}
+            onSelect={(id) => select(id, true)}
+            onBreakdown={(rowId) => bus.send({ type: 'strikeBreakdown', arrowId: selectedArrowId ?? view.record.arrows[0]?.id ?? '', open: true, rowId })}
+          />
+          : <StrikeDrawPanel
           view={view} stage={stage} isBlue={open.isBlue} selectedArrowId={selectedArrowId}
           progress={progress} notes={notes} error={error} saving={pending > 0}
           notice={drawBlocked && stage === 'COMPUTING' ? 'Нанесение недоступно во время расчёта' : null}
