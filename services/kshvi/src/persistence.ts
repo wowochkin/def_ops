@@ -10,6 +10,7 @@ import {
 } from './store/exercise-evidence-service';
 import { dirname, join } from 'node:path';
 import { FileCommandDebriefRepository, FileCommandOperationStore } from './command/file-command-stores';
+import { FilePlanningStore, InMemoryPlanningStore, type PlanningStore } from './command/planning/planning-store';
 import { InMemoryCommandOperationStore, PgCommandOperationStore, type CommandOperationStore } from './command/operation-store';
 import { InMemoryCommandDebriefRepository, PgCommandDebriefRepository, type CommandDebriefRepository } from './command/command-debrief-repository';
 
@@ -31,6 +32,7 @@ export async function createKshviPersistence(env: PersistenceEnvironment, option
   schema: string;
   commandOperations: CommandOperationStore;
   commandDebriefs: CommandDebriefRepository;
+  commandPlanning: PlanningStore;
 }> {
   assertPersistenceConfig(env);
   const schema = env.KSHVI_SCHEMA ?? 'kshvi';
@@ -54,7 +56,8 @@ export async function createKshviPersistence(env: PersistenceEnvironment, option
     const commandDebriefs = pool
       ? new PgCommandDebriefRepository({ pool, schema })
       : commandDir ? new FileCommandDebriefRepository(commandDir) : new InMemoryCommandDebriefRepository();
-    return { pool, sessionStore, exerciseStore, evidence, eventStore, schema, commandOperations, commandDebriefs };
+    const commandPlanning = commandDir ? new FilePlanningStore(commandDir) : new InMemoryPlanningStore();
+    return { pool, sessionStore, exerciseStore, evidence, eventStore, schema, commandOperations, commandDebriefs, commandPlanning };
   } catch (error) {
     if (pool) await pool.end();
     throw error;
