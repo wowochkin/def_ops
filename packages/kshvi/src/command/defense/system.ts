@@ -21,7 +21,8 @@ function enemyCentre(state: OperationState, unit: CommandUnit): LonLat | null {
   for (const id of Object.keys(state.units).sort()) {
     const other = state.units[id]!;
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
-    if (distanceKm(unit.position, other.position) > ENGAGEMENT_KM[other.service]) continue;
+    const range = ENGAGEMENT_KM[other.service];
+    if (range <= 0 || distanceKm(unit.position, other.position) > range) continue;
     lon += other.position[0];
     lat += other.position[1];
     count += 1;

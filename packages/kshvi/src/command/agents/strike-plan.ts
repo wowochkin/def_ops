@@ -1,7 +1,7 @@
 import { resourceAvailable } from '../decisions/bounds';
 import { expectedLeadMinutes } from '../decisions/delivery';
 import { centroid, geometryPoints } from '../decisions/geo';
-import { STANDING_DECISION_USER, type AssembledDecision, type DecisionGeometry } from '../decisions/types';
+import { STANDING_DECISION_USER, type AssembledDecision } from '../decisions/types';
 import { MODERN_WAR } from '../modern-war/coefficients';
 import { distanceKm } from '../operation/geo';
 import type { SideProjection } from '../operation/projection';
@@ -20,12 +20,16 @@ import type { PlannedDecision, ScoredTarget } from './types';
 const FIRES = PLANNING.fires;
 const FORMATION = PLANNING.formation;
 const REACH_KM = MODERN_WAR.fires.artilleryReachKm;
+const KM_PER_DEG = 111.195;
+// Районы, перекрытые меньше чем на столько, касаются: квадраты строятся на сфере, края сдвинуты на сантиметры.
+const OVERLAP_TOLERANCE_KM = 0.05;
 
 const TERMINAL = new Set(['DONE', 'REJECTED', 'FAILED', 'NOT_DELIVERED']);
 // Секцию и части занимают только принятые решения: черновики и типовые варианты прервать нельзя.
 const HOLDING = new Set(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
-const DIRECTION_ACTIONS = new Set(['attack', 'commit-second-echelon', 'regroup']);
+const DIRECTION_ACTIONS = new Set(['attack', 'commit-second-echelon']);
 const FIRE_ACTIONS = new Set(['artillery-fire-area', 'air-strike']);
+const REPOSITION = 'artillery-reposition';
 const STARTED = new Set(['EXECUTING', 'DONE', 'FAILED']);
 
 export type StrikeCycle = Readonly<{
@@ -87,10 +91,20 @@ function byId(a: { id: string }, b: { id: string }): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/** Квадрат sideKm вокруг centre перекрывает район огня (точечный — с полями padKm): по охватывающим прямоугольникам. */
+function overlapsArea(centre: LonLat, sideKm: number, points: readonly LonLat[], padKm: number): boolean {
+  const kx = KM_PER_DEG * Math.cos((centre[1] * Math.PI) / 180);
+  const dx = points.map(point => (point[0] - centre[0]) * kx);
+  const dy = points.map(point => (point[1] - centre[1]) * KM_PER_DEG);
+  const half = sideKm / 2 - OVERLAP_TOLERANCE_KM;
+  return Math.max(...dx) + padKm > -half && Math.min(...dx) - padKm < half
+    && Math.max(...dy) + padKm > -half && Math.min(...dy) - padKm < half;
+}
+
 /**
- * Командир ведёт принятый план удара: выдвигает артиллерию на дальность огня, ведёт огневую подготовку
- * по позициям в полосе, выдаёт атаку так, чтобы она началась в срок, после её начала переносит огонь
- * в глубину, вводит второй эшелон.
+ * Командир ведёт принятый план удара: выдвигает артиллерию на дальность огня сменой огневых позиций в области
+ * «Огонь», ведёт огневую подготовку по позициям в полосе, выдаёт атаку так, чтобы она началась в срок, после её
+ * начала переносит огонь в глубину, вводит второй эшелон.
  * Решает только по сведениям стороны (проекция); решения направлений выдаются по одному на секцию,
  * чтобы новое решение не оборвало прежнее решение плана.
  */
@@ -273,14 +287,16 @@ export function planStrikeCycle(
   const guns = unitsOf(formation.artillery).filter(unit => unit.service === 'ARTILLERY');
   const inReach = (unit: CommandUnit): boolean => targets.some(row => distanceKm(unit.position, row.position) <= REACH_KM);
 
-  // Артиллерия без целей в досягаемости — где бы она ни стояла — выдвигается на ось стрелки в artilleryStandoffKm
-  // позади начала стрелки, а после начала атаки — позади передовой части. Выдвижение идёт раньше атаки.
+  // Артиллерия без целей в досягаемости — где бы она ни стояла — сменяет огневые позиции в области «Огонь»: одним
+  // решением в район на оси стрелки в artilleryStandoffKm позади начала стрелки, а после начала атаки — позади
+  // передовой части. Атака в секции направления выдвижение не обрывает; идущее орудие не стреляет, пока не дойдёт.
   const standAlong = (phase === 'PREPARATION' ? 0 : forwardKm) - FIRES.artilleryStandoffKm;
   const standPoint = pointAlongArrow(arrow, standAlong);
   const moving = arrow.points.length < 2 ? [] : guns.filter(unit => free(unit)
     && !inReach(unit)
     && distanceKm(unit.position, standPoint) > FORMATION.strikeAreaKm);
-  const supportReady = guns.some(unit => (unit.stocks.ammoSalvos ?? 0) >= 1 && inReach(unit));
+  // Огонь есть кому вести — орудием, которое достаёт до цели и не идёт: идущее орудие стреляет только по прибытии.
+  const supportReady = guns.some(unit => free(unit) && (unit.stocks.ammoSalvos ?? 0) >= 1 && inReach(unit));
   // Атака выдаётся за ожидаемую задержку доставки и исполнения до assaultAt, чтобы начаться к нему.
   const attackPending = (phase === 'PREPARATION' || phase === 'ASSAULT') && !attack;
   const attackers = attackPending ? strikeUnits.filter(free) : [];
@@ -289,75 +305,40 @@ export function planStrikeCycle(
   const attackDueMs = Date.parse(plan.assaultAt) - attackLeadMs;
   // Срок вышел, а огонь уже есть кому вести или вести не по чему: атака не ждёт выдвижения артиллерии.
   const attackReady = nowMs >= attackDueMs && (supportReady || targets.length === 0);
-  const bySection = new Map<string, CommandUnit[]>();
-  for (const unit of moving) {
-    const sectionId = openSectionForArea(view, 'DIRECTIONS', unit.directionId);
-    if (!sectionId) {
-      skip('Артиллерия не выдвинута: нет открытой секции');
-      continue;
+  if (moving.length > 0) {
+    if (rejected.has(`ARTY_MOVE:${arrow.id}`)) skip('Артиллерия не выдвинута: отклонено в прошлом цикле');
+    else {
+      const command = assembleAgentCommand(view, {
+        id: nextId(),
+        slot: 'ARTY_MOVE',
+        unitIds: moving.map(unit => unit.id),
+        target: scored(arrow.id, standPoint, []),
+        boldness,
+        mainBlow: false,
+        geometry: squareArea(standPoint, FORMATION.strikeAreaKm),
+        resourceAmount: null,
+      });
+      if (!command) skip('Артиллерия не выдвинута: нет открытой секции «Огонь»');
+      else {
+        const names = moving.map(unit => unit.name).join(', ');
+        const text = phase === 'PREPARATION'
+          ? `Артиллерия (${names}) сменяет огневые позиции на ${FIRES.artilleryStandoffKm} км за начало стрелки: целей в досягаемости нет`
+          : `Артиллерия (${names}) сменяет огневые позиции за наступлением, на ${FIRES.artilleryStandoffKm} км позади передовой части: целей в глубине в досягаемости нет`;
+        push('ARTY_MOVE', command, arrow.id, text);
+        reasons.push(text);
+      }
     }
-    bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), unit]);
-  }
-  for (const [sectionId, sectionGuns] of [...bySection].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    if (sectionId === attackSectionId && attackReady) {
-      skip('Артиллерия не выдвинута: секция отдана атаке');
-      continue;
-    }
-    if (planSections.get(sectionId) === 'attack') {
-      skip('Артиллерия не выдвинута: секция занята атакой');
-      continue;
-    }
-    if (planSections.has(sectionId) || foreignHolding(sectionId)) {
-      skip('Артиллерия не выдвинута: в секции идёт другое решение');
-      continue;
-    }
-    if (rejected.has(`ARTY_MOVE:${sectionId}`)) {
-      skip('Артиллерия не выдвинута: отклонено в прошлом цикле');
-      continue;
-    }
-    // Маршрут перегруппировки сохраняет строй: одним решением идут только орудия рядом с ближним к точке,
-    // иначе каждое придёт в точку со своим смещением. Остальные — следующими решениями.
-    const ordered = [...sectionGuns].sort((a, b) =>
-      distanceKm(a.position, standPoint) - distanceKm(b.position, standPoint) || byId(a, b));
-    const units = ordered.filter(unit => distanceKm(unit.position, ordered[0]!.position) <= FORMATION.strikeAreaKm);
-    const origin = centroid(units.map(unit => unit.position)) ?? units[0]!.position;
-    const geometry: DecisionGeometry = { kind: 'ROUTE', coordinates: [origin, standPoint] };
-    const command = assembleAgentCommand(view, {
-      id: nextId(),
-      slot: 'ARTY_MOVE',
-      unitIds: units.map(unit => unit.id),
-      target: scored(sectionId, standPoint, []),
-      boldness,
-      mainBlow: false,
-      sectionDirectionId: units[0]!.directionId,
-      geometry,
-      resourceAmount: null,
-    });
-    if (!command) {
-      skip('Артиллерия не выдвинута: нет открытой секции');
-      continue;
-    }
-    const names = units.map(unit => unit.name).join(', ');
-    const text = phase === 'PREPARATION'
-      ? `Артиллерия (${names}) выдвигается на ${FIRES.artilleryStandoffKm} км за начало стрелки: целей в досягаемости нет`
-      : `Артиллерия (${names}) идёт за наступлением на ${FIRES.artilleryStandoffKm} км позади передовой части: целей в глубине в досягаемости нет`;
-    push('ARTY_MOVE', command, sectionId, text);
-    reasons.push(text);
   }
 
-  // Огонь: ближние к началу стрелки позиции первыми; цель в районе, по которому уже идёт огонь, не повторяется.
-  const liveFires = ownDecisions
+  // Огонь: ближние к началу стрелки позиции первыми; район нового огня не перекрывает районы идущих огней
+  // и огней, выданных в этом цикле.
+  const fireAreas: (readonly LonLat[])[] = ownDecisions
     .filter(row => HOLDING.has(row.status) && FIRE_ACTIONS.has(row.actionTypeId))
-    .flatMap(row => {
-      const points = geometryPoints(row.geometry);
-      const centre = centroid(points);
-      if (!centre) return [];
-      const radiusKm = Math.max(COMMAND_AGENTS.choice.fireAreaKm, ...points.map(point => distanceKm(centre, point)));
-      return [{ centre, radiusKm }];
-    });
-  const covered = (position: LonLat): boolean =>
-    liveFires.some(row => distanceKm(row.centre, position) <= row.radiusKm);
-  const candidates = targets.filter(row => !covered(row.position));
+    .map(row => geometryPoints(row.geometry))
+    .filter(points => points.length > 0);
+  const overlapsFire = (position: LonLat, sideKm: number): boolean => fireAreas.some(points =>
+    overlapsArea(position, sideKm, points, points.length === 1 ? COMMAND_AGENTS.choice.fireAreaKm / 2 : 0));
+  const candidates = targets.filter(row => !overlapsFire(row.position, FIRES.prepAreaKm));
   const used = new Set<string>();
   const fireIds: string[] = [];
   let unreachable = 0;
@@ -367,6 +348,7 @@ export function planStrikeCycle(
       skip('Огонь по позиции не открыт: отклонено в прошлом цикле');
       continue;
     }
+    if (overlapsFire(row.position, FIRES.prepAreaKm)) continue;
     const shooter = guns
       .filter(unit => free(unit) && (unit.stocks.ammoSalvos ?? 0) >= 1 && distanceKm(unit.position, row.position) <= REACH_KM)
       .sort((a, b) => distanceKm(a.position, row.position) - distanceKm(b.position, row.position) || byId(a, b))[0];
@@ -388,6 +370,7 @@ export function planStrikeCycle(
       break;
     }
     push('FIRE_PREP', command, row.id, `Огонь по позиции в ${ru(row.along)} км от начала стрелки`);
+    fireAreas.push(geometryPoints(command.draft.geometry));
     used.add(row.id);
     fireIds.push(command.draft.id!);
   }
@@ -425,6 +408,7 @@ export function planStrikeCycle(
       const plane = planes[sorties];
       if (sorties >= FIRES.airPerCycle || !plane) break;
       if (used.has(row.id) || rejected.has(`AIR_PREP:${row.id}`)) continue;
+      if (overlapsFire(row.position, COMMAND_AGENTS.choice.fireAreaKm)) continue;
       const command = assembleAgentCommand(view, {
         id: nextId(),
         slot: 'AIR_PREP',
@@ -441,12 +425,10 @@ export function planStrikeCycle(
     }
   }
 
-  // Артиллерия плана ещё идёт к рубежу огня в этой секции: атака её оборвала бы.
-  const gunsMoving = (sectionId: string): boolean => [
-    ...issued.filter(row => !TERMINAL.has(row.status) && row.actionTypeId === 'regroup' && row.sectionId === sectionId)
-      .map(row => row.unitIds),
-    ...decisions.filter(row => row.command.draft.actionTypeId === 'regroup' && row.command.draft.sectionId === sectionId)
-      .map(row => row.command.draft.unitIds),
+  // Артиллерия плана ещё идёт на дальность огня: до срока готовности атака её ждёт.
+  const gunsMoving = [
+    ...issued.filter(row => !TERMINAL.has(row.status) && row.actionTypeId === REPOSITION).map(row => row.unitIds),
+    ...decisions.filter(row => row.command.draft.actionTypeId === REPOSITION).map(row => row.command.draft.unitIds),
   ].some(ids => unitsOf(ids).some(unit => !inReach(unit)));
 
   // Атака — в район рубежа задачи дня на стрелке, не дальше.
@@ -458,11 +440,9 @@ export function planStrikeCycle(
     else if (!sectionId) skip('Атака не выдана: нет открытой секции');
     else if (nowMs < dueMs) {
       reasons.push(`Атака будет выдана в ${clockText(new Date(dueMs).toISOString())}, чтобы начаться в ${clockText(plan.assaultAt)}`);
-    } else if (!attackReady && planSections.get(sectionId) === 'regroup' && gunsMoving(sectionId)) {
-      skip('Атака ждёт: в секции выдвигается артиллерия');
-    }
-    // Выдвижение, чьи орудия уже достают до целей, атака может оборвать.
-    else if (planSections.has(sectionId) && planSections.get(sectionId) !== 'regroup') skip('Атака ждёт: в секции идёт другое решение плана');
+    } else if (!attackReady && gunsMoving) {
+      skip('Атака ждёт: артиллерия выдвигается на дальность огня');
+    } else if (planSections.has(sectionId)) skip('Атака ждёт: в секции идёт другое решение плана');
     else if (rejected.has(`STRIKE_ADVANCE:${arrow.id}`)) skip('Атака не выдана: отклонена в прошлом цикле');
     else {
       const command = assembleAgentCommand(view, {

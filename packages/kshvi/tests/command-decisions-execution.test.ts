@@ -213,6 +213,48 @@ describe('доведение и исполнение', () => {
       expect(state.decisions['dec:red:empty']!.status).toBe('DONE');
     });
 
+    // Таймер прогноза — 10 ч: выполнено должно наступить по прибытию.
+    const reposition = (id: string, unitId: string, over: Partial<AssembledDecision> = {}): AssembledDecision => {
+      const row = delivered(id, { unitIds: [unitId], actionTypeId: 'artillery-reposition', resourceAmount: null, geometry: square(29.7, 50), ...over });
+      return { ...row, forecast: { ...row.forecast!, durationMinutes: 600, baseDurationMinutes: 600 } };
+    };
+
+    it('смена огневых позиций идёт к району и завершается по прибытию; огонь другим орудием её не обрывает', () => {
+      let state = fireOperation([reposition('dec:red:mv', 'r-g1')]);
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:mv']!.status).toBe('EXECUTING');
+      expect(state.units['r-g1']!.route).not.toBeNull();
+      expect(state.sections.red!.find(item => item.id === FIRES)!.activeDecisionId).toBe('dec:red:mv');
+
+      state = { ...state, decisions: { ...state.decisions, 'dec:red:f': delivered('dec:red:f', { unitIds: ['r-g2'], geometry: square(30.1, 50) }) } };
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:f']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:mv']!.status).toBe('EXECUTING');
+      expect(state.units['r-g1']!.route).not.toBeNull();
+      state = stepMinutes(state, 5);
+      expect(state.modernWar!.firedDecisionIds).toContain('dec:red:f');
+
+      // ~21 км со скоростью 20 км/ч — около часа; по прибытию, а не по таймеру прогноза.
+      for (let i = 0; i < 20 && state.decisions['dec:red:mv']!.status === 'EXECUTING'; i += 1) state = stepMinutes(state, 10);
+      expect(state.decisions['dec:red:mv']!.status).toBe('DONE');
+      expect(state.units['r-g1']!.position[0]).toBeLessThan(29.75);
+      expect(state.units['r-g1']!.activeDecisionId).toBeNull();
+    });
+
+    it('смена огневых позиций не снимает удар другого орудия; смена позиций тем же орудием — снимает', () => {
+      let state = fireOperation([delivered('dec:red:far', { unitIds: ['r-g1'], geometry: square(30, 50.5) })]);
+      state = stepMinutes(state, 5);
+      state = { ...state, decisions: { ...state.decisions, 'dec:red:mv': reposition('dec:red:mv', 'r-g2') } };
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:mv']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:far']!.status).toBe('EXECUTING');
+
+      state = { ...state, decisions: { ...state.decisions, 'dec:red:mv2': reposition('dec:red:mv2', 'r-g2', { geometry: square(29.8, 50.1) }) } };
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:mv2']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:mv']!.status).toBe('DONE');
+    });
+
     it('не удар (оборона), начатый в том же шаге, по-прежнему завершается новым решением секции', () => {
       const defend = (id: string, unitId: string) => testDecision({
         id, sideId: 'red', sectionId: north, actionTypeId: 'defend', unitIds: [unitId], status: 'DELIVERED', startAt: EARLY, geometry: area,

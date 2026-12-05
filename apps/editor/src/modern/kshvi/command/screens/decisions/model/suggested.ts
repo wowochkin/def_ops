@@ -35,6 +35,7 @@ const SERVICE_FOR_ACTION: Readonly<Record<string, readonly CommandUnit['service'
   'artillery-fire-area': ['ARTILLERY'],
   'counter-battery': ['ARTILLERY'],
   'mlrs-salvo': ['ARTILLERY'],
+  'artillery-reposition': ['ARTILLERY'],
   'air-strike': ['AIR'],
   'combat-air-patrol': ['AIR'],
   'air-cover': ['AIR'],

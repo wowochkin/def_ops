@@ -3,7 +3,7 @@ import { DEFENSE } from './coefficients';
 import type { DefensePosition, DefenseState } from './types';
 
 const MANEUVER_ACTIONS: readonly string[] = [
-  'attack', 'commit-second-echelon', 'commit-strategic-reserve', 'regroup', 'withdraw',
+  'attack', 'commit-second-echelon', 'commit-strategic-reserve', 'regroup', 'withdraw', 'artillery-reposition',
 ];
 const SERVICES: readonly string[] = DEFENSE.positions.services;
 

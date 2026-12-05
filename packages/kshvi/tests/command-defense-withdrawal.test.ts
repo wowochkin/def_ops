@@ -67,6 +67,15 @@ describe('отход под давлением', () => {
     expect(after.defense!.pressure![RED] ?? 0).toBe(0);
   });
 
+  it('противник, не достающий часть (дальность боя 0), направление отхода не задаёт', () => {
+    const pressed = run(scene(1300), 12).state;
+    expect(pressed.defense!.pressure![RED]).toBeGreaterThanOrEqual(W.minutes);
+    const otherId = Object.keys(pressed.units).find(id => id !== BLUE && pressed.units[id]!.sideId !== pressed.units[RED]!.sideId)!;
+    let state = withUnit(pressed, BLUE, { position: [30.5, 50] });
+    state = withUnit(state, otherId, { service: 'AIR', position: pressed.units[RED]!.position });
+    expect(runSystem(state, 'defense', 5).state.units[RED]!.route).toBeNull();
+  });
+
   it('соотношение 2:1 — не отходит', () => {
     const start = scene(2000);
     const { state, facts } = run(start, 30);

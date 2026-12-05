@@ -32,6 +32,7 @@ export const ACTION_TYPES: readonly ActionType[] = [
   act('artillery-fire-area', 'FIRES', 'Огонь артиллерии по району', true, 'AREA', 'AMMO_SALVOS', true),
   act('counter-battery', 'FIRES', 'Контрбатарейная борьба', true, 'AREA', 'AMMO_SALVOS', true),
   act('mlrs-salvo', 'FIRES', 'Залп реактивных систем', true, 'AREA', 'AMMO_SALVOS', true),
+  act('artillery-reposition', 'FIRES', 'Смена огневых позиций', true, 'AREA'),
   act('air-strike', 'AIR_AND_AIR_DEFENSE', 'Удар авиации', true, 'POINT', 'SORTIES', true),
   act('combat-air-patrol', 'AIR_AND_AIR_DEFENSE', 'Боевое патрулирование', true, 'AREA', 'SORTIES'),
   act('air-cover', 'AIR_AND_AIR_DEFENSE', 'Прикрытие войск с воздуха', true, 'AREA', 'SORTIES'),

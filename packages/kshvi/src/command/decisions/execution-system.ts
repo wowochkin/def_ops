@@ -10,6 +10,7 @@ import type { AssembledDecision, DecisionDispatch, DecisionGeometry, DecisionSec
 const STRIKE_ACTION_IDS: ReadonlySet<string> = new Set([
   'artillery-fire-area', 'mlrs-salvo', 'air-strike', 'drone-strike', 'loitering-strike', 'missile-strike-node',
 ]);
+const REPOSITION_ACTION_ID = 'artillery-reposition';
 
 function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
@@ -253,6 +254,13 @@ function finishPreviousActive(
   // Удар, начатый в этом же шаге, наносится следующим шагом (современная война идёт раньше исполнения):
   // новое решение секции его не снимает. Не открывший огня удар позже снимается, как любое решение.
   if (STRIKE_ACTION_IDS.has(prev.actionTypeId) && prev.dispatch?.executingSince === state.clock.now) {
+    return { state, decisions };
+  }
+  // Смена огневых позиций и огонь других орудий секции идут одновременно: орудия доходят и стреляют.
+  const next = decisions[nextActiveId];
+  const disjoint = !prev.unitIds.some(unitId => newUnitIds.includes(unitId));
+  if (disjoint && (prev.actionTypeId === REPOSITION_ACTION_ID
+    || (next?.actionTypeId === REPOSITION_ACTION_ID && STRIKE_ACTION_IDS.has(prev.actionTypeId)))) {
     return { state, decisions };
   }
 
@@ -501,10 +509,10 @@ function stepDecision(
       });
       return { state, decisions };
     }
-    // Манёвр по направлению выполнен, когда все уцелевшие части дошли: таймер прогноза у большого
-    // наступления может растянуться на дни, а части уже стоят на рубеже.
+    // Манёвр по направлению и смена огневых позиций выполнены, когда все уцелевшие части дошли: таймер прогноза
+    // у большого наступления может растянуться на дни, а части уже стоят на рубеже.
     const arrived = decision.geometry !== null
-      && actionTypeById(decision.actionTypeId)?.area === 'DIRECTIONS'
+      && (actionTypeById(decision.actionTypeId)?.area === 'DIRECTIONS' || decision.actionTypeId === REPOSITION_ACTION_ID)
       && nowMs > Date.parse(dispatch.executingSince)
       && deliveredIds.length > 0
       && deliveredIds.every(unitId => {
