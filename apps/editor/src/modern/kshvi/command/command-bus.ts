@@ -27,7 +27,8 @@ export type CommandBusMsg =
   | StrikeStateMsg
   | { type: 'strikeDraw'; arrows: readonly StrikeArrow[] }
   | { type: 'strikeSelect'; arrowId: string | null }
-  | { type: 'strikeBreakdown'; arrowId: string; open: boolean; rowId?: string };
+  | { type: 'strikeBreakdown'; arrowId: string; open: boolean; rowId?: string }
+  | { type: 'strikeAccept'; arrowId: string };
 
 export interface CommandBus {
   send(m: CommandBusMsg): void;

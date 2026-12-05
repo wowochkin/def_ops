@@ -13,6 +13,10 @@ export type StrikeState = Readonly<{
   selectedArrowId: string | null;
   progress: Readonly<Record<string, VariantProgress>>;
   notes: readonly StrikeNote[];
+  /** Развёртка потенциала, запрошенная на экране 1. */
+  breakdown?: Readonly<{ arrowId: string; rowId?: string }> | null;
+  /** Принятие варианта: запрос идёт, текст отказа сервера. */
+  accept?: Readonly<{ busy: boolean; error: string | null }>;
 }>;
 export type StrikeStateMsg = Readonly<{ type: 'strikeState' }> & StrikeState;
 
@@ -32,14 +36,16 @@ export function bindStrikeHost(
   handlers: Readonly<{
     onDraw?: (arrows: readonly StrikeArrow[]) => void;
     onSelect?: (arrowId: string | null) => void;
-    onBreakdown?: (arrowId: string, open: boolean) => void;
+    onBreakdown?: (arrowId: string, open: boolean, rowId?: string) => void;
+    onAccept?: (arrowId: string) => void;
   }> = {},
 ): () => void {
   return bus.on((m) => {
     if (m.type === 'strikeHello') bus.send(strikeStateMsg(getState()));
     else if (m.type === 'strikeDraw') handlers.onDraw?.(m.arrows);
     else if (m.type === 'strikeSelect') handlers.onSelect?.(m.arrowId);
-    else if (m.type === 'strikeBreakdown') handlers.onBreakdown?.(m.arrowId, m.open);
+    else if (m.type === 'strikeBreakdown') handlers.onBreakdown?.(m.arrowId, m.open, m.rowId);
+    else if (m.type === 'strikeAccept') handlers.onAccept?.(m.arrowId);
   });
 }
 

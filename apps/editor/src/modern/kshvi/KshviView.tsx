@@ -662,6 +662,13 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     finally { setBusy(false); }
   }
 
+  /** Вариант принят на планировании: «Проведение» этого сеанса, как после запуска командного режима. */
+  async function openAcceptedSession(done: Readonly<{ exerciseId: string; sessionId: string }>): Promise<void> {
+    const card = await client.getCard(done.exerciseId);
+    const accepted = await client.getSession(done.exerciseId, done.sessionId);
+    selectExercise({ ...card, lastSessionId: accepted.id, lastSessionState: accepted.state }, 'conduct', 'launch', accepted);
+  }
+
   function chooseRoomSide(choice: Readonly<{ mode: CommandMode; sideId: string }>): void {
     if (!session) return;
     writeRoomSide(session.id, choice.sideId);
@@ -935,7 +942,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
           <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>;
       })()}
     </section>}
-    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} />}
+    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} onAccepted={openAcceptedSession} />}
     {activeTab === 'replay' && (session && replayFrame ? <ReplayWorkspace
       initialFrame={replayFrame} maxSequence={replayFrame.maxSequence} canReadTruth={can('TRUTH_READ')}
       onSeek={async sequence => {
