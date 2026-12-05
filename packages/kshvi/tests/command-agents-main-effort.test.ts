@@ -58,6 +58,23 @@ describe('оценка угрозы по направлениям', () => {
     expect(byId(withMemory, WEST).threat).toBeCloseTo(byId(without, WEST).threat * (1 + COMMAND_AGENTS.mainEffort.approachWeight), 6);
   });
 
+  it('потенциал взвешен уверенностью: контакт с уверенностью 0,4 даёт ровно вдвое меньше, чем с 0,8', () => {
+    const low = byId(assessThreats(setup([contact('r-1', [30.05, 50.05], { confidence: 0.4 })]), 'blue', null), WEST);
+    const high = byId(assessThreats(setup([contact('r-1', [30.05, 50.05], { confidence: 0.8 })]), 'blue', null), WEST);
+    expect(high.enemyPotential).toBeGreaterThan(0);
+    expect(low.enemyPotential).toBeCloseTo(high.enemyPotential / 2, 9);
+  });
+
+  it('сближение около 2,5 км даёт множитель 1 + 0,5 · 0,5 (линейная часть ограничения)', () => {
+    const decision = chooseMainEffort(
+      assessThreats(setup([contact('r-1', [30.2, 50.0])]), 'blue', null), null, AT, 'blue');
+    const closer = setup([contact('r-1', [30.2 - 2.5 / (111.32 * Math.cos((50 * Math.PI) / 180)), 50.0])]);
+    const withMemory = byId(assessThreats(closer, 'blue', decision), WEST);
+    const without = byId(assessThreats(closer, 'blue', null), WEST);
+    expect(withMemory.approachKm).toBeCloseTo(2.5, 1);
+    expect(withMemory.threat).toBeCloseTo(without.threat * (1 + COMMAND_AGENTS.mainEffort.approachWeight * 0.5), 1);
+  });
+
   it('подавленные свои части повышают угрозу направления', () => {
     const state = setup([contact('r-1', [30.05, 50.05])]);
     const calm = byId(assessThreats(state, 'blue', null), WEST);
@@ -111,7 +128,7 @@ describe('выбор основных усилий', () => {
     const state = setup([]);
     const decision = chooseMainEffort(assessThreats(state, 'blue', null), null, AT, 'blue');
     expect(decision.directionId).toBeNull();
-    expect(decision.reasons[0]).toContain('Противник не обнаружен');
+    expect(decision.reasons[0]).toContain('Вблизи секторов противник не обнаружен');
     expect(decision.reserveUnitIds).toEqual([]);
   });
 });

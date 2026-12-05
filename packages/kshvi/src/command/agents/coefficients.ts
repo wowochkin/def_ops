@@ -67,6 +67,7 @@ export const COMMAND_AGENTS = {
     reserveShare: 0.34,
     maxReserveUnits: 3,
     reserveRearKm: 4,
+    reserveAreaKm: 2,
     firesPerCycle: 2,
   },
 } as const;

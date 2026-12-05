@@ -13,6 +13,8 @@ import {
   type AgentToolCost,
   type AgentToolSlot,
 } from './agent-tools';
+import { planDefense } from './defense-plan';
+import { bearingRad, insideSheet } from './geometry';
 import { isDefendingSide } from './roles';
 import { chooseTargets } from './target-choice';
 import { COMMAND_AGENTS, unitHash } from './coefficients';
@@ -28,6 +30,9 @@ import type {
 } from './types';
 
 const TASK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
+
+// Решения «по плану», не занимающие места среди одновременных решений командира.
+const STANDING_PLAN_PREFIXES = ['agent-task-', 'agent-reserve-', 'agent-fire-'] as const;
 
 const TASK_ORDER_ATTEMPTS = COMMAND_AGENTS.tasks.orderAttempts;
 
@@ -98,15 +103,6 @@ function ownCenter(units: SideProjection['ownUnits']): LonLat | null {
   return [lon / units.length, lat / units.length];
 }
 
-function bearingRad(from: LonLat, to: LonLat): number {
-  const lat1 = (from[1] * Math.PI) / 180;
-  const lat2 = (to[1] * Math.PI) / 180;
-  const dLon = ((to[0] - from[0]) * Math.PI) / 180;
-  const y = Math.sin(dLon) * Math.cos(lat2);
-  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-  return Math.atan2(y, x);
-}
-
 function falseDemonstration(view: SideProjection, target: ScoredTarget): ScoredTarget {
   const origin = ownCenter(view.ownUnits) ?? target.target.position;
   const bearing = bearingRad(origin, target.target.position) + Math.PI / 2;
@@ -124,14 +120,6 @@ function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIn
   const blows = intent.decisions.filter(d => d.cost === COMMAND_AGENTS.budget.cost.MAIN_BLOW).length;
   if (blows > 0) return `Нанесено решений: ${intent.decisions.length}, главных ударов: ${blows}`;
   return `Разведка и пробы: ${intent.decisions.length} решений`;
-}
-
-function insideSheet(point: LonLat, bounds: readonly number[]): boolean {
-  const [west, south, east, north] = bounds as [number, number, number, number];
-  const insetLon = (east - west) * 0.05;
-  const insetLat = (north - south) * 0.05;
-  return point[0] >= west + insetLon && point[0] <= east - insetLon
-    && point[1] >= south + insetLat && point[1] <= north - insetLat;
 }
 
 export function planAgentCycle(state: OperationState, sideId: string, posture: AgentPosture): AgentCyclePlan {
@@ -271,6 +259,13 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
   }
 
+  // Оборона назначает направление основных усилий независимо от позиции движка; её решения не расходуют
+  // средства цикла и не считаются в одновременных.
+  const defense = isDefendingSide(state, sideId)
+    ? planDefense(state, view, sideId, memory, cycleIndex, busyUnits)
+    : null;
+  if (defense) skipped.push(...defense.skipped);
+
   const tryPlan = (
     slot: AgentToolSlot,
     target: ScoredTarget,
@@ -390,6 +385,8 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
   }
 
+  if (defense) decisions.push(...defense.decisions);
+
   const finalPressure = nextPressure(pressureBefore, {
     boldness: memory.boldness,
     intensity,
@@ -422,7 +419,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     summary: summaryFor({ posture, decisions: intentDecisions, skipped }),
   };
 
-  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !id.startsWith('agent-task-'))];
+  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !STANDING_PLAN_PREFIXES.some(prefix => id.startsWith(prefix)))];
   const decoyIds = [
     ...memory.decoyDecisionIds,
     ...decisions.filter(d => d.deceptive).map(d => d.command.draft.id!),
@@ -440,6 +437,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     focusTargetId,
     activeDecisionIds: activeIds,
     decoyDecisionIds: decoyIds,
+    ...(defense ? { mainEffort: defense.mainEffort } : {}),
   };
 
   return { sideId, cycleIndex, at, memoryAfter, decisions, intent };

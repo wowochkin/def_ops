@@ -146,7 +146,7 @@ export function chooseMainEffort(
   const fallbackCenter = previous?.sectorCenter ?? centroid(threats.map(item => item.sectorCenter)) ?? [0, 0] as LonLat;
 
   if (!best || best.threat <= 0) {
-    return { ...base, directionId: null, sectorCenter: fallbackCenter, reasons: ['Противник не обнаружен: основные усилия не назначены'] };
+    return { ...base, directionId: null, sectorCenter: fallbackCenter, reasons: ['Вблизи секторов противник не обнаружен'] };
   }
 
   const kept = previous?.directionId

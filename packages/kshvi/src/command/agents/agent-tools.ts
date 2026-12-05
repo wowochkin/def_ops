@@ -17,7 +17,9 @@ export type AgentToolSlot =
   | 'LAY_MINES'
   | 'SABOTAGE'
   | 'ATTACK'
-  | 'DEMONSTRATE';
+  | 'DEMONSTRATE'
+  | 'RESERVE'
+  | 'DEFENSIVE_FIRE';
 
 export type AgentToolCost = 'PROBE' | 'STRIKE' | 'MAIN_BLOW';
 
@@ -33,6 +35,8 @@ export const AGENT_TOOLS: Readonly<Record<AgentToolSlot, Readonly<{ service: Com
   SABOTAGE: { service: 'SPECIAL', cost: 'STRIKE', defaultActionTypeId: 'sabotage-rear' },
   ATTACK: { service: 'GROUND', cost: 'MAIN_BLOW', defaultActionTypeId: 'attack' },
   DEMONSTRATE: { service: 'EW', cost: 'PROBE', defaultActionTypeId: DEMONSTRATION_ACTION_TYPE_ID },
+  RESERVE: { service: 'GROUND', cost: 'PROBE', defaultActionTypeId: 'commit-strategic-reserve' },
+  DEFENSIVE_FIRE: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'artillery-fire-area' },
 };
 
 export const TOOLS_BY_TARGET: Readonly<Record<AgentTargetKind, readonly AgentToolSlot[]>> = {
@@ -53,7 +57,7 @@ function servicesForSlot(slot: AgentToolSlot): readonly CommandUnit['service'][]
 }
 
 function isFireSlot(slot: AgentToolSlot): boolean {
-  return slot === 'STRIKE_NODE' || slot === 'ARTILLERY_FIRE';
+  return slot === 'STRIKE_NODE' || slot === 'ARTILLERY_FIRE' || slot === 'DEFENSIVE_FIRE';
 }
 
 function unitEligible(unit: CommandUnit, services: readonly CommandUnit['service'][], busyUnitIds: ReadonlySet<string>): boolean {
@@ -114,7 +118,7 @@ export function pickTool(
   return null;
 }
 
-function openSectionForArea(view: SideProjection, area: ActionType['area'], directionId: string | null = null): string | null {
+export function openSectionForArea(view: SideProjection, area: ActionType['area'], directionId: string | null = null): string | null {
   const open = view.sections.filter(row => row.status === 'OPEN' && row.area === area);
   // Решение по направлению идёт в секцию направления своих частей, чтобы не снять чужой приказ.
   const section = open.find(row => directionId !== null && row.directionId === directionId) ?? open[0];
@@ -178,9 +182,11 @@ export function assembleAgentCommand(
             offsetKm(position, bearing, radiusKm * Math.SQRT2),
           ),
         }
-      : input.slot === 'ARTILLERY_FIRE' || input.slot === 'EW_SUPPRESS'
+      : input.slot === 'ARTILLERY_FIRE' || input.slot === 'DEFENSIVE_FIRE' || input.slot === 'EW_SUPPRESS'
         ? squareArea(position, COMMAND_AGENTS.choice.fireAreaKm)
-        : { kind: 'POINT' as const, coordinates: [position] };
+        : input.slot === 'RESERVE'
+          ? squareArea(position, COMMAND_AGENTS.mainEffort.reserveAreaKm)
+          : { kind: 'POINT' as const, coordinates: [position] };
 
   return {
     type: 'assemble',
