@@ -38,6 +38,8 @@ import { validatePreparationDraft, type PreparationDraft } from '@def-ops/kshvi/
 import { defaultScenarioSides } from '../../../../../packages/kshvi/src/scenario/sides';
 import { commandActorOf, conductRouteFor } from './command/room-access';
 import { CommandModeSelect } from './command/CommandModeSelect';
+import type { StrikeScenarioInfo } from './strike/StrikePlanningTab';
+import { StrikePlanningTab } from './strike/StrikePlanningTab';
 import { CommandRoom } from './command/CommandRoom';
 import { readRoomSide, writeRoomSide } from './command/room-side';
 import './kshvi.css';
@@ -45,13 +47,14 @@ import './kshvi.css';
 type WorkspaceScope = object;
 type Scoped<T> = { scope: WorkspaceScope; value: T };
 
-type KshviSection = 'library' | 'preparation' | 'conduct' | 'replay' | 'review' | 'archive' | 'exposition' | 'admin';
+type KshviSection = 'library' | 'preparation' | 'conduct' | 'strike' | 'replay' | 'review' | 'archive' | 'exposition' | 'admin';
 const SECTION_KEY = 'def_ops.kshvi.section';
 const LOCAL_EDITOR_KEY = 'def_ops.kshvi.local-editor';
 const sections: readonly { id: KshviSection; label: string }[] = [
   { id: 'library', label: 'Библиотека' },
   { id: 'preparation', label: 'Подготовка' },
   { id: 'conduct', label: 'Проведение' },
+  { id: 'strike', label: 'Планирование удара' },
   { id: 'replay', label: 'Реплей' },
   { id: 'review', label: 'Разбор' },
   { id: 'archive', label: 'Архив' },
@@ -59,10 +62,10 @@ const sections: readonly { id: KshviSection; label: string }[] = [
 ];
 const readAuthorities = ['exercise:read'];
 
-function savedSection(canAdmin: boolean): KshviSection {
+function savedSection(canAdmin: boolean, canStrike: boolean): KshviSection {
   try {
     const saved = localStorage.getItem(SECTION_KEY);
-    if (sections.some(section => section.id === saved) || (saved === 'admin' && canAdmin)) return saved as KshviSection;
+    if ((sections.some(section => section.id === saved) && (saved !== 'strike' || canStrike)) || (saved === 'admin' && canAdmin)) return saved as KshviSection;
   } catch { /* выбор остаётся в текущем окне */ }
   return 'library';
 }
@@ -112,6 +115,14 @@ function commandPlayableSides(card: ExerciseCard): readonly { sideId: string; ti
     } catch { /* используем стороны по умолчанию ниже */ }
   }
   return defaultScenarioSides().map(side => ({ sideId: side.id, title: side.name }));
+}
+function strikeScenarioInfo(card: ExerciseCard): StrikeScenarioInfo | null {
+  const modes = commandModesOf(card);
+  if (!modes) return null;
+  const draft = preparationDraftOf(card);
+  const sides = draft?.sides?.length ? draft.sides : defaultScenarioSides();
+  const blue = new Set(sides.filter(side => side.color === 'blue').map(side => side.id));
+  return { modes, sides: commandPlayableSides(card), isBlue: sideId => blue.has(sideId) };
 }
 function intentOf(revision: ExerciseRevision): string {
   const payload = revision.payload;
@@ -211,7 +222,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     });
     return () => registerNavigationGuard?.(null);
   }, [registerNavigationGuard]);
-  const [activeTab, setActiveTab] = useState<KshviSection>(() => savedSection(providedAuthorities?.includes('kshvi:admin') ?? false));
+  const [activeTab, setActiveTab] = useState<KshviSection>(() => savedSection(providedAuthorities?.includes('kshvi:admin') ?? false, providedAuthorities?.includes('exercise:conduct') ?? false));
   const [filters, setFilters] = useState<ExerciseFilters>({});
   const [items, setItems] = useState<readonly LibraryExercise[]>([]);
   const [loading, setLoading] = useState(true);
@@ -359,6 +370,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
 
   const selectTab = useCallback((next: KshviSection) => {
     if (next === 'admin' && !can('kshvi:admin')) return;
+    if (next === 'strike' && !can('exercise:conduct')) return;
     setRequestedTab(null);
     setActiveTab(next);
     setComparison(null);
@@ -796,7 +808,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
         {localMode&&<p className="kshvi-local-mode">Локальный режим · {serverUserId} · {roleNames[role]??'Роль не выбрана'}</p>}<span>Официальное состояние</span><strong>Подтверждает сервер</strong></div>
     </header>
     <nav className="kshvi-tabs" aria-label="Разделы КШВИ">
-      {sections.map(section => <button key={section.id} type="button" aria-current={activeTab === section.id ? 'page' : undefined} onClick={() => requestTab(section.id)}>{section.label}</button>)}
+      {sections.filter(section => section.id !== 'strike' || can('exercise:conduct')).map(section => <button key={section.id} type="button" aria-current={activeTab === section.id ? 'page' : undefined} onClick={() => requestTab(section.id)}>{section.label}</button>)}
       {canAdmin && <button type="button" aria-current={activeTab === 'admin' ? 'page' : undefined} onClick={() => requestTab('admin')}>Администрирование</button>}
     </nav>
     {notice && activeTab !== 'library' && activeTab !== 'archive' && <p role="status" className="kshvi-notice">{notice}</p>}
@@ -923,6 +935,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
           <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>;
       })()}
     </section>}
+    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} />}
     {activeTab === 'replay' && (session && replayFrame ? <ReplayWorkspace
       initialFrame={replayFrame} maxSequence={replayFrame.maxSequence} canReadTruth={can('TRUTH_READ')}
       onSeek={async sequence => {

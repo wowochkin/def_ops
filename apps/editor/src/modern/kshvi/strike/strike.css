@@ -1,0 +1,56 @@
+@import '../command/command-tokens.css';
+
+.strike-tab {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--cmd-room-bg);
+  color: var(--cmd-fg);
+}
+
+.strike-tab h2,
+.strike-draw h3 { margin: 0; }
+.strike-draw h3 { font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cmd-muted); }
+.strike-tab__lead { margin: 0; color: var(--cmd-muted); }
+
+.strike-tab button {
+  padding: 6px 12px;
+  border: 1px solid var(--cmd-line);
+  border-radius: 6px;
+  background: var(--cmd-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.strike-tab button[aria-pressed='true'] { border-color: var(--cmd-accent); }
+.strike-tab button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.strike-tab__scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.strike-tab__sides { display: flex; gap: 8px; }
+.strike-tab__header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.strike-tab__header h2 { flex: 1 1 auto; }
+.strike-tab__screens { display: flex; gap: 4px; }
+.strike-tab__error,
+.strike-draw__error { color: var(--cmd-room-sync-lost); }
+.strike-tab__notice { margin: 0; color: var(--cmd-room-sync-lag); }
+.strike-tab__pane[hidden] { display: none; }
+
+.strike-draw { display: grid; gap: 10px; max-width: 520px; }
+.strike-draw__block { padding: 8px 10px; border-radius: 6px; background: var(--cmd-surface); }
+.strike-draw__block p { margin: 4px 0 0; }
+.strike-draw__hint { color: var(--cmd-dim); }
+.strike-draw__potential { display: flex; justify-content: space-between; width: 100%; margin-top: 4px; font-size: 15px; }
+.strike-draw__classes { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--cmd-muted); }
+.strike-draw__classes li { display: flex; justify-content: space-between; }
+
+.strike-draw__variants { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.strike-draw__variant { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-left: 3px solid; background: var(--cmd-surface-deep); }
+.strike-draw__variant[data-selected='true'] { outline: 1px solid var(--cmd-accent); }
+.strike-draw__pick { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; }
+.strike-draw__dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 2px solid; border-radius: 50%; font-weight: 700; }
+.strike-draw__progress { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; color: var(--cmd-muted); }
+.strike-draw__strip { flex: 1 1 auto; height: 6px; background: var(--cmd-line); border-radius: 3px; overflow: hidden; }
+.strike-draw__strip i { display: block; height: 100%; }
+.strike-draw__issues { margin: 6px 0 0; padding-left: 18px; color: var(--cmd-plan-broken); }
+.strike-draw__compute { justify-self: start; }
+.strike-draw__done { margin: 0; color: var(--cmd-room-sync-ok); }
