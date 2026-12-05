@@ -11,6 +11,7 @@ export const DEFENSE = {
   },
   density: { radiusKm: 6, supportShare: 0.3, maxSupportRatio: 0.5 },
   indicators: { fortifiedPreparation: 0.5, suppressedThreshold: 0.2 },
+  withdrawal: { ratio: 2.5, minutes: 60, withdrawKm: 4 },
 } as const;
 
 export const DEFENSE_NORM_ROWS = {
@@ -18,4 +19,5 @@ export const DEFENSE_NORM_ROWS = {
   'kshvi-defense-suppression': 'suppression',
   'kshvi-defense-density': 'density',
   'kshvi-defense-indicators': 'indicators',
+  'kshvi-defense-withdrawal': 'withdrawal',
 } as const;

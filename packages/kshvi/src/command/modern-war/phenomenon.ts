@@ -25,6 +25,7 @@ export type PhenomenonKind =
   | 'DEMINING'
   | 'EW_ZONE'
   | 'SABOTAGE_GROUP'
+  | 'WITHDRAWAL'
   | 'SCRIPTED_INCIDENT';
 
 export type Phenomenon = Readonly<{

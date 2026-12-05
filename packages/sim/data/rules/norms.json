@@ -4082,6 +4082,20 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-defense-withdrawal",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Отход под давлением (учебное допущение)",
+      "description": "Отношение силы противника к силе обороняющейся части, при котором она терпит давление; сколько минут подряд его нужно выдержать до отхода; на сколько километров от противника она отходит.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "ratio": 2.5,
+        "minutes": 60,
+        "withdrawKm": 4
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-operation-knowledge",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",

@@ -1,12 +1,68 @@
-import { distanceKm } from '../operation/geo';
-import type { OperationState, OperationSystem } from '../operation/types';
+import { bearingRad } from '../agents/geometry';
+import { OPERATION_COEFFICIENTS } from '../operation/coefficients';
+import { distanceKm, offsetKm } from '../operation/geo';
+import { emitPhenomenon } from '../modern-war/phenomenon';
+import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
 import { DEFENSE } from './coefficients';
 import { canHoldPosition, createPosition, isManeuvering, seedDefense, sortedUnitIds } from './positions';
-import type { DefensePosition } from './types';
+import type { DefensePosition, DefenseState } from './types';
 
 const P = DEFENSE.positions;
 const S = DEFENSE.suppression;
+const W = DEFENSE.withdrawal;
 const SUPPRESSION_EPS = 0.01;
+const ENGAGEMENT_KM = OPERATION_COEFFICIENTS.combat.engagementRangeKm;
+
+/** Центр противников, достающих эту часть; те же дальности, что у боя. Порядок — по id. */
+function enemyCentre(state: OperationState, unit: CommandUnit): LonLat | null {
+  let lon = 0;
+  let lat = 0;
+  let count = 0;
+  for (const id of Object.keys(state.units).sort()) {
+    const other = state.units[id]!;
+    if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
+    if (distanceKm(unit.position, other.position) > ENGAGEMENT_KM[other.service]) continue;
+    lon += other.position[0];
+    lat += other.position[1];
+    count += 1;
+  }
+  return count === 0 ? null : [lon / count, lat / count];
+}
+
+/** Часть, выдержавшая давление `minutes` подряд, уходит от противника; позицию освобождает следующий шаг этой системы. */
+function withdrawPressed(input: OperationState, ctx: StepContext): OperationState {
+  const pressure = input.defense!.pressure;
+  if (!pressure) return input;
+  let state = input;
+  const due = Object.keys(pressure).sort().filter(id => pressure[id]! >= W.minutes);
+  if (due.length === 0) return input;
+  const rest: Record<string, number> = { ...pressure };
+  for (const unitId of due) {
+    delete rest[unitId];
+    const unit = state.units[unitId];
+    if (!unit || unit.personnel.strength <= 0 || isManeuvering(unit, state)) continue;
+    const centre = enemyCentre(state, unit);
+    if (!centre) continue;
+    const point = offsetKm(unit.position, bearingRad(centre, unit.position), W.withdrawKm);
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, route: [unit.position, point] } } };
+    const positions = Object.fromEntries(Object.entries(state.defense!.positions).map(([id, position]) => (
+      [id, position.occupiedBy === unitId ? { ...position, occupiedBy: null } : position]
+    )));
+    state = { ...state, defense: { ...state.defense!, positions } };
+    state = emitPhenomenon(state, ctx, {
+      id: `withdrawal:${unitId}:${state.clock.tick}`,
+      kind: 'WITHDRAWAL',
+      at: state.clock.now,
+      sideIds: [unit.sideId],
+      title: 'Отход под давлением',
+      affectedUnitIds: [unitId],
+      indicatorIds: [],
+      effects: [],
+      details: { minutes: W.minutes, ratio: W.ratio, withdrawKm: W.withdrawKm },
+    });
+  }
+  return { ...state, defense: { ...state.defense!, pressure: rest } };
+}
 
 function hasEngineers(state: OperationState, position: DefensePosition, unitIds: readonly string[]): boolean {
   return unitIds.some(id => {
@@ -20,7 +76,7 @@ function hasEngineers(state: OperationState, position: DefensePosition, unitIds:
 export const DEFENSE_SYSTEM: OperationSystem = {
   id: 'defense',
   step(input, ctx) {
-    const state = input.defense ? input : seedDefense(input);
+    const state = withdrawPressed(input.defense ? input : seedDefense(input), ctx);
     const unitIds = sortedUnitIds(state);
     const positions: Record<string, DefensePosition> = { ...state.defense!.positions };
     let nextN = state.defense!.nextPositionN;
@@ -86,6 +142,7 @@ export const DEFENSE_SYSTEM: OperationSystem = {
       if (value >= SUPPRESSION_EPS) suppression[unitId] = value;
     }
 
-    return { ...state, defense: { positions, suppression, nextPositionN: nextN } };
+    const defense: DefenseState = { positions, suppression, nextPositionN: nextN };
+    return { ...state, defense: state.defense!.pressure ? { ...defense, pressure: state.defense!.pressure } : defense };
   },
 };

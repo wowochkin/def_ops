@@ -9,5 +9,7 @@ export type DefenseState = Readonly<{
   positions: Readonly<Record<string, DefensePosition>>;
   /** unitId → 0..max */
   suppression: Readonly<Record<string, number>>;
+  /** unitId → минуты подряд под давлением превосходящих сил; ключа нет, если давления нет */
+  pressure?: Readonly<Record<string, number>>;
   nextPositionN: number;
 }>;

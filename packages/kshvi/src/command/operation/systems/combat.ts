@@ -1,12 +1,15 @@
 import { moraleAdjustedLosses } from '../../morale/effects';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
+import { DEFENSE } from '../../defense/coefficients';
 import { defenseMultiplier, densitySupport } from '../../defense/multipliers';
+import { seedDefense } from '../../defense/positions';
 import { unitPotential } from '../../potential/potential';
 import type { CommandUnit, OperationSystem, StepContext } from '../types';
 
 const coeffs = OPERATION_COEFFICIENTS.combat;
 const EPS = 1e-9;
+const W = DEFENSE.withdrawal;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -82,6 +85,7 @@ export const combatSystem: OperationSystem = {
     const snapshot = state.units;
     const sortedIds = Object.keys(snapshot).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const lossFactor = new Map<string, number>();
+    const pressed = new Set<string>();
 
     const contacts = new Map<string, CommandUnit[]>();
     const engaged = new Set<string>();
@@ -118,7 +122,9 @@ export const combatSystem: OperationSystem = {
       const unit = snapshot[id]!;
       const enemyPower = enemyUnits.reduce((sum, enemy) => sum + powerOf(enemy), 0);
       const power = powerOf(unit);
-      const ratio = clamp(enemyPower / Math.max(power, EPS), coeffs.ratioMin, coeffs.ratioMax);
+      const rawRatio = enemyPower / Math.max(power, EPS);
+      if (rawRatio >= W.ratio) pressed.add(id);
+      const ratio = clamp(rawRatio, coeffs.ratioMin, coeffs.ratioMax);
       const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, id);
       const f = Math.min(1, coeffs.lossPerHourAtParity * hours * ratio * luck);
       lossFactor.set(id, f);
@@ -137,6 +143,17 @@ export const combatSystem: OperationSystem = {
       units[id] = unit;
     }
 
-    return { ...state, units };
+    const seeded = state.defense ? state : seedDefense(state);
+    const previous = seeded.defense!.pressure ?? {};
+    const pressure: Record<string, number> = {};
+    for (const position of Object.values(seeded.defense!.positions)) {
+      const holder = position.occupiedBy;
+      if (!holder || !pressed.has(holder)) continue;
+      pressure[holder] = (previous[holder] ?? 0) + ctx.dtMinutes;
+    }
+    const idle = Object.keys(previous).length === 0 && Object.keys(pressure).length === 0;
+    const defense = idle ? seeded.defense! : { ...seeded.defense!, pressure };
+
+    return { ...seeded, units, defense };
   },
 };
