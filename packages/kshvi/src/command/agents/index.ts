@@ -6,6 +6,7 @@ export { revealIntents, intentReasonsOf } from './intent';
 export { COMMAND_AGENTS, AGENT_NORM_ROWS, unitHash, agentCycleSeed } from './coefficients';
 export { DECEPTION_SYSTEM, decoyContacts } from './deception';
 export { OBSERVATION_LAG_SYSTEM } from './observation-lag';
+export { assessThreats, chooseMainEffort, type DirectionThreat, type MainEffortDecision } from './main-effort';
 export { clusterContacts } from './clusters';
 export { classifyTargets } from './targets';
 export { chooseTargets } from './target-choice';

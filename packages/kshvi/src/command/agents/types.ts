@@ -1,6 +1,7 @@
 import type { AgentBoldness } from '../command-scenario';
 import type { DecisionCommand } from '../decisions/types';
 import type { AgentToolSlot } from './agent-tools';
+import type { MainEffortDecision } from './main-effort';
 
 export type ContactClass = 'COMMAND_POST' | 'SUPPLY' | 'COMBAT' | 'UNKNOWN';
 
@@ -109,4 +110,5 @@ export type AgentSideMemory = Readonly<{
   focusTargetId: string | null;
   activeDecisionIds: readonly string[];
   decoyDecisionIds: readonly string[];
+  mainEffort?: MainEffortDecision;
 }>;

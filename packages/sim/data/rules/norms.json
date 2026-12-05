@@ -4742,6 +4742,27 @@
       "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-agents-main-effort",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Основные усилия обороны (учебное допущение)",
+      "description": "Оценка угрозы по направлениям по сведениям стороны, гистерезис выбора основного направления, доля резерва и огневые задачи за цикл.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "threatRadiusKm": 20,
+        "minConfidence": 0.3,
+        "contactMaxAgeMinutes": 120,
+        "hysteresis": 1.3,
+        "approachWeight": 0.5,
+        "fireWeight": 0.3,
+        "reserveShare": 0.34,
+        "maxReserveUnits": 3,
+        "reserveRearKm": 4,
+        "firesPerCycle": 2
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-modern-sky",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",

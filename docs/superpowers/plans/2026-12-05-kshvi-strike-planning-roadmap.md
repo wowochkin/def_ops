@@ -71,7 +71,13 @@ function applySuppression(state: OperationState, input: SuppressionInput): Opera
 
 // часть 03 — packages/kshvi/src/command/agents/main-effort.ts
 type MainEffortDecision = Readonly<{ sideId: string; directionId: string | null; sectorCenter: LonLat;
-  threatByDirection: Readonly<Record<string, number>>; reserveUnitIds: readonly string[]; at: string; reasons: readonly string[] }>;
+  threatByDirection: Readonly<Record<string, number>>; distanceByDirection?: Readonly<Record<string, number>>;
+  reserveUnitIds: readonly string[]; at: string; reasons: readonly string[] }>;
+// distanceByDirection — среднее расстояние до противника по направлениям: основа approachKm следующего цикла
+type DirectionThreat = Readonly<{ directionId: string; directionName: string; sectorCenter: LonLat; threat: number;
+  enemyPotential: number; approachKm: number; enemyDistanceKm: number | null; ownSuppressed: number; reasons: readonly string[] }>;
+function assessThreats(state: OperationState, sideId: string, previous: MainEffortDecision | null): readonly DirectionThreat[];
+function chooseMainEffort(threats: readonly DirectionThreat[], previous: MainEffortDecision | null, at: string, sideId: string): MainEffortDecision;
 // OperationState.agents[sideId].mainEffort?: MainEffortDecision; факт журнала 'agent.main-effort'
 
 // часть 04 — packages/kshvi/src/command/planning/

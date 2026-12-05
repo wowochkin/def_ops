@@ -57,6 +57,18 @@ export const COMMAND_AGENTS = {
   },
   engine: { fuelReferenceKm: 300, strengthCap: 2 },
   tasks: { areaRadiusKm: 5, orderAttempts: 3, developStepKm: 20, developStages: 6 },
+  mainEffort: {
+    threatRadiusKm: 20,
+    minConfidence: 0.3,
+    contactMaxAgeMinutes: 120,
+    hysteresis: 1.3,
+    approachWeight: 0.5,
+    fireWeight: 0.3,
+    reserveShare: 0.34,
+    maxReserveUnits: 3,
+    reserveRearKm: 4,
+    firesPerCycle: 2,
+  },
 } as const;
 
 export const AGENT_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof COMMAND_AGENTS, 'assumptionId'>>> = {
@@ -69,6 +81,7 @@ export const AGENT_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof COMMA
   'kshvi-agents-deception': 'deception',
   'kshvi-agents-observation-lag': 'observationLag',
   'kshvi-agents-engine': 'engine',
+  'kshvi-agents-main-effort': 'mainEffort',
 };
 
 function fnv1a32(input: string): number {
