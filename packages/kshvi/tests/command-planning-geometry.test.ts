@@ -124,6 +124,19 @@ describe('рубеж задачи дня', () => {
     expect(firstCrossKm(LONG, fallback.line) ?? arrowLengthKm(LONG)).toBeCloseTo(arrowLengthKm(LONG), 1);
   });
 
+  it('задача удержания — «удерж», «оборонять», «организовать оборону»; «прорвать оборону» — рубеж наступления', () => {
+    const base = fixtureOperation();
+    const objective = base.scenario.objectives[0]!;
+    const withObjectives = (rows: readonly (readonly [string, string])[]): OperationState => ({
+      ...base,
+      scenario: { ...base.scenario, objectives: rows.map(([id, title]) => ({ ...objective, id, title, lineMarkerId: `m-${id}` })) },
+    });
+    const state = withLines(withObjectives([
+      ['obj-org', 'Организовать оборону на рубеже'], ['obj-defend', 'Оборонять мост'], ['obj-break', 'Прорвать оборону противника'],
+    ]), { 'obj-org': meridian(6), 'obj-defend': meridian(7), 'obj-break': meridian(9) });
+    expect(dayTaskLine(state, 'red', LONG).objectiveId).toBe('obj-break');
+  });
+
   it('не пересекает ни одна линия — отрезок 6 км поперёк последнего звена через конец', () => {
     const state = withLines(fixtureOperation(), { 'obj-red': [[30.4, 49.9], [30.4, 50.1]] });
     const result = dayTaskLine(state, 'red', EAST);

@@ -87,8 +87,11 @@ function setup(input: Readonly<{
   now?: string;
 }> = {}): OperationState {
   const base = agentOperation({ units: input.units ?? [...STRIKE, ECHELON, ...GUNS] });
-  const state = withContacts(base, 'red', input.contacts ?? [C3]);
-  return { ...state, clock: { ...state.clock, now: input.now ?? AT }, strikePlan: strikePlan(input.plan) };
+  const now = input.now ?? AT;
+  // Позиции без своего времени наблюдения — свежие на момент цикла.
+  const contacts = (input.contacts ?? [C3]).map(row => (row.observedAt === AT ? { ...row, observedAt: now } : row));
+  const state = withContacts(base, 'red', contacts);
+  return { ...state, clock: { ...state.clock, now }, strikePlan: strikePlan(input.plan) };
 }
 
 const strike = (state: OperationState) => planStrikeCycle(state, 'red', projectSide(state, 'red'));
@@ -294,6 +297,74 @@ describe('ведение плана удара: подготовка', () => {
     const centre: [number, number] = [(a.position[0] + b.position[0]) / 2, (a.position[1] + b.position[1]) / 2];
     expect(distanceKm(firePoint(fires[0]!), centre)).toBeLessThan(0.05);
   });
+
+  it('(г) огонь подготовки — по району prepAreaKm вокруг центра группы', () => {
+    expect(PLANNING.fires.prepAreaKm).toBe(3);
+    const a = contact('b-g1', [lonAt(5), 50.0]);
+    const b = contact('b-g2', [lonAt(6.2), 50.005]);
+    const [fire] = ofAction(strike(setup({ contacts: [a, b] })).decisions, 'artillery-fire-area');
+    expect(fire!.command.draft.geometry?.kind).toBe('AREA');
+    for (const vertex of fire!.command.draft.geometry!.coordinates) {
+      expect(distanceKm(firePoint(fire!), vertex)).toBeCloseTo((PLANNING.fires.prepAreaKm / 2) * Math.SQRT2, 2);
+    }
+  });
+
+  it('(в) цели огня — только свежие и достоверные контакты: старше 60 мин или с уверенностью ниже 0,5 не бьются', () => {
+    expect(PLANNING.fires.maxContactAgeMinutes).toBe(60);
+    expect(PLANNING.fires.minConfidence).toBe(0.5);
+    const now = minutes(AT, 120);
+    const fresh = contact('b-7', [lonAt(7), 50.01], { observedAt: minutes(now, -60) });
+    const stale = contact('b-3', [lonAt(3), 50.0], { observedAt: minutes(now, -61) });
+    const doubtful = contact('b-10', [lonAt(10), 49.99], { observedAt: now, confidence: 0.49 });
+    const result = strike(setup({ contacts: [stale, fresh, doubtful], now }));
+    const targets = ofAction(result.decisions, 'artillery-fire-area')
+      .map(row => [stale, fresh, doubtful].find(c => distanceKm(firePoint(row), c.position) < 0.05)?.id);
+    expect(targets).toEqual(['c-b-7']);
+
+    const none = strike(setup({ contacts: [stale, doubtful], now }));
+    expect(ofAction(none.decisions, 'artillery-fire-area')).toEqual([]);
+    expect(none.skipped.join(' ')).toContain('Огонь не открыт: в полосе «Вариант 2» нет свежих позиций противника');
+  });
+
+  it('(г) атака в срок не ждёт бесполезного выдвижения: целей в полосе нет — атака выдаётся, выдвижения в её секции нет', () => {
+    const farGun = gun('r-a1', NORTH, [lonAt(-36), 50]);
+    const plan = { formation: formation({ artillery: ['r-a1'], secondEchelon: [] }) };
+    const dueAt = minutes(ASSAULT_AT, -expectedLeadMinutes(setup(), ['r-s1', 'r-s2']));
+    const empty = strike(setup({ units: [...STRIKE, farGun], contacts: [], plan, now: dueAt }));
+    expect(ofAction(empty.decisions, 'attack').length).toBe(1);
+    expect(ofAction(empty.decisions, 'regroup')).toEqual([]);
+    expect(empty.skipped.join(' ')).toContain('Артиллерия не выдвинута: секция отдана атаке');
+
+    // Устаревшая позиция целью не считается — атака тоже не ждёт.
+    const old = contact('b-3', [lonAt(3), 50.0], { observedAt: minutes(dueAt, -90) });
+    const stale = strike(setup({ units: [...STRIKE, farGun], contacts: [old], plan, now: dueAt }));
+    expect(ofAction(stale.decisions, 'attack').length).toBe(1);
+
+    // Раньше срока выдвижение идёт как прежде.
+    const early = strike(setup({ units: [...STRIKE, farGun], contacts: [], plan, now: minutes(dueAt, -30) }));
+    expect(ofAction(early.decisions, 'regroup').length).toBe(1);
+  });
+
+  it('(г) атака в срок не ждёт выдвижения, если другое орудие уже достаёт до цели', () => {
+    const farGun = gun('r-a1', NORTH, [lonAt(-36), 50]);
+    const nearGun = gun('r-a2', EAST, [lonAt(-7), 50]);
+    const plan = { formation: formation({ artillery: ['r-a1', 'r-a2'], secondEchelon: [] }) };
+    const dueAt = minutes(ASSAULT_AT, -expectedLeadMinutes(setup(), ['r-s1', 'r-s2']));
+    const moveRow = testDecision({
+      id: 'agent-strike-red-0-0', sideId: 'red', unitIds: ['r-a1'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'regroup', status: 'EXECUTING', geometry: { kind: 'ROUTE', coordinates: [farGun.position, [lonAt(-12), 50]] },
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const base = setup({ units: [...STRIKE, { ...farGun, activeDecisionId: moveRow.id }, nearGun], contacts: [C3], plan, now: dueAt });
+    const state = {
+      ...base,
+      decisions: { ...base.decisions, [moveRow.id]: moveRow },
+      strikePlan: { ...base.strikePlan!, issuedDecisionIds: [moveRow.id] },
+    };
+    const result = strike(state);
+    expect(ofAction(result.decisions, 'attack').length).toBe(1);
+    expect(result.skipped.join(' ')).not.toContain('Атака ждёт');
+  });
 });
 
 describe('ведение плана удара: атака и развитие', () => {
@@ -400,6 +471,8 @@ describe('ведение плана удара: атака и развитие',
 
     now = finish(now, moveId, { 'r-a1': [route[route.length - 1]![0], route[route.length - 1]![1]] });
     now = { ...now, clock: { ...now.clock, now: now.agents!.red!.nextCycleAt } };
+    // Разведка подтвердила позицию к прибытию орудия.
+    now = withContacts(now, 'red', [{ ...C3, observedAt: now.clock.now }]);
     const issue = cycle(now);
     expect(ofAction(issue.decisions, 'attack').length).toBe(1);
     expect(ofAction(issue.decisions, 'artillery-fire-area').length).toBe(1);

@@ -250,10 +250,13 @@ export function planStrikeCycle(
     }
   }
 
-  // Цели — позиции в полосе; позиции ближе FIRES.groupKm друг к другу бьются одним ударом по центру группы.
+  // Цели — свежие и достоверные позиции в полосе; позиции ближе FIRES.groupKm друг к другу бьются одним ударом
+  // по району вокруг центра группы.
   const ownIds = new Set(view.ownUnits.map(unit => unit.id));
-  const stripContacts = view.contacts
+  const knownInStrip = view.contacts
     .filter(row => !ownIds.has(row.unitId) && pointInStrip(row.position, arrow, FIRES.stripHalfWidthKm));
+  const stripContacts = knownInStrip.filter(row => row.confidence >= FIRES.minConfidence
+    && nowMs - Date.parse(row.observedAt) <= FIRES.maxContactAgeMinutes * 60_000);
   const inStrip: StripTarget[] = clusterContacts(stripContacts, FIRES.groupKm)
     .map(group => {
       const sorted = [...group].sort(byId);
@@ -282,6 +285,8 @@ export function planStrikeCycle(
   const attackSectionId = attackers.length > 0 ? openSectionForArea(view, 'DIRECTIONS', attackers[0]!.directionId) : null;
   const attackLeadMs = expectedLeadMinutes(state, attackers.map(unit => unit.id)) * 60_000;
   const attackDueMs = Date.parse(plan.assaultAt) - attackLeadMs;
+  // Срок вышел, а огонь уже есть кому вести или вести не по чему: атака не ждёт выдвижения артиллерии.
+  const attackReady = nowMs >= attackDueMs && (supportReady || targets.length === 0);
   const bySection = new Map<string, CommandUnit[]>();
   for (const unit of moving) {
     const sectionId = openSectionForArea(view, 'DIRECTIONS', unit.directionId);
@@ -292,8 +297,7 @@ export function planStrikeCycle(
     bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), unit]);
   }
   for (const [sectionId, sectionGuns] of [...bySection].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    // Пора выдавать атаку, а огонь уже есть кому вести: секция отдаётся атаке, новое выдвижение её не задерживает.
-    if (sectionId === attackSectionId && nowMs >= attackDueMs && supportReady) {
+    if (sectionId === attackSectionId && attackReady) {
       skip('Артиллерия не выдвинута: секция отдана атаке');
       continue;
     }
@@ -339,15 +343,18 @@ export function planStrikeCycle(
     reasons.push(text);
   }
 
-  // Огонь: ближние к началу стрелки позиции первыми; цель, по которой уже идёт огонь, не повторяется.
+  // Огонь: ближние к началу стрелки позиции первыми; цель в районе, по которому уже идёт огонь, не повторяется.
   const liveFires = ownDecisions
     .filter(row => HOLDING.has(row.status) && FIRE_ACTIONS.has(row.actionTypeId))
     .flatMap(row => {
-      const centre = centroid(geometryPoints(row.geometry));
-      return centre ? [centre] : [];
+      const points = geometryPoints(row.geometry);
+      const centre = centroid(points);
+      if (!centre) return [];
+      const radiusKm = Math.max(COMMAND_AGENTS.choice.fireAreaKm, ...points.map(point => distanceKm(centre, point)));
+      return [{ centre, radiusKm }];
     });
   const covered = (position: LonLat): boolean =>
-    liveFires.some(centre => distanceKm(centre, position) <= COMMAND_AGENTS.choice.fireAreaKm);
+    liveFires.some(row => distanceKm(row.centre, position) <= row.radiusKm);
   const candidates = targets.filter(row => !covered(row.position));
   const used = new Set<string>();
   const fireIds: string[] = [];
@@ -372,7 +379,7 @@ export function planStrikeCycle(
       target: scored(row.id, row.position, row.contactIds),
       boldness,
       mainBlow: false,
-      geometry: squareArea(row.position, COMMAND_AGENTS.choice.fireAreaKm),
+      geometry: squareArea(row.position, FIRES.prepAreaKm),
     });
     if (!command) {
       skip('Огонь не открыт: нет открытой секции');
@@ -383,8 +390,10 @@ export function planStrikeCycle(
     fireIds.push(command.draft.id!);
   }
   const strikes = (count: number) => `${count} ${plural(count, 'удар', 'удара', 'ударов')}`;
-  if (inStrip.length === 0) {
+  if (knownInStrip.length === 0) {
     skip(`Огонь не открыт: в полосе «${arrow.label}» нет известных позиций противника`);
+  } else if (inStrip.length === 0) {
+    skip(`Огонь не открыт: в полосе «${arrow.label}» нет свежих позиций противника — сведения старше ${FIRES.maxContactAgeMinutes} мин или недостоверны`);
   } else if (candidates.length === 0) {
     skip(depthFrom === null
       ? `Огонь не открыт: по всем позициям в полосе «${arrow.label}» огонь уже идёт`
@@ -447,7 +456,9 @@ export function planStrikeCycle(
     else if (!sectionId) skip('Атака не выдана: нет открытой секции');
     else if (nowMs < dueMs) {
       reasons.push(`Атака будет выдана в ${clockText(new Date(dueMs).toISOString())}, чтобы начаться в ${clockText(plan.assaultAt)}`);
-    } else if (planSections.get(sectionId) === 'regroup' && gunsMoving(sectionId)) skip('Атака ждёт: в секции выдвигается артиллерия');
+    } else if (!attackReady && planSections.get(sectionId) === 'regroup' && gunsMoving(sectionId)) {
+      skip('Атака ждёт: в секции выдвигается артиллерия');
+    }
     // Выдвижение, чьи орудия уже достают до целей, атака может оборвать.
     else if (planSections.has(sectionId) && planSections.get(sectionId) !== 'regroup') skip('Атака ждёт: в секции идёт другое решение плана');
     else if (rejected.has(`STRIKE_ADVANCE:${arrow.id}`)) skip('Атака не выдана: отклонена в прошлом цикле');

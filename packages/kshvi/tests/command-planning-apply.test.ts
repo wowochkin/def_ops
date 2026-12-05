@@ -125,6 +125,34 @@ describe('принятие плана по стрелке', () => {
     expect(done.decisions[attackId!]!.status).toBe('EXECUTING');
   });
 
+  it('приказы по листу частей вне построения (сковывающие, без связи, артиллерия) не отменяются', () => {
+    const initial = base([...STRIKE, ...GUNS, ...ENEMIES, { ...ground('r-x1', [lonAt(-3), 50.02]), comms: 'LOST' }]);
+    const sheet = (id: string, unitIds: readonly string[]) => testDecision({
+      id, sideId: 'red', unitIds, sectionId: `sec:red:dir:${NORTH}`, actionTypeId: 'attack', status: 'EXECUTING', startAt: AT,
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const strikeTask = sheet(`agent-task-red-${NORTH}-1`, ['r-s1', 'r-s2']);
+    const lostTask = sheet(`agent-task-red-${EAST}-1`, ['r-x1']);
+    const gunTask = sheet(`agent-task-red-${EAST}-2`, ['r-a2']);
+    const state: OperationState = {
+      ...initial,
+      units: {
+        ...initial.units,
+        'r-s1': { ...initial.units['r-s1']!, activeDecisionId: strikeTask.id },
+        'r-s2': { ...initial.units['r-s2']!, activeDecisionId: strikeTask.id },
+        'r-x1': { ...initial.units['r-x1']!, activeDecisionId: lostTask.id },
+        'r-a2': { ...initial.units['r-a2']!, activeDecisionId: gunTask.id },
+      },
+      decisions: { ...initial.decisions, [strikeTask.id]: strikeTask, [lostTask.id]: lostTask, [gunTask.id]: gunTask },
+    };
+    const accepted = applyStrikePlan(state, 'red', ARROW).state;
+    const f = accepted.strikePlan!.formation;
+    expect([...f.strikeGroup, ...f.secondEchelon, ...f.reserve]).not.toContain('r-x1');
+    expect(accepted.decisions[strikeTask.id]!.status).toBe('REJECTED');
+    expect(accepted.decisions[lostTask.id]!.status).toBe('EXECUTING');
+    expect(accepted.decisions[gunTask.id]!.status).toBe('EXECUTING');
+  });
+
   it('без командира-компьютера у стороны: план записан, причина — приказы не выдаются', () => {
     const state = base();
     const { agents: _agents, ...rest } = state;

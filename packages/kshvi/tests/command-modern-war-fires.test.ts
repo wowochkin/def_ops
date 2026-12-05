@@ -53,6 +53,22 @@ describe('fires', () => {
     expect(state.modernWar!.sides.red!.pools.ARTILLERY.spent).toBe(1);
     expect(state.units.g2!.stocks.ammoSalvos).toBe(9);
   });
+  it('район 5 км: цели и подавление — в половине диагонали от центра, а не в 1,5 км; точка рядом — мимо', () => {
+    // g1 в 3 км к югу от центра: дальше 1,5 км и 2 км подавления, ближе половины диагонали (3,54 км)
+    const centre = offsetKm([30.1, 50], 0, 3);
+    const area = runSystem(fireOrder(['g2'], { kind: 'AREA', coordinates: square(centre, 5) as never }), 'strikes', { rng: constantRng(0.999) }).state;
+    expect(area.units.g1!.equipment.tank!.destroyed).toBe(5);
+    expect(area.defense!.suppression.g1).toBeCloseTo(0.25, 6);
+    const point = runSystem(fireOrder(['g2'], { kind: 'POINT', coordinates: [centre] }), 'strikes', { rng: constantRng(0.999) }).state;
+    expect(point.units.g1!.equipment.tank!.destroyed).toBe(0);
+    expect(point.defense?.suppression.g1 ?? 0).toBe(0);
+  });
+  it('малый район (1 км): цели по-прежнему в 1,5 км от центра, подавление — в 2 км', () => {
+    const centre = offsetKm([30.1, 50], 0, 1.4);
+    const { state } = runSystem(fireOrder(['g2'], { kind: 'AREA', coordinates: square(centre, 1) as never }), 'strikes', { rng: constantRng(0.999) });
+    expect(state.units.g1!.equipment.tank!.destroyed).toBe(5);
+    expect(state.defense!.suppression.g1).toBeCloseTo(0.25, 6);
+  });
   it('стрелок — первая артиллерия с боезапасом и в пределах дальности: пустая и дальняя пропускаются', () => {
     const s = fireOrder(['e0', 'far', 'g2'], { kind: 'POINT', coordinates: [[30.1, 50]] }, {
       units: {

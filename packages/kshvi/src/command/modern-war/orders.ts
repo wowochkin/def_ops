@@ -1,5 +1,6 @@
 import { centroid, geometryPoints } from '../decisions/geo';
 import type { AssembledDecision } from '../decisions/types';
+import { distanceKm } from '../operation/geo';
 import type { LonLat, OperationState } from '../operation/types';
 
 export type ModernActionKind =
@@ -37,18 +38,23 @@ export type ModernOrder = Readonly<{
   unitIds: readonly string[];
   point: LonLat | null;
   amount: number;
+  /** Огонь по району: наибольшее расстояние от центра до вершины района (у квадрата — половина диагонали). */
+  areaRadiusKm?: number;
 }>;
 
 function orderFromDecision(decision: AssembledDecision, kind: ModernActionKind): ModernOrder {
   const points = geometryPoints(decision.geometry);
   const byCentre = (kind === 'ARTILLERY_FIRE' || kind === 'EW_SUPPRESSION') && decision.geometry?.kind === 'AREA';
+  const point = (byCentre ? centroid(points) : points[0]) ?? null;
+  const areaFire = kind === 'ARTILLERY_FIRE' && byCentre && point !== null;
   return {
     decisionId: decision.id,
     sideId: decision.sideId,
     kind,
     unitIds: decision.unitIds,
-    point: (byCentre ? centroid(points) : points[0]) ?? null,
+    point,
     amount: decision.resourceAmount ?? 1,
+    ...(areaFire ? { areaRadiusKm: Math.max(0, ...points.map(vertex => distanceKm(point, vertex))) } : {}),
   };
 }
 

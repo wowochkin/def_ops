@@ -7,8 +7,8 @@ import type { StrikeArrow } from './types';
 
 const KM_PER_DEG = 111.195;
 const FALLBACK_LINE_KM = 6;
-// У задач сценария нет поля вида: удержание и оборона узнаются по названию.
-const HOLD_TASK = /удерж|оборон/i;
+// У задач сценария нет поля вида: удержание и оборона узнаются по названию («прорвать оборону» — не оборона).
+const HOLD_TASK = /удерж|оборонять|организовать оборону/i;
 
 type Plane = readonly [number, number];
 
