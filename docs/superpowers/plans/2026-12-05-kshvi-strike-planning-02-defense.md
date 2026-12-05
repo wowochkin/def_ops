@@ -57,7 +57,7 @@ export type DefenseState = Readonly<{
   nextPositionN: number;
 }>;
 ```
-Блок части 02 в общем плане заменить этими типами и сигнатурами `defenseMultiplier(unit, state): number`, `densitySupport(unit, state, inContact: ReadonlySet<string>): number`, `applySuppression(state, input): OperationState` (задачи 3–4).
+Блок части 02 в общем плане заменить этими типами и сигнатурами `defenseMultiplier(unit, state): number`, `densitySupport(unit, state, engaged: ReadonlySet<string>): number`, `applySuppression(state, input): OperationState` (задачи 3–4).
 
 - [ ] **Step 1: Write the failing test** — по образцу `command-potential-norms.test.ts`: для каждой пары `DEFENSE_NORM_ROWS` строка есть, `kind === 'assumption'`, `source` содержит `DEF-COMMAND-V1`, `parameters` равны `JSON.parse(JSON.stringify(DEFENSE[key]))`, `limitations` содержит «калибровка не выполнена», `module` начинается с `packages/kshvi/src/command/defense/`.
 - [ ] **Step 2: Run** `npx vitest run packages/kshvi/tests/command-defense-norms.test.ts` — Expected: FAIL.
@@ -143,8 +143,8 @@ it('попадание авиации +0,2, ударного БПЛА +0,1', () 
 
 **Interfaces — Produces:**
 - `defenseMultiplier(unit: CommandUnit, state: OperationState): number` = `(1 − powerLossAtFull · s) × positionFactor`, где `s = suppressionOf(unit, state)`, `positionFactor = 1 + (maxMultiplier − 1) · preparation · (1 − prepLossAtFull · s)` для части, занимающей непотерянную позицию, иначе 1.
-- `densitySupport(unit: CommandUnit, state: OperationState, inContact: ReadonlySet<string>): number` — только для части, занимающей позицию: `supportShare × Σ unitPotential(o) × defenseMultiplier(o)` по своим частям `o ≠ unit` в `density.radiusKm`, с `strength > 0`, не входящим в `inContact`; результат не больше `maxSupportRatio × unitPotential(unit) × defenseMultiplier(unit)`.
-- `combat.ts`: множество `inContact` — части, у которых `opponents(...)` непусто (по снимку до шага); сила части `power(u) = unitPotential(u, state) × defenseMultiplier(u, state) + densitySupport(u, state, inContact)`; та же `power` для суммы противников. Потенциалы и множители считаются один раз на шаг (кеш `Map` по id) — так требует замер.
+- `densitySupport(unit: CommandUnit, state: OperationState, engaged: ReadonlySet<string>): number` — только для части, занимающей позицию: `supportShare × Σ unitPotential(o) × defenseMultiplier(o)` по своим частям `o ≠ unit` в `density.radiusKm`, с `strength > 0`, рода из `positions.services`, не входящим в `engaged` (части, чьё оружие достаёт противника); результат не больше `maxSupportRatio × unitPotential(unit) × defenseMultiplier(unit)`.
+- `combat.ts`: множество `engaged` — части, для которых `canStrikeEnemy` (по снимку до шага); сила части `power(u) = unitPotential(u, state) × defenseMultiplier(u, state) + densitySupport(u, state, engaged)`; та же `power` для суммы противников. Потенциалы и множители считаются один раз на шаг (кеш `Map` по id) — так требует замер.
 
 - [ ] **Step 1: Write the failing tests**
 ```ts

@@ -38,8 +38,9 @@ export function defenseMultiplier(unit: CommandUnit, state: OperationState): num
 /** Сила части без поддержки: потенциал × множитель. */
 export type BasePower = (unit: CommandUnit) => number;
 
+/** Подпирают свои наземные и специальные части, которые сами не бьют противника в этом шаге (`engaged`). */
 export function densitySupport(
-  unit: CommandUnit, state: OperationState, inContact: ReadonlySet<string>,
+  unit: CommandUnit, state: OperationState, engaged: ReadonlySet<string>,
   basePower: BasePower = unit => unitPotential(unit, state) * defenseMultiplier(unit, state),
 ): number {
   if (!heldPosition(unit, state)) return 0;
@@ -47,7 +48,8 @@ export function densitySupport(
   for (const id of Object.keys(state.units).sort()) {
     const other = state.units[id]!;
     if (other.id === unit.id || other.sideId !== unit.sideId || other.personnel.strength <= 0) continue;
-    if (inContact.has(other.id) || distanceKm(unit.position, other.position) > D.radiusKm) continue;
+    if (!(P.services as readonly string[]).includes(other.service)) continue;
+    if (engaged.has(other.id) || distanceKm(unit.position, other.position) > D.radiusKm) continue;
     reserve += basePower(other);
   }
   return Math.min(D.supportShare * reserve, D.maxSupportRatio * basePower(unit));

@@ -24,7 +24,7 @@ const field = () => {
         p5: pos('p5', 'blue', 0.9),
         p6: pos('p6', 'blue', 0.9, true),
       },
-      suppression: { r1: 0.3, r2: 0.29, b1: 0.9 },
+      suppression: { r1: 0.2, r2: 0.19, b1: 0.9 },
       nextPositionN: 7,
     },
   };

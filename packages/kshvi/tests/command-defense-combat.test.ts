@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssembledDecision, CommandUnit, DefenseState, OperationState } from '../src/command';
-import { defenseMultiplier, densitySupport } from '../src/command';
+import { defenseMultiplier, densitySupport, unitPotential } from '../src/command';
 import { fixtureOperation, runSystem, withUnit } from './helpers/command-operation-fixture';
 import { constantRng } from './helpers/modern-war-fixture';
 
@@ -90,6 +90,46 @@ describe('множители боя: позиция, подавление, пл�
     expect(support).toBeGreaterThan(0);
     expect(densitySupport(unit, quiet, new Set([RED, BLUE, RESERVE]))).toBe(0);
     expect(densitySupport(unit, alone, new Set([RED, BLUE]))).toBe(0);
+  });
+
+  describe('кто подпирает плотность: свободные наземные части', () => {
+    // всё лишнее у красных уведено далеко; резерв — r-div-1 в 5,7 км за обороной (30.02), синие бригады в 8,6 км от него
+    const FAR: readonly [number, number] = [29.0, 50];
+    const isolated = (): OperationState => {
+      let state = duel();
+      for (const id of ['r-log', 'r-army']) state = withUnit(state, id, { position: FAR });
+      return withUnit(state, RESERVE, { position: [30.02, 50] });
+    };
+    const redLoss = (state: OperationState) => lost(combat(state), RED);
+    const noReserve = (state: OperationState) => withUnit(state, RESERVE, { position: FAR });
+
+    it('артиллерия противника в 15 км от резерва: резерв достаёт не её, а подпирает', () => {
+      const state = withUnit(isolated(), 'b-div-1', { position: [30.23, 50], service: 'ARTILLERY', personnel: { strength: 200 } });
+      expect(redLoss(state)).toBeLessThan(redLoss(noReserve(state)));
+    });
+
+    it('своя артиллерия, достающая противника, не подпирает', () => {
+      const state = withUnit(isolated(), RESERVE, { service: 'ARTILLERY' });
+      expect(redLoss(state)).toBeCloseTo(redLoss(noReserve(state)), 9);
+    });
+
+    it('своя логистика и авиация рядом не подпирают', () => {
+      const base = isolated();
+      const without = redLoss(noReserve(base));
+      for (const service of ['LOGISTICS', 'AIR', 'MISSILE', 'SIGNALS']) {
+        expect(redLoss(withUnit(base, RESERVE, { service }))).toBeCloseTo(without, 9);
+      }
+      expect(redLoss(base)).toBeLessThan(without);
+    });
+
+    it('потолок: большой резерв даёт подпору ровно maxSupportRatio × сила обороняющейся', () => {
+      const state = withUnit(isolated(), 'r-army', { position: [30.03, 50] });
+      const unit = state.units[RED]!;
+      const base = unitPotential(unit, state) * defenseMultiplier(unit, state);
+      const reserve = unitPotential(state.units[RESERVE]!, state) + unitPotential(state.units['r-army']!, state);
+      expect(0.3 * reserve).toBeGreaterThan(0.5 * base);
+      expect(densitySupport(unit, state, new Set([RED, BLUE]))).toBeCloseTo(0.5 * base, 9);
+    });
   });
 
   it('атакующая часть множителя позиции не получает', () => {

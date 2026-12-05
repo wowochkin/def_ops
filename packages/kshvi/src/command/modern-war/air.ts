@@ -260,7 +260,7 @@ export function executeAirSortieOrder(
         const { unit } = damageUnit(hit, { equipment: MODERN_WAR.aircraft.hitEquipmentShare, personnel: 0 });
         working = { ...working, units: { ...working.units, [hit.id]: unit } };
         working = applySuppression(working, {
-          center: target,
+          center: hit.position,
           radiusKm: DEFENSE.suppression.radiusKm,
           amount: DEFENSE.suppression.airHit,
           targetSideId: hit.sideId,

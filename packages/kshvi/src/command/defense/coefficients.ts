@@ -10,10 +10,12 @@ export const DEFENSE = {
     radiusKm: 2, max: 0.9, halfLifeMinutes: 45, powerLossAtFull: 0.6, prepLossAtFull: 1.0,
   },
   density: { radiusKm: 6, supportShare: 0.3, maxSupportRatio: 0.5 },
+  indicators: { fortifiedPreparation: 0.5, suppressedThreshold: 0.2 },
 } as const;
 
 export const DEFENSE_NORM_ROWS = {
   'kshvi-defense-positions': 'positions',
   'kshvi-defense-suppression': 'suppression',
   'kshvi-defense-density': 'density',
+  'kshvi-defense-indicators': 'indicators',
 } as const;

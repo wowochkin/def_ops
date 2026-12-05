@@ -4069,6 +4069,19 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-defense-indicators",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Пороги показателей обороны (учебное допущение)",
+      "description": "Подготовка позиции, с которой она считается укреплённой, и подавление, с которого часть считается подавленной; порог подавления не выше одного залпа артиллерии.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "fortifiedPreparation": 0.5,
+        "suppressedThreshold": 0.2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-operation-knowledge",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",

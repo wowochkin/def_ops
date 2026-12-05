@@ -67,4 +67,23 @@ describe('подавление огнём', () => {
     const drone = runSystem(withOrder(field(), 'drone-strike', 0.5), 'strikes', { rng: constantRng(0) }).state;
     expect(supp(drone, 'b1')).toBeCloseTo(0.1);
   });
+
+  it('подавление — вокруг поражённой части, а не точки прицеливания: часть в 2,5 км от точки подавлена', () => {
+    const far = () => mwOperation(
+      [
+        mwUnit({ id: 'g2', sideId: 'red', service: 'ARTILLERY' }),
+        mwUnit({ id: 'r1', sideId: 'red', service: 'DRONES', position: [30.1, 50.005] }),
+        mwUnit({ id: 'b1', sideId: 'blue', position: [30.1, 50.0225] }),
+        mwUnit({ id: 'b2', sideId: 'blue', position: [30.1, 50.0225 + 0.036] }),
+      ],
+      { assets: { red: { ARTILLERY: 20, MLRS: 20, AIRCRAFT: 4, STRIKE_DRONE: 20 } } },
+    );
+    const rng: Rng = { next: purpose => (purpose.startsWith('air:hit:') ? 0 : 0.999), state: () => constantRng(0).state() };
+    const air = runSystem(withOrder(far() as never, 'air-strike') as never, 'strikes', { rng }).state;
+    expect(supp(air, 'b1')).toBeCloseTo(0.2);
+    expect(supp(air, 'b2')).toBe(0);
+    const drone = runSystem(withOrder(far() as never, 'drone-strike', 0.5) as never, 'strikes', { rng: constantRng(0) }).state;
+    expect(supp(drone, 'b1')).toBeCloseTo(0.1);
+    expect(supp(drone, 'b2')).toBe(0);
+  });
 });

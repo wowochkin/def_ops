@@ -1,4 +1,5 @@
 import type { CommandUnit, Contact, OperationState } from '../operation/types';
+import { DEFENSE } from '../defense/coefficients';
 import { suppressionOf } from '../defense/suppression';
 import { sidePotential } from '../potential/potential';
 
@@ -100,7 +101,7 @@ export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer
   'engineering.fortifications': {
     unit: 'ед.',
     compute: ({ state, sideId }) => Object.values(state.defense?.positions ?? {})
-      .filter(p => p.sideId === sideId && !p.lost && p.preparation >= 0.5).length,
+      .filter(p => p.sideId === sideId && !p.lost && p.preparation >= DEFENSE.indicators.fortifiedPreparation).length,
   },
   'engineering.positions-lost': {
     unit: 'ед.',
@@ -109,7 +110,7 @@ export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer
   },
   'fires.suppressed-units': {
     unit: 'ед.',
-    compute: ({ state, own }) => own.filter(unit => suppressionOf(unit, state) >= 0.3).length,
+    compute: ({ state, own }) => own.filter(unit => suppressionOf(unit, state) >= DEFENSE.indicators.suppressedThreshold).length,
   },
   'personnel.strength': {
     unit: 'чел.',

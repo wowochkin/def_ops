@@ -66,7 +66,7 @@ type DefenseState = Readonly<{
 }>;
 // OperationState.defense?: DefenseState
 function defenseMultiplier(unit: CommandUnit, state: OperationState): number;
-function densitySupport(unit: CommandUnit, state: OperationState, inContact: ReadonlySet<string>): number;
+function densitySupport(unit: CommandUnit, state: OperationState, engaged: ReadonlySet<string>): number;
 function applySuppression(state: OperationState, input: SuppressionInput): OperationState; // задачи 3–4
 
 // часть 03 — packages/kshvi/src/command/agents/main-effort.ts

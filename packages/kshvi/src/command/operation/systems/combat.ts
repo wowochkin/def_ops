@@ -84,7 +84,7 @@ export const combatSystem: OperationSystem = {
     const lossFactor = new Map<string, number>();
 
     const contacts = new Map<string, CommandUnit[]>();
-    const inContact = new Set<string>();
+    const engaged = new Set<string>();
     const base = new Map<string, number>();
     const basePower = (unit: CommandUnit): number => {
       let value = base.get(unit.id);
@@ -97,16 +97,16 @@ export const combatSystem: OperationSystem = {
     for (const id of sortedIds) {
       const unit = snapshot[id]!;
       if (unit.personnel.strength <= 0) continue;
+      if (canStrikeEnemy(unit, snapshot)) engaged.add(id);
       const enemyUnits = opponents(unit, snapshot);
       if (enemyUnits.length === 0) continue;
       contacts.set(id, enemyUnits);
-      inContact.add(id);
     }
     const powers = new Map<string, number>();
     const powerOf = (unit: CommandUnit): number => {
       let power = powers.get(unit.id);
       if (power === undefined) {
-        power = basePower(unit) + densitySupport(unit, state, inContact, basePower);
+        power = basePower(unit) + densitySupport(unit, state, engaged, basePower);
         powers.set(unit.id, power);
       }
       return power;

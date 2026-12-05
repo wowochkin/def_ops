@@ -143,7 +143,7 @@ function executeStrikeDroneOrder(state: OperationState, ctx: StepContext, order:
     });
     working = { ...working, units: { ...working.units, [target.id]: unit } };
     working = applySuppression(working, {
-      center: order.point,
+      center: target.position,
       radiusKm: DEFENSE.suppression.radiusKm,
       amount: DEFENSE.suppression.droneHit,
       targetSideId: target.sideId,
