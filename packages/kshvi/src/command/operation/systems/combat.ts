@@ -1,6 +1,7 @@
 import { moraleAdjustedLosses } from '../../morale/effects';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
+import { defenseMultiplier, densitySupport } from '../../defense/multipliers';
 import { unitPotential } from '../../potential/potential';
 import type { CommandUnit, OperationSystem, StepContext } from '../types';
 
@@ -82,14 +83,41 @@ export const combatSystem: OperationSystem = {
     const sortedIds = Object.keys(snapshot).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const lossFactor = new Map<string, number>();
 
+    const contacts = new Map<string, CommandUnit[]>();
+    const inContact = new Set<string>();
+    const base = new Map<string, number>();
+    const basePower = (unit: CommandUnit): number => {
+      let value = base.get(unit.id);
+      if (value === undefined) {
+        value = unitPotential(unit, state) * defenseMultiplier(unit, state);
+        base.set(unit.id, value);
+      }
+      return value;
+    };
     for (const id of sortedIds) {
       const unit = snapshot[id]!;
       if (unit.personnel.strength <= 0) continue;
       const enemyUnits = opponents(unit, snapshot);
       if (enemyUnits.length === 0) continue;
+      contacts.set(id, enemyUnits);
+      inContact.add(id);
+    }
+    const powers = new Map<string, number>();
+    const powerOf = (unit: CommandUnit): number => {
+      let power = powers.get(unit.id);
+      if (power === undefined) {
+        power = basePower(unit) + densitySupport(unit, state, inContact, basePower);
+        powers.set(unit.id, power);
+      }
+      return power;
+    };
 
-      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + unitPotential(enemy, state), 0);
-      const power = unitPotential(unit, state);
+    for (const id of sortedIds) {
+      const enemyUnits = contacts.get(id);
+      if (!enemyUnits) continue;
+      const unit = snapshot[id]!;
+      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + powerOf(enemy), 0);
+      const power = powerOf(unit);
       const ratio = clamp(enemyPower / Math.max(power, EPS), coeffs.ratioMin, coeffs.ratioMax);
       const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, id);
       const f = Math.min(1, coeffs.lossPerHourAtParity * hours * ratio * luck);
