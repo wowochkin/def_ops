@@ -20,13 +20,14 @@ function opponents(unit: CommandUnit, units: Readonly<Record<string, CommandUnit
   for (const other of Object.values(units)) {
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     const range = coeffs.engagementRangeKm[other.service];
-    if (distanceKm(unit.position, other.position) <= range) result.push(other);
+    if (range > 0 && distanceKm(unit.position, other.position) <= range) result.push(other);
   }
   return result;
 }
 
 function canStrikeEnemy(unit: CommandUnit, units: Readonly<Record<string, CommandUnit>>): boolean {
   const range = coeffs.engagementRangeKm[unit.service];
+  if (range <= 0) return false;
   for (const other of Object.values(units)) {
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     if (distanceKm(unit.position, other.position) <= range) return true;

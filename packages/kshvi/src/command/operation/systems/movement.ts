@@ -10,6 +10,7 @@ const coeffs = OPERATION_COEFFICIENTS.movement;
 const combat = OPERATION_COEFFICIENTS.combat;
 
 const MODERN_ZONE_SPEED = new Set(['FLOOD', 'EXCLUSION', 'CONTAMINATION', 'RESTRICTED']);
+const CONTACT_SERVICES: ReadonlySet<string> = new Set(['GROUND', 'SPECIAL']);
 
 function terrainSpeedFactor(state: OperationState, position: LonLat): number {
   let factor = 1;
@@ -73,15 +74,18 @@ function contactPower(unit: CommandUnit, state: OperationState, maneuvering: boo
   return power;
 }
 
-/** Доля скорости марша в соприкосновении: 0 — стоит, до `maxFactor` — идёт с боем; 1 — противника в досягаемости прямого огня нет. */
+/**
+ * Доля скорости марша в соприкосновении: 0 — стоит, до `maxFactor` — идёт с боем; 1 — противника в досягаемости
+ * прямого огня нет или часть не наземная и не специальная (тыл и обеспечение темп боя не держат).
+ */
 export function contactSpeedFactor(unit: CommandUnit, state: OperationState): number {
-  if (unit.route === null || isWithdrawing(unit, state)) return 1;
+  if (unit.route === null || !CONTACT_SERVICES.has(unit.service) || isWithdrawing(unit, state)) return 1;
   let enemyPower = 0;
   let inReach = false;
   for (const other of Object.values(state.units)) {
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     const range = combat.engagementRangeKm[other.service];
-    if (range > combat.directFireRangeKm || distanceKm(unit.position, other.position) > range) continue;
+    if (range <= 0 || range > combat.directFireRangeKm || distanceKm(unit.position, other.position) > range) continue;
     inReach = true;
     enemyPower += contactPower(other, state, false);
   }
@@ -96,7 +100,9 @@ export function contactSpeedFactor(unit: CommandUnit, state: OperationState): nu
 function stepUnit(state: OperationState, unit: CommandUnit, dtMinutes: number): CommandUnit {
   if (unit.route === null || unit.personnel.strength <= 0) return unit;
 
-  const speed = movementSpeedKmh(state, unit) * contactSpeedFactor(unit, state);
+  const marchKmh = movementSpeedKmh(state, unit);
+  if (marchKmh <= 0) return unit;
+  const speed = marchKmh * contactSpeedFactor(unit, state);
   if (speed <= 0) return unit;
 
   const stateFactor = 1;

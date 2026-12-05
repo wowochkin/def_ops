@@ -50,6 +50,14 @@ describe('система боя', () => {
     expect(after['b-brig-1']!.personnel.strength).toBeLessThan(4000);
     expect(after['r-brig-1']!.personnel.strength).toBe(4000);
   });
+  it('род с дальностью поражения 0 не бьёт и не держит в соприкосновении даже в той же точке', () => {
+    let state = withUnit(fixtureOperation(), 'r-brig-1', { position: [30.1, 50] });
+    state = withUnit(state, 'b-brig-1', { service: 'MISSILE', position: [30.1, 50] });
+    const { state: after, facts } = runSystem(state, 'combat');
+    expect(after.units['r-brig-1']!.personnel.strength).toBe(4000);
+    expect(after.units['b-brig-1']!.personnel.strength).toBeLessThan(4000);
+    expect(facts.filter(f => f.type === 'random').map(f => f.payload.purpose)).toEqual(['combat:b-brig-1']);
+  });
   it('без боезапаса мощность падает; расход боезапаса идёт только в бою; null не меняется', () => {
     const dry = runSystem(bare({ 'r-brig-1': { stocks: { fuelKm: 300, ammoSalvos: 0 } } }), 'combat').state.units;
     const fed = runSystem(bare(), 'combat').state.units;
