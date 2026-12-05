@@ -287,6 +287,7 @@ export {
   subtreeStrength,
   upsertContact,
 } from './operation';
+export * from './potential';
 export type { ModernWarState } from './modern-war/types';
 export type { SideProjection } from './operation';
 export type {
