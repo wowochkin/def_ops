@@ -1,0 +1,200 @@
+import { createService, Router } from '@def-ops/service-kit';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { JsonValue } from '@def-ops/kshvi';
+import { InMemorySessionStore, SessionManager } from '../src/auth/sessions';
+import { COMMANDER_AUTHORITIES } from '../src/auth/command-roles';
+import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
+import { CommandSessionService } from '../src/command/command-session-service';
+import { InMemoryCommandOperationStore } from '../src/command/operation-store';
+import { registerPlanningRoutes } from '../src/command/planning/planning-routes';
+import { PlanningService, type PlanningServiceOptions } from '../src/command/planning/planning-service';
+import { InMemoryPlanningStore } from '../src/command/planning/planning-store';
+import { InMemoryExerciseStore, type ExerciseSession } from '../src/store/exercise-store';
+import { fixtureDraft } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
+import { linkedExercisePayload, sealApprovedExercise, serverExerciseEvidence } from './helpers/full-seal';
+
+const services: Array<ReturnType<typeof createService>> = [];
+afterEach(async () => { while (services.length) await services.pop()?.close(); });
+
+const director = {
+  userId: 'director', organizationId: 'org', activeRole: 'DIRECTOR',
+  authorities: ['TRUTH_READ', 'exercise:conduct', 'scenario.seal', 'exercise:revise', 'exercise:approve'],
+} as const;
+
+type Login = { token: string; csrf: string };
+
+async function setup(compute?: PlanningServiceOptions['compute']) {
+  const sessions = new SessionManager({ store: new InMemorySessionStore() });
+  const logins: Record<string, Login> = {};
+  const roles: Array<[string, string | null, readonly string[]]> = [
+    ['blue', 'blue', COMMANDER_AUTHORITIES], ['red', 'red', COMMANDER_AUTHORITIES],
+    ['free', null, COMMANDER_AUTHORITIES], ['none', 'blue', ['exercise:read']],
+  ];
+  for (const [user, sideId, authorities] of roles) {
+    await sessions.createAccount({ userId: user, username: user, password: 'secret123', organizationId: 'org', roles: [{ id: `role-${user}`, role: 'COMMANDER', sideId, authorities: [...authorities] }] });
+    const login = await sessions.login(user, 'secret123');
+    await sessions.selectRole(login.token, `role-${user}`);
+    logins[user] = { token: login.token, csrf: login.csrfToken };
+  }
+
+  const real = new InMemoryExerciseStore({ evidence: serverExerciseEvidence(), now: () => new Date('2030-01-01T12:00:00Z') });
+  const card = await real.create(director, { title: 'Маршруты', purpose: 'planned', scale: 'operational', payload: linkedExercisePayload() }, 'FULL');
+  await sealApprovedExercise(real, director, card);
+  const draft = fixtureDraft();
+  const preparation = { ...draft, command: { ...draft.command!, modes: ['TEAM_VS_COMPUTER'] } };
+  const known = new Map<string, ExerciseSession>();
+  // Раздел «Проведение» подставлен обёрткой (см. command-planning-service.test.ts).
+  const exercises = {
+    async get(organizationId: string, exerciseId: string) {
+      const found = await real.get(organizationId, exerciseId);
+      return found && { ...found, revisions: found.revisions.map(item => ({ ...item, payload: { ...(item.payload as object), preparation } as unknown as JsonValue })) };
+    },
+    async createSession(who: typeof director, exerciseId: string, input: { revision: number; commandMode?: 'TEAM_VS_COMPUTER' }) {
+      const created = { ...(await real.createSession(who, exerciseId, { revision: input.revision })), commandMode: input.commandMode ?? null };
+      known.set(created.id, created);
+      return created;
+    },
+    async getSession(_org: string, _exercise: string, sessionId: string) { return known.get(sessionId) ?? null; },
+  };
+  const operations = new InMemoryCommandOperationStore();
+  const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
+  const clock = {
+    attachPaused: () => {}, start: () => {}, stop: async () => {}, pause: async () => {}, resume: () => {},
+    tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '' } }),
+  };
+  const lifecycle = new CommandSessionLifecycle({
+    loadOperation: async sessionId => {
+      const meta = lifecycle.sessionContext(sessionId);
+      return meta ? command.loadOperation(meta.organizationId, sessionId) : null;
+    },
+    createPort: () => ({ commit: async () => {} }),
+    completeSession: async () => {},
+    clockFactory: () => clock as never,
+  });
+  const planning = new PlanningService({ exercises, command, lifecycle, store: new InMemoryPlanningStore(), engine: 'fixed', ...(compute ? { compute } : {}) });
+  const router = new Router();
+  registerPlanningRoutes(router, { sessions, planning });
+  const service = createService({ name: 'kshvi-planning-test', version: '0', port: 0, router });
+  services.push(service);
+  const port = await service.listen();
+  const call = (method: string, path: string, user?: string, body?: unknown, signal?: AbortSignal) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method, signal,
+    headers: {
+      'content-type': 'application/json',
+      ...(user ? { Authorization: `Bearer ${logins[user]!.token}`, 'X-CSRF-Token': logins[user]!.csrf } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const open = async (user = 'blue', sideId = 'blue') => {
+    const response = await call('POST', '/kshvi/planning/start', user, { exerciseId: card.id, sideId });
+    return { response, ...(response.status === 200 ? await response.json() as { exerciseId: string; sessionId: string } : {}) } as { response: Response; exerciseId: string; sessionId: string };
+  };
+  const path = (opened: { exerciseId: string; sessionId: string }, tail = '') => `/kshvi/exercises/${opened.exerciseId}/sessions/${opened.sessionId}/planning${tail}`;
+  const arrows = async (sessionId: string) => {
+    const state = (await operations.load('org', sessionId))!;
+    const own = Object.values(state.units).find(unit => unit.sideId === 'blue' && unit.personnel.strength > 0 && unit.position[0] < 30.35)!;
+    const [lon, lat] = own.position;
+    return [
+      { id: 'v1', label: 'Вариант 1', points: [[lon, lat], [lon - 0.2, lat]] },
+      { id: 'v2', label: 'Вариант 2', points: [[lon, lat], [lon - 0.2, lat + 0.03]] },
+    ];
+  };
+  return { call, open, path, arrows, card, operations };
+}
+
+function events(text: string): Array<{ event: string; data: any }> {
+  return text.split('\n\n').filter(frame => frame.includes('event:')).map(frame => ({
+    event: /event: (.*)/.exec(frame)![1]!, data: JSON.parse(/data: (.*)/.exec(frame)![1]!),
+  }));
+}
+
+describe('маршруты планирования', () => {
+  it('старт: права, сторона, повтор; без входа — 401, без права — 403, чужая сторона — 403', async () => {
+    const { open, call, card } = await setup();
+    const first = await open();
+    expect(first.response.status).toBe(200);
+    expect(first.exerciseId).toBe(card.id);
+    expect((await open()).sessionId).toBe(first.sessionId);
+    expect((await call('POST', '/kshvi/planning/start', undefined, { exerciseId: card.id, sideId: 'blue' })).status).toBe(401);
+    expect((await open('none')).response.status).toBe(403);
+    expect((await open('red', 'blue')).response.status).toBe(403);
+    expect((await call('POST', '/kshvi/planning/start', 'blue', { exerciseId: card.id })).status).toBe(422);
+    expect((await call('POST', '/kshvi/planning/start', 'free', { exerciseId: card.id, sideId: 'green' })).status).toBe(422);
+    expect((await call('POST', '/kshvi/planning/start', 'free', { exerciseId: 'нет', sideId: 'blue' })).status).toBe(404);
+  });
+
+  it('чтение и стрелки: запись, замечания, оценка; чужая сторона и неверное учение отклоняются', async () => {
+    const { open, call, path, arrows } = await setup();
+    const opened = await open();
+    const read = await call('GET', path(opened), 'blue');
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ record: { phase: 'PLANNING', sideId: 'blue' }, issues: [], enemy: { potential: { mid: 0 } } });
+    expect((await call('GET', path(opened), 'red')).status).toBe(403);
+    expect((await call('GET', path(opened), 'none')).status).toBe(403);
+    expect((await call('GET', path(opened), undefined)).status).toBe(401);
+    expect((await call('GET', `/kshvi/exercises/другое/sessions/${opened.sessionId}/planning`, 'blue')).status).toBe(404);
+    expect((await call('GET', path({ ...opened, sessionId: 'нет' }), 'blue')).status).toBe(404);
+
+    const saved = await call('PUT', path(opened, '/arrows'), 'blue', { arrows: await arrows(opened.sessionId) });
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).record.arrows).toHaveLength(2);
+    expect((await call('PUT', path(opened, '/arrows'), 'blue', { arrows: [{ id: 'x', label: 'y', points: 'нет' }] })).status).toBe(422);
+    expect((await call('PUT', path(opened, '/arrows'), 'blue', {})).status).toBe(422);
+    expect((await call('PUT', path(opened, '/arrows'), 'red', { arrows: [] })).status).toBe(403);
+  });
+
+  it('расчёт — поток событий: progress, variant, done с записью; затем принятие и 409 на повторы', async () => {
+    const { open, call, path, arrows, operations } = await setup();
+    const opened = await open();
+    await call('PUT', path(opened, '/arrows'), 'blue', { arrows: await arrows(opened.sessionId) });
+    const response = await call('POST', path(opened, '/compute'), 'blue');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const frames = events(await response.text());
+    const kinds = new Set(frames.map(frame => frame.event));
+    expect(kinds.has('progress')).toBe(true);
+    expect(frames.filter(frame => frame.event === 'variant').map(frame => frame.data.arrowId).sort()).toEqual(['v1', 'v2']);
+    const done = frames.at(-1)!;
+    expect(done.event).toBe('done');
+    expect(done.data.record).toMatchObject({ phase: 'PLANNING', summary: expect.any(String) });
+    expect(done.data.record.results).toHaveLength(2);
+
+    expect((await call('POST', path(opened, '/accept'), 'red', { arrowId: 'v1' })).status).toBe(403);
+    expect((await call('POST', path(opened, '/accept'), 'blue', {})).status).toBe(422);
+    const accepted = await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' });
+    expect(accepted.status).toBe(200);
+    expect((await accepted.json()).record).toMatchObject({ phase: 'CONDUCT', acceptedArrowId: 'v1' });
+    expect((await operations.load('org', opened.sessionId))?.strikePlan).toBeDefined();
+    expect((await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(409);
+    expect((await call('POST', path(opened, '/compute'), 'blue')).status).toBe(409);
+  }, 60_000);
+
+  it('ошибки до начала потока — обычный JSON: мало стрелок — 422 по-русски', async () => {
+    const { open, call, path } = await setup();
+    const opened = await open();
+    const response = await call('POST', path(opened, '/compute'), 'blue');
+    expect(response.status).toBe(422);
+    expect(response.headers.get('content-type')).toContain('json');
+    expect(JSON.stringify(await response.json())).toContain('вариантов');
+  });
+
+  it('обрыв соединения клиента отменяет расчёт', async () => {
+    const signals: AbortSignal[] = [];
+    const slow: PlanningServiceOptions['compute'] = (input, options) => new Promise(resolve => {
+      signals.push(options.signal!);
+      options.onEvent({ type: 'progress', progress: { arrowId: input.arrows[0]!.id } as never });
+      options.signal!.addEventListener('abort', () => resolve(input.arrows.map(arrow => ({ arrowId: arrow.id, failed: 'отменено' }))));
+    });
+    const { open, call, path, arrows } = await setup(slow);
+    const opened = await open();
+    await call('PUT', path(opened, '/arrows'), 'blue', { arrows: await arrows(opened.sessionId) });
+    const client = new AbortController();
+    const response = await call('POST', path(opened, '/compute'), 'blue', undefined, client.signal);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(signals[0]!.aborted).toBe(false);
+    client.abort();
+    await vi.waitFor(() => expect(signals[0]!.aborted).toBe(true));
+  });
+});

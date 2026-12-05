@@ -38,6 +38,9 @@ import { SecurityAudit } from './auth/security-audit';
 import { CommandSessionLifecycle } from './command/command-lifecycle';
 import { type CommandSessionService, afterSessionCreated } from './command/command-session-service';
 import { registerCommandRoutes } from './command/command-routes';
+import { registerPlanningRoutes } from './command/planning/planning-routes';
+import { PlanningService } from './command/planning/planning-service';
+import { InMemoryPlanningStore, type PlanningStore } from './command/planning/planning-store';
 import { CommandDebriefService, createCommandOperationSource } from './command/command-debrief-service';
 import { registerCommandDebriefRoutes } from './command/command-debrief-routes';
 import { InMemoryCommandDebriefRepository, type CommandDebriefRepository } from './command/command-debrief-repository';
@@ -73,6 +76,7 @@ export type BuildRouterOptions = {
   command?: CommandSessionService;
   commandLifecycle?: CommandSessionLifecycle;
   commandDebriefRepository?: CommandDebriefRepository;
+  planningStore?: PlanningStore;
   commandDebrief?: CommandDebriefService;
 };
 
@@ -188,7 +192,7 @@ export async function restoreCommandSessions(
   await lifecycle.restoreActive(sessions.map(session => ({ ...session, organizationId })));
 }
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief }: BuildRouterOptions): Router {
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief, planningStore }: BuildRouterOptions): Router {
   const router = new Router();
   const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
   const commands = suppliedCommands ?? new CommandService({
@@ -275,6 +279,10 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     ...(command ? { onSessionCreated: (actor, exerciseId, session) => afterSessionCreated(command, actor.organizationId, exerciseId, session) } : {}),
   });
   if (command) registerCommandRoutes(router, { sessions, command, ...(lifecycle ? { lifecycle } : {}) });
+  if (command && lifecycle) {
+    const planning = new PlanningService({ exercises: exerciseStore, command, lifecycle, store: planningStore ?? new InMemoryPlanningStore() });
+    registerPlanningRoutes(router, { sessions, planning });
+  }
   registerAutonomyRoutes(router, { store: exerciseStore, sessions });
   registerReadinessRoutes(router, { store: exerciseStore, sessions });
   registerForceRoutes(router, forceStore, sessions);

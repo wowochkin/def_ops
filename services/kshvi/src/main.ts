@@ -80,6 +80,7 @@ const router = buildTask52Router({
   command,
   commandLifecycle,
   commandDebriefRepository: persistence.commandDebriefs,
+  planningStore: persistence.commandPlanning,
   audit: async record => {
     audit.append({
       actorId: record.actorId,

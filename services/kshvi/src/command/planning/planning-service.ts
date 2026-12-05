@@ -183,6 +183,11 @@ export class PlanningService {
     if (record.phase !== 'CONDUCT') await this.options.lifecycle.start(sessionId, { paused: true });
   }
 
+  /** Запись без расчёта проверки и оценки: для проверки прав и принадлежности маршрутом. */
+  peek(organizationId: string, sessionId: string): Promise<PlanningRecord> {
+    return this.required(organizationId, sessionId);
+  }
+
   async get(organizationId: string, sessionId: string): Promise<PlanningView> {
     const record = await this.required(organizationId, sessionId);
     return this.view(record);
