@@ -82,9 +82,11 @@ function chooseMainEffort(threats: readonly DirectionThreat[], previous: MainEff
 
 // часть 04 — packages/kshvi/src/command/planning/
 type StrikeArrow = Readonly<{ id: string; label: string; points: readonly LonLat[] }>;
-type Formation = Readonly<{ arrowId: string; sideId: string; dayTaskLine: readonly LonLat[];
+type Formation = Readonly<{ arrowId: string; sideId: string; dayTaskLine: readonly LonLat[]; objectiveId: string | null;
   strikeGroup: readonly string[]; secondEchelon: readonly string[]; pinning: readonly string[]; reserve: readonly string[];
-  fireSupport: readonly string[]; fireStrip: readonly LonLat[]; firePrepMinutes: number }>;
+  artillery: readonly string[]; air: readonly string[]; strip: readonly LonLat[];
+  potential: Readonly<{ strike: number; secondEchelon: number; reserve: number; pinning: number }>;
+  issues: readonly string[] }>;
 function buildFormation(state: OperationState, sideId: string, arrow: StrikeArrow): Formation;
 function formationCommands(state: OperationState, formation: Formation): readonly DecisionCommand[];
 

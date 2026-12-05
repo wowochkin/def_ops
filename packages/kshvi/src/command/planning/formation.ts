@@ -1,0 +1,73 @@
+import { STANDING_DECISION_USER } from '../decisions/types';
+import { distanceKm } from '../operation/geo';
+import type { CommandUnit, OperationState } from '../operation/types';
+import { unitPotential } from '../potential';
+import { PLANNING } from './coefficients';
+import { dayTaskLine, stripPolygon } from './geometry';
+import type { Formation, StrikeArrow } from './types';
+
+const MANEUVER_ACTIONS = /^(attack|regroup|withdraw|commit-)/;
+const BY_ID = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны. */
+function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
+  if (unit.route && unit.route.length > 0) return true;
+  const decision = unit.activeDecisionId ? state.decisions[unit.activeDecisionId] : undefined;
+  return decision !== undefined
+    && decision.status === 'EXECUTING'
+    && decision.assembledBy.userId !== STANDING_DECISION_USER
+    && MANEUVER_ACTIONS.test(decision.actionTypeId);
+}
+
+export function buildFormation(state: OperationState, sideId: string, arrow: StrikeArrow): Formation {
+  const norm = PLANNING.formation;
+  const own = Object.values(state.units).filter(unit => unit.sideId === sideId && unit.personnel.strength > 0);
+  const start = arrow.points[0]!;
+  const lost = own.filter(unit => unit.comms === 'LOST'
+    && (unit.service === 'GROUND' || unit.service === 'SPECIAL' || unit.service === 'ARTILLERY' || unit.service === 'AIR'));
+
+  const candidates = own
+    .filter(unit => (unit.service === 'GROUND' || unit.service === 'SPECIAL') && unit.comms !== 'LOST' && !maneuversForeign(state, unit))
+    .map(unit => ({ id: unit.id, potential: unitPotential(unit, state), distance: distanceKm(start, unit.position) }))
+    .sort((a, b) => a.distance - b.distance || BY_ID(a.id, b.id));
+  const total = candidates.reduce((sum, row) => sum + row.potential, 0);
+
+  const take = (pool: typeof candidates, share: number, atLeastOne: boolean) => {
+    const taken: typeof candidates[number][] = [];
+    let sum = 0;
+    for (const row of pool) {
+      if (sum >= share * total && !(atLeastOne && taken.length === 0)) break;
+      taken.push(row);
+      sum += row.potential;
+    }
+    return taken;
+  };
+  const strike = take(candidates.filter(row => row.distance <= norm.strikeRadiusKm), norm.strikeShare, true);
+  const used = new Set(strike.map(row => row.id));
+  const second = take(candidates.filter(row => !used.has(row.id)), norm.secondEchelonShare, false);
+  second.forEach(row => used.add(row.id));
+  const reserve = take(candidates.filter(row => !used.has(row.id)), norm.reserveShare, false);
+  reserve.forEach(row => used.add(row.id));
+  const pinning = candidates.filter(row => !used.has(row.id));
+
+  const ids = (rows: readonly { id: string }[]) => rows.map(row => row.id);
+  const sum = (rows: readonly { potential: number }[]) => rows.reduce((acc, row) => acc + row.potential, 0);
+  const artillery = own
+    .filter(unit => unit.service === 'ARTILLERY' && unit.comms !== 'LOST' && (unit.stocks.ammoSalvos ?? 0) > 0)
+    .map(unit => unit.id).sort(BY_ID);
+  const air = own.filter(unit => unit.service === 'AIR' && unit.comms !== 'LOST').map(unit => unit.id).sort(BY_ID);
+
+  const issues: string[] = [];
+  if (strike.length <= 1) issues.push('Ударная группировка — одна часть: у начала стрелки мало сил');
+  if (artillery.length === 0) issues.push('Артиллерии с боезапасом нет');
+  if (lost.length > 0) issues.push(`${lost.length} частей без связи не вошли в построение`);
+
+  const task = dayTaskLine(state, sideId, arrow);
+  return {
+    arrowId: arrow.id, sideId, dayTaskLine: task.line, objectiveId: task.objectiveId,
+    strikeGroup: ids(strike), secondEchelon: ids(second), pinning: ids(pinning), reserve: ids(reserve),
+    artillery, air, strip: stripPolygon(arrow, PLANNING.fires.stripHalfWidthKm),
+    potential: { strike: sum(strike), secondEchelon: sum(second), reserve: sum(reserve), pinning: sum(pinning) },
+    issues,
+  };
+}

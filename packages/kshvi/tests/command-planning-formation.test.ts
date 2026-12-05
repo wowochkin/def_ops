@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import type { CommandUnit, OperationState } from '../src/command';
+import { buildFormation, type StrikeArrow } from '../src/command/planning';
+import { agentOperation } from './helpers/command-agents-fixture';
+import { testDecision, testUnit } from './helpers/command-morale-fixture';
+
+const ARROW: StrikeArrow = { id: 'a', label: 'a', points: [[30.0, 50.0], [30.2, 50.0]] };
+
+function ground(id: string, lon: number, over?: Partial<CommandUnit>): CommandUnit {
+  return testUnit({ id, sideId: 'red', position: [lon, 50], service: 'GROUND', morale: null, ...over });
+}
+
+/** Части красных заменяются набором теста: потенциал у всех одинаковый (личный состав 1000). */
+function setup(units: readonly CommandUnit[], decisions: OperationState['decisions'] = {}): OperationState {
+  const base = agentOperation();
+  const rest = Object.fromEntries(Object.entries(base.units).filter(([, unit]) => unit.sideId !== 'red'));
+  return {
+    ...base,
+    units: { ...rest, ...Object.fromEntries(units.map(unit => [unit.id, unit])) },
+    decisions: { ...base.decisions, ...decisions },
+  };
+}
+
+const ten = () => Array.from({ length: 10 }, (_, i) => ground(`g${String(i).padStart(2, '0')}`, 30.0 + i * 0.03, {
+  personnel: { strength: 1000, authorized: 1000, killed: 0, wounded: 0 },
+}));
+const gun = (id: string, over?: Partial<CommandUnit>) => testUnit({ id, sideId: 'red', service: 'ARTILLERY', ...over });
+
+describe('построение по стрелке', () => {
+  it('доли по потенциалу: ударная 50 %, второй эшелон 20 %, резерв 10 %, остальные сковывают', () => {
+    const state = setup([...ten(), gun('art')]);
+    const f = buildFormation(state, 'red', ARROW);
+    expect(f.strikeGroup).toEqual(['g00', 'g01', 'g02', 'g03', 'g04']);
+    expect(f.secondEchelon).toEqual(['g05', 'g06']);
+    expect(f.reserve).toEqual(['g07']);
+    expect(f.pinning).toEqual(['g08', 'g09']);
+    expect(f.potential.strike).toBeCloseTo(f.potential.secondEchelon * 2.5, 6);
+    expect(f.potential.reserve).toBeCloseTo(f.potential.secondEchelon / 2, 6);
+    expect(f.artillery).toEqual(['art']);
+    expect(f.issues).toEqual([]);
+    expect(f.strip.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('часть без связи не входит в построение и попадает в причины', () => {
+    const units = ten().map(unit => (unit.id === 'g00' ? { ...unit, comms: 'LOST' as const } : unit));
+    const f = buildFormation(setup(units), 'red', ARROW);
+    const all = [...f.strikeGroup, ...f.secondEchelon, ...f.reserve, ...f.pinning];
+    expect(all).not.toContain('g00');
+    expect(all).toHaveLength(9);
+    expect(f.issues).toContain('1 частей без связи не вошли в построение');
+  });
+
+  it('части дальше радиуса от начала стрелки — не ударная группировка, а сковывающие', () => {
+    const near = ground('near', 30.0);
+    const far = Array.from({ length: 4 }, (_, i) => ground(`far${i}`, 30.6 + i * 0.01));
+    const f = buildFormation(setup([near, ...far, gun('art')]), 'red', ARROW);
+    expect(f.strikeGroup).toEqual(['near']);
+    expect(f.issues).toContain('Ударная группировка — одна часть: у начала стрелки мало сил');
+    expect([...f.secondEchelon, ...f.reserve, ...f.pinning].sort()).toEqual(['far0', 'far1', 'far2', 'far3']);
+  });
+
+  it('пустая артиллерия — причина; без боезапаса артиллерия не берётся', () => {
+    const f = buildFormation(setup([...ten(), gun('empty', { stocks: { fuelKm: 10, ammoSalvos: 0 } })]), 'red', ARROW);
+    expect(f.artillery).toEqual([]);
+    expect(f.issues).toContain('Артиллерии с боезапасом нет');
+  });
+
+  it('части на чужом манёвре и на отходе по маршруту не берутся; постоянное решение не мешает', () => {
+    const units = [
+      ground('g0', 30.0, { activeDecisionId: 'd-att' }),
+      ground('g1', 30.01, { route: [[29.9, 50]] }),
+      ground('g2', 30.02, { activeDecisionId: 'd-std' }),
+      ground('g3', 30.03),
+    ];
+    const decisions = {
+      'd-att': testDecision({ id: 'd-att', sideId: 'red', unitIds: ['g0'], status: 'EXECUTING', actionTypeId: 'attack' }),
+      'd-std': testDecision({
+        id: 'd-std', sideId: 'red', unitIds: ['g2'], status: 'EXECUTING', actionTypeId: 'attack',
+        assembledBy: { userId: 'system:standing', role: 'STAFF_OFFICER', area: 'DIRECTIONS' },
+      }),
+    };
+    const f = buildFormation(setup(units, decisions), 'red', ARROW);
+    const all = [...f.strikeGroup, ...f.secondEchelon, ...f.reserve, ...f.pinning];
+    expect(all.sort()).toEqual(['g2', 'g3']);
+  });
+
+  it('авиация со связью учитывается; детерминизм при перестановке ключей и равных расстояниях', () => {
+    const units = [...ten().map(unit => ({ ...unit, position: [30.0, 50] as const })), testUnit({ id: 'air', sideId: 'red', service: 'AIR' })];
+    const forward = buildFormation(setup(units), 'red', ARROW);
+    const reversed = buildFormation(setup([...units].reverse()), 'red', ARROW);
+    expect(reversed).toEqual(forward);
+    expect(forward.air).toEqual(['air']);
+    expect(forward.strikeGroup).toEqual(['g00', 'g01', 'g02', 'g03', 'g04']);
+  });
+});
