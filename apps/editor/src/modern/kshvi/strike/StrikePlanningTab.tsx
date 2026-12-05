@@ -43,6 +43,8 @@ export function StrikePlanningTab(props: Readonly<{
   windows?: CommandWindows;
   /** Вариант принят: перейти на вкладку «Проведение» этого сеанса. */
   onAccepted?(done: Readonly<{ exerciseId: string; sessionId: string }>): Promise<void> | void;
+  /** Открыть сеанс сразу на этапе нанесения: возврат из командной комнаты в конце суток. */
+  initialSession?: Readonly<{ exerciseId: string; sessionId: string }>;
 }>): JSX.Element {
   const { client } = props;
   const [cards, setCards] = useState<readonly ExerciseCard[] | null>(null);
@@ -51,6 +53,26 @@ export function StrikePlanningTab(props: Readonly<{
   const [pickedSide, setPickedSide] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
+
+  const initialExercise = props.initialSession?.exerciseId;
+  const initialSessionId = props.initialSession?.sessionId;
+  useEffect(() => {
+    if (!initialExercise || !initialSessionId) return;
+    let current = true;
+    void (async () => {
+      try {
+        const got = await client.planningGet?.(initialExercise, initialSessionId);
+        const card = await client.getCard(initialExercise);
+        if (!current || !got) return;
+        const sideId = got.record.sideId;
+        setOpen({ exerciseId: initialExercise, sessionId: initialSessionId, sideId, title: card.title, isBlue: props.scenarioInfo(card)?.isBlue(sideId) ?? false });
+      } catch (cause) {
+        if (current) setError(errorText(cause));
+      }
+    })();
+    return () => { current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, initialExercise, initialSessionId]);
 
   useEffect(() => {
     let current = true;
@@ -313,6 +335,7 @@ function StrikeWorkspace(props: Readonly<{
   return <section className="strike-tab strike-tab--open" aria-label="Планирование удара">
     <header className="strike-tab__header">
       <h2>Планирование удара · {open.title}</h2>
+      {view && view.record.dayIndex > 0 && <span className="strike-tab__day">Сутки {view.record.dayIndex}</span>}
       <nav className="strike-tab__screens" aria-label="Экраны планирования">
         {([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={shown === n} onClick={() => show(n)}>{n}</button>)}
       </nav>

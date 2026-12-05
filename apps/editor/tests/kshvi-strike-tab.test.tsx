@@ -215,3 +215,16 @@ it('заблокированное окно: подсказка про вспл�
   fireEvent.click(screen.getByRole('button', { name: 'Раскрыть экраны 2 и 3' }));
   await screen.findByText(/Окно не открылось — разрешите всплывающие окна/);
 });
+
+
+it('initialSession открывает этап нанесения сразу, с «Сутки 2»', async () => {
+  const day2 = viewOf(['a1']);
+  const planningGet = vi.fn().mockResolvedValue({ ...day2, record: { ...day2.record, dayIndex: 2 } });
+  const card = { id: 'e1', title: 'Белгород', state: 'SEALED' } as unknown as ExerciseCard;
+  const client = { list: vi.fn().mockResolvedValue([card]), getCard: vi.fn().mockResolvedValue(card), planningGet };
+  render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => info} initialSession={{ exerciseId: 'e1', sessionId: 's1' }} />);
+  expect(await screen.findByText('Сутки 2')).toBeTruthy();
+  expect(await screen.findByText('Овладеть рубежом Н')).toBeTruthy();
+  expect(planningGet).toHaveBeenCalledWith('e1', 's1');
+  expect(screen.queryByRole('button', { name: 'Открыть планирование' })).toBeNull();
+});

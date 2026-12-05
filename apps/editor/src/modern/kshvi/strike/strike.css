@@ -77,3 +77,4 @@
 .strike-columns__hint { cursor: help; color: var(--cmd-accent); }
 .strike-columns__notes { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--cmd-muted); }
 .strike-columns__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.strike-tab__day { font-weight: 600; }

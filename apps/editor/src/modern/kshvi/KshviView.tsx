@@ -205,6 +205,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
   const role = providedRole ?? serverRole;
   const can = useCallback((authority: string) => authorities.includes(authority), [authorities]);
   const canAdmin = can('kshvi:admin');
+  const [strikeResume, setStrikeResume] = useState<Readonly<{ exerciseId: string; sessionId: string }> | null>(null);
   const [requestedTab, setRequestedTab] = useState<KshviSection | null>(null);
   const [requestedExternal, setRequestedExternal] = useState<(() => void) | null>(null);
   const pendingPreparation = useRef(false);
@@ -669,6 +670,14 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     selectExercise({ ...card, lastSessionId: accepted.id, lastSessionState: accepted.state }, 'conduct', 'launch', accepted);
   }
 
+  useEffect(() => { if (activeTab !== 'strike') setStrikeResume(null); }, [activeTab]);
+
+  /** Сутки плана завершены: вкладка планирования сразу на этапе нанесения этого сеанса. */
+  function returnToPlanning(done: Readonly<{ exerciseId: string; sessionId: string }>): void {
+    setStrikeResume(done);
+    selectTab('strike');
+  }
+
   function chooseRoomSide(choice: Readonly<{ mode: CommandMode; sideId: string }>): void {
     if (!session) return;
     writeRoomSide(session.id, choice.sideId);
@@ -915,6 +924,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
               userId={serverUserId}
               role={role}
               authorities={authorities}
+              onReturnToPlanning={returnToPlanning}
             />;
           }
           return <>
@@ -942,7 +952,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
           <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>;
       })()}
     </section>}
-    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} onAccepted={openAcceptedSession} />}
+    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} onAccepted={openAcceptedSession} initialSession={strikeResume ?? undefined} />}
     {activeTab === 'replay' && (session && replayFrame ? <ReplayWorkspace
       initialFrame={replayFrame} maxSequence={replayFrame.maxSequence} canReadTruth={can('TRUTH_READ')}
       onSeek={async sequence => {

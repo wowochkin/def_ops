@@ -73,6 +73,8 @@ export function CommandRoom(
     windows?: CommandWindows;
     bus?: CommandBus;
     feed?: Partial<ProjectionFeedDeps>;
+    /** Сутки плана завершены: открыть вкладку планирования этого сеанса. */
+    onReturnToPlanning?(done: Readonly<{ exerciseId: string; sessionId: string }>): void;
     children?: ReactNode;
   }>,
 ): JSX.Element {
@@ -386,6 +388,27 @@ export function CommandRoom(
       .catch((error: unknown) => setStartError(error instanceof Error ? error.message : 'Не удалось начать операцию'))
       .finally(() => setStarting(false));
   };
+  /** Сутки N, на которые ждёт планирование, пока часы стоят на паузе в конце суток; иначе `null`. */
+  const [planningDay, setPlanningDay] = useState<number | null>(null);
+  const lastPlanningAsk = useRef(0);
+  const pausedNow = pace?.paused ?? false;
+  useEffect(() => {
+    const read = props.client.planningGet?.bind(props.client);
+    if (!pausedNow || !read || !props.onReturnToPlanning) { setPlanningDay(null); return; }
+    const now = Date.now();
+    if (now - lastPlanningAsk.current < 5000) return;
+    lastPlanningAsk.current = now;
+    let cancelled = false;
+    Promise.resolve(read(props.exerciseId, props.session.id))
+      .then(got => {
+        if (cancelled) return;
+        const { phase, dayIndex } = got.record;
+        setPlanningDay(phase === 'PLANNING' && dayIndex > 1 ? dayIndex : null);
+      })
+      .catch(() => { if (!cancelled) setPlanningDay(null); });
+    return () => { cancelled = true; };
+  }, [pausedNow, props.client, props.exerciseId, props.session.id, props.onReturnToPlanning]);
+
   const clockCreated = pace !== null && pace.tempo !== null;
   const notStarted = running && projection.clock.tick === 0 && !clockCreated;
   const started = running && !notStarted;
@@ -583,6 +606,20 @@ export function CommandRoom(
                 void Promise.resolve(windows.closeAll()).then(openScreens);
               }}
             />
+          )}
+          {planningDay !== null && props.onReturnToPlanning && (
+            <div className="command-room__planning-return" role="status">
+              <p>Сутки завершены — планирование задачи на {planningDay}-е сутки</p>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onReturnToPlanning?.({ exerciseId: props.exerciseId, sessionId: props.session.id });
+                  void Promise.resolve(windows.closeAll()).catch(() => undefined);
+                }}
+              >
+                Перейти к планированию
+              </button>
+            </div>
           )}
           {props.children}
         </div>

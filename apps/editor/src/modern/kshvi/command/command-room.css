@@ -567,3 +567,19 @@
 .command-room__header button[aria-pressed='true'] {
   border-color: var(--cmd-accent, #3b8fd6);
 }
+
+.command-room__planning-return {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--cmd-room-surface, #1b2230);
+  border: 1px solid var(--cmd-room-sync-lag, #c9a227);
+  border-radius: 6px;
+}
+.command-room__planning-return p { margin: 0; }
