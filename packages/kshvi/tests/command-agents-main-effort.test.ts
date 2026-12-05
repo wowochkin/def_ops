@@ -150,6 +150,13 @@ describe('выбор основных усилий', () => {
     expect(later.threatByDirection.a).toBe(remembered * COMMAND_AGENTS.mainEffort.threatDecay);
   });
 
+  it('память угрозы ниже minThreat / 10 забывается: направление не удерживается', () => {
+    const start = chooseMainEffort([threat('a', 20), threat('b', 5)], null, AT, 'blue');
+    const faded = { ...start, threatByDirection: { a: COMMAND_AGENTS.mainEffort.minThreat / 10 } };
+    const next = chooseMainEffort([threat('a', 0), threat('b', 0)], faded, AT, 'blue');
+    expect(next.directionId).toBeNull();
+  });
+
   it('граница гистерезиса: ровно в 1,3 раза — основные усилия сохраняются, чуть выше — переносятся', () => {
     const start = chooseMainEffort([threat('a', 10), threat('b', 5)], null, AT, 'blue');
     expect(chooseMainEffort([threat('a', 10), threat('b', 10 * COMMAND_AGENTS.mainEffort.hysteresis)], start, AT, 'blue').directionId).toBe('a');

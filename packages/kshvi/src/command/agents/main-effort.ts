@@ -151,7 +151,9 @@ export function chooseMainEffort(
   const kept = previous?.directionId
     ? ranked.find(item => item.directionId === previous.directionId)
     : undefined;
-  const remembered = kept && previous ? (previous.threatByDirection[kept.directionId] ?? 0) * M.threatDecay : 0;
+  const decayed = kept && previous ? (previous.threatByDirection[kept.directionId] ?? 0) * M.threatDecay : 0;
+  // Память, опустившаяся ниже десятой доли порога, забывается, а не тянется бесконечно.
+  const remembered = decayed < M.minThreat / 10 ? 0 : decayed;
   const keptThreat = kept ? (kept.threat > 0 ? kept.threat : remembered) : 0;
   const hold = (reasons: string[]): MainEffortDecision => {
     threatByDirection[kept!.directionId] = keptThreat;

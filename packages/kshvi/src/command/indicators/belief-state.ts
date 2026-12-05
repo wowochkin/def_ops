@@ -112,6 +112,8 @@ function proxyUnits(state: OperationState, sideId: string): Readonly<Record<stri
   const out: Record<string, CommandUnit> = {};
   for (const contact of seenContacts(state, sideId)) {
     if (out[contact.unitId]) continue;
+    // Двойник своей части (РЭБ) несёт её unitId: своя часть остаётся своей.
+    if (state.units[contact.unitId]?.sideId === sideId) continue;
     out[contact.unitId] = proxyUnit(contact, enemySideId, strengthByEchelon, densityOf);
   }
   return out;
