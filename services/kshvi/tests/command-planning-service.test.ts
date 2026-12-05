@@ -332,4 +332,42 @@ describe('сервис планирования: открыть и стрелк�
     expect((await second).record.phase).toBe('PLANNING');
     expect(await firstResult).toBe(409);
   });
+
+  it('зависший COMPUTING без расчёта в процессе возвращается в PLANNING: стрелки целы, результаты очищены', async () => {
+    const { operations, store, service, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    const arrows = await arrowsFor(operations, sessionId);
+    await service.saveArrows('org', sessionId, arrows);
+    const record = (await store.get('org', sessionId))!;
+    await store.put({ ...record, phase: 'COMPUTING', results: [{ arrowId: 'v1', failed: 'x' }], summary: 'итог' });
+    const view = await service.get('org', sessionId);
+    expect(view.record).toMatchObject({ phase: 'PLANNING', results: null, summary: null, best: null });
+    expect(view.record.arrows).toHaveLength(arrows.length);
+    expect((await store.get('org', sessionId))?.phase).toBe('PLANNING');
+  });
+
+  it('сбой пуска времени при принятии: предупреждение с сеансом, принятие успешно', async () => {
+    const { service, operations, store, lifecycle, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    await service.compute('org', sessionId);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(lifecycle, 'setPace').mockRejectedValue(new Error('часы недоступны'));
+    const view = await service.accept('org', sessionId, 'v1');
+    expect(view.record.phase).toBe('CONDUCT');
+    expect((await store.get('org', sessionId))?.phase).toBe('CONDUCT');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(sessionId));
+    warn.mockRestore();
+  }, 60_000);
+
+  it('dispose снимает подписку на шаги часов; новый сервис над тем же жизненным циклом подписывается заново', async () => {
+    const { lifecycle, service } = await setup();
+    const off = vi.spyOn(lifecycle, 'onClockStep');
+    const again = new PlanningService({ exercises: {} as never, command: {} as never, lifecycle, store: new InMemoryPlanningStore() });
+    expect(off).toHaveBeenCalledTimes(1);
+    again.dispose();
+    service.dispose();
+    const listeners = (lifecycle as unknown as { stepListeners: Set<unknown> }).stepListeners;
+    expect(listeners.size).toBe(0);
+  });
 });

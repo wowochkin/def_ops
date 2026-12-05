@@ -66,9 +66,15 @@ export class PlanningService {
   private readonly starting = new Map<string, Promise<{ exerciseId: string; sessionId: string }>>();
 
   private readonly dayEnded = new Set<string>();
+  private readonly dayEnding = new Set<string>();
+  private readonly unsubscribe: () => void;
 
   constructor(private readonly options: PlanningServiceOptions) {
-    options.lifecycle.onClockStep((sessionId, state) => { void this.onStep(sessionId, state); });
+    this.unsubscribe = options.lifecycle.onClockStep((sessionId, state) => { void this.onStep(sessionId, state); });
+  }
+
+  dispose(): void {
+    this.unsubscribe();
   }
 
   /** Конец суток плана: техническая пауза и возврат в планирование; повтор на следующих шагах ничего не меняет. */
@@ -78,23 +84,30 @@ export class PlanningService {
     const deadline = Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
     if (Date.parse(state.clock.now) < deadline) return;
     const mark = `${sessionId}/${plan.acceptedAt}`;
-    if (this.dayEnded.has(mark)) return;
+    if (this.dayEnded.has(mark) || this.dayEnding.has(mark)) return;
     const context = this.options.lifecycle.sessionContext(sessionId);
     if (!context) return;
+    this.dayEnding.add(mark);
     try {
       await this.locked(context.organizationId, sessionId, async () => {
         if (this.dayEnded.has(mark)) return;
         const record = await this.options.store.get(context.organizationId, sessionId);
-        if (!record || record.phase !== 'CONDUCT') return;
-        await this.options.lifecycle.setPace(sessionId, { paused: true });
+        if (!record || record.phase !== 'CONDUCT') { this.dayEnded.add(mark); return; }
         await this.options.store.put({
           ...record, phase: 'PLANNING', dayIndex: record.dayIndex + 1, dayStartAt: state.clock.now,
           arrows: [], results: null, summary: null, best: null, acceptedArrowId: null, updatedAt: this.now().toISOString(),
         });
         this.dayEnded.add(mark);
+        try {
+          await this.options.lifecycle.setPace(sessionId, { paused: true });
+        } catch (error) {
+          console.warn(`Часы не поставлены на паузу в конце суток (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+        }
       });
     } catch (error) {
       console.warn(`Конец суток плана не обработан (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.dayEnding.delete(mark);
     }
   }
 
@@ -189,7 +202,16 @@ export class PlanningService {
   }
 
   async get(organizationId: string, sessionId: string): Promise<PlanningView> {
-    const record = await this.required(organizationId, sessionId);
+    let record = await this.required(organizationId, sessionId);
+    if (record.phase === 'COMPUTING' && !this.computing.has(`${organizationId}/${sessionId}`)) {
+      record = await this.locked(organizationId, sessionId, async () => {
+        const fresh = await this.required(organizationId, sessionId);
+        if (fresh.phase !== 'COMPUTING' || this.computing.has(`${organizationId}/${sessionId}`)) return fresh;
+        const reset: PlanningRecord = { ...fresh, phase: 'PLANNING', results: null, summary: null, best: null, updatedAt: this.now().toISOString() };
+        await this.options.store.put(reset);
+        return reset;
+      });
+    }
     return this.view(record);
   }
 
@@ -296,8 +318,12 @@ export class PlanningService {
       });
       const next: PlanningRecord = { ...record, phase: 'CONDUCT', acceptedArrowId: arrowId, updatedAt: this.now().toISOString() };
       await this.options.store.put(next);
-      const pace = await this.options.lifecycle.setPace(sessionId, { paused: false });
-      if (!pace) await this.options.lifecycle.start(sessionId, { paused: false });
+      try {
+        const pace = await this.options.lifecycle.setPace(sessionId, { paused: false });
+        if (!pace) await this.options.lifecycle.start(sessionId, { paused: false });
+      } catch (error) {
+        console.warn(`Время не запущено после принятия плана (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+      }
       return this.view(next);
     });
   }

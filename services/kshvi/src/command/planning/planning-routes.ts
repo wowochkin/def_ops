@@ -11,18 +11,23 @@ import type { PoolEvent } from './variant-pool';
 
 const base = `${KSHVI_ROUTE_PREFIX}/exercises/:exerciseId/sessions/:sessionId/planning`;
 
+const MAX_ARROWS = 4;
+const MAX_POINTS = 200;
+
 const bad = (message: string): never => { throw new HttpError(422, 'invalid_request', message); };
 const isPoint = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every(item => typeof item === 'number' && Number.isFinite(item));
 
 function parseArrows(body: unknown): StrikeArrow[] {
   const arrows = (body as { arrows?: unknown } | null)?.arrows;
   if (!Array.isArray(arrows)) return bad('Нужен список стрелок «arrows»');
+  if (arrows.length > MAX_ARROWS) return bad(`Стрелок может быть не больше ${MAX_ARROWS}`);
   return arrows.map((item: unknown) => {
     const arrow = item as { id?: unknown; label?: unknown; points?: unknown } | null;
     if (!arrow || typeof arrow.id !== 'string' || !arrow.id || typeof arrow.label !== 'string'
       || !Array.isArray(arrow.points) || !arrow.points.every(isPoint)) {
       return bad('Стрелка задаётся полями id, label и points — списком пар [долгота, широта]');
     }
+    if (arrow.points.length > MAX_POINTS) return bad(`В стрелке может быть не больше ${MAX_POINTS} точек`);
     return { id: arrow.id, label: arrow.label, points: arrow.points as [number, number][] };
   });
 }
@@ -59,14 +64,14 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
   }));
 
   router.put(`${base}/arrows`, routeHandler(async ctx => {
-    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE);
+    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE, true);
     await ownRecord(ctx, planning, participant);
     const arrows = parseArrows(await ctx.json());
     return reply(200, await planning.saveArrows(participant.organizationId, ctx.params.sessionId, arrows));
   }));
 
   router.post(`${base}/accept`, routeHandler(async ctx => {
-    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE);
+    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE, true);
     await ownRecord(ctx, planning, participant);
     const body = await ctx.json<{ arrowId?: unknown }>();
     if (typeof body?.arrowId !== 'string' || !body.arrowId) return bad('Нужно поле arrowId');
@@ -74,7 +79,7 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
   }));
 
   router.post(`${base}/compute`, routeHandler(async ctx => {
-    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE);
+    const participant = await routeParticipant(ctx, sessions, COMMAND_DECIDE, true);
     await ownRecord(ctx, planning, participant);
     const controller = new AbortController();
     let begun = false;

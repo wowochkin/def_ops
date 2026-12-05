@@ -85,6 +85,11 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+  const bare = (method: string, path: string, user: string, body?: unknown) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', Authorization: `Bearer ${logins[user]!.token}` },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
   const open = async (user = 'blue', sideId = 'blue') => {
     const response = await call('POST', '/kshvi/planning/start', user, { exerciseId: card.id, sideId });
     return { response, ...(response.status === 200 ? await response.json() as { exerciseId: string; sessionId: string } : {}) } as { response: Response; exerciseId: string; sessionId: string };
@@ -99,7 +104,7 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
       { id: 'v2', label: 'Вариант 2', points: [[lon, lat], [lon - 0.2, lat + 0.03]] },
     ];
   };
-  return { call, open, path, arrows, card, operations };
+  return { call, bare, open, path, arrows, card, operations };
 }
 
 function events(text: string): Array<{ event: string; data: any }> {
@@ -196,5 +201,29 @@ describe('маршруты планирования', () => {
     expect(signals[0]!.aborted).toBe(false);
     client.abort();
     await vi.waitFor(() => expect(signals[0]!.aborted).toBe(true));
+  });
+
+  it('изменяющие запросы без x-csrf-token отклоняются, с ним проходят; чтение без заголовка работает', async () => {
+    const { open, call, bare, path, arrows } = await setup();
+    const opened = await open();
+    const list = await arrows(opened.sessionId);
+    const refused = await bare('PUT', path(opened, '/arrows'), 'blue', { arrows: list });
+    expect(refused.status).toBe(403);
+    expect((await bare('POST', path(opened, '/compute'), 'blue')).status).toBe(403);
+    expect((await bare('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(403);
+    expect((await bare('GET', path(opened), 'blue')).status).toBe(200);
+    expect((await call('PUT', path(opened, '/arrows'), 'blue', { arrows: list })).status).toBe(200);
+  });
+
+  it('разбор стрелок: не больше 4 стрелок и 200 точек — иначе 422 по-русски', async () => {
+    const { open, call, path } = await setup();
+    const opened = await open();
+    const arrow = (id: string, count = 2) => ({ id, label: id, points: Array.from({ length: count }, (_, i) => [30 + i * 0.001, 50]) });
+    const many = await call('PUT', path(opened, '/arrows'), 'blue', { arrows: ['a', 'b', 'c', 'd', 'e'].map(id => arrow(id)) });
+    expect(many.status).toBe(422);
+    expect(JSON.stringify(await many.json())).toContain('Стрелок');
+    const long = await call('PUT', path(opened, '/arrows'), 'blue', { arrows: [arrow('a', 201)] });
+    expect(long.status).toBe(422);
+    expect(JSON.stringify(await long.json())).toContain('точек');
   });
 });

@@ -82,3 +82,51 @@ it('запись не в фазе CONDUCT конец суток не трога�
   expect(await store.get('org', 's1')).toEqual(record);
   expect(calls).not.toContain('pause:TECHNICAL_STOP');
 });
+
+it('запись переходит в PLANNING до паузы часов; сбой паузы — предупреждение с сеансом, запись уже PLANNING', async () => {
+  const { lifecycle, store, record, service, tickTo } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  let phaseAtPause: string | undefined;
+  vi.spyOn(lifecycle, 'setPace').mockImplementation(async () => {
+    phaseAtPause = (await store.get('org', 's1'))?.phase;
+    throw new Error('пауза не удалась');
+  });
+  await tickTo(HOURS);
+  expect(phaseAtPause).toBe('PLANNING');
+  expect((await store.get('org', 's1'))?.phase).toBe('PLANNING');
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('s1'));
+  warn.mockRestore();
+  service.dispose();
+});
+
+it('срок прошёл, а записи нет или она не CONDUCT: метка ставится, файл на каждом шаге не читается', async () => {
+  const { lifecycle, store, record, service, tickTo } = setup('PLANNING');
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  const get = vi.spyOn(store, 'get');
+  await tickTo(HOURS + 1);
+  await tickTo(HOURS + 2);
+  await tickTo(HOURS + 3);
+  expect(get).toHaveBeenCalledTimes(1);
+  service.dispose();
+});
+
+it('пока первое задание по метке идёт, второе не ставится в очередь', async () => {
+  const { lifecycle, store, record, service, tickTo } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  const get = vi.spyOn(store, 'get');
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  get.mockImplementationOnce(async (...args) => { await gate; return InMemoryPlanningStore.prototype.get.apply(store, args); });
+  await tickTo(HOURS);
+  await tickTo(HOURS + 1);
+  await tickTo(HOURS + 2);
+  expect(get).toHaveBeenCalledTimes(1);
+  release();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect((await store.get('org', 's1'))?.phase).toBe('PLANNING');
+  service.dispose();
+});
