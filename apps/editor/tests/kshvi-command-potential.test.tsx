@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Dashboard } from '../src/modern/kshvi/command/indicators/Dashboard';
 import { PotentialTile } from '../src/modern/kshvi/command/indicators/PotentialTile';
 import type { CommandPotential } from '../src/modern/kshvi/kshvi-api';
 
@@ -47,7 +50,7 @@ describe('плитка боевого потенциала на «Сводке»
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     fireEvent.click(view.getByRole('button', { name: /Боевой потенциал/ }));
     const dialog = view.getByRole('dialog');
-    expect(dialog.textContent).toContain('Вся сторона');
+    expect(dialog.textContent).not.toContain('Вся сторона');
     expect(view.getByRole('table', { name: 'Развёртка боевого потенциала' })).toBeTruthy();
     expect(dialog.textContent).toContain('Танки');
     expect(dialog.textContent).toMatch(/Боевые части: 2/);
@@ -71,5 +74,53 @@ describe('плитка боевого потенциала на «Сводке»
     const view = render(<PotentialTile load={async () => { throw new Error('x'); }} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(view.queryByTestId('potential-tile')).toBeNull();
+  });
+
+  it('пока вкладка скрыта, опроса нет; при возврате — сразу', async () => {
+    const load = vi.fn(async () => potential());
+    render(<PotentialTile load={load} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(load).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('переключатель группы есть только при принятом плане и меняет таблицу', async () => {
+    const strike = { ...own, rows: [{ ...own.rows[0]!, ready: 10, contribution: 10 }], total: 12 };
+    const withGroups = potential({ groups: { strike, secondEchelon: { ...own, total: 5 } } });
+    const view = render(<PotentialTile load={async () => withGroups} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    fireEvent.click(view.getByRole('button', { name: /Боевой потенциал/ }));
+    fireEvent.click(view.getByRole('button', { name: 'Ударная группировка' }));
+    expect(view.getByRole('table').textContent).toContain('12,0');
+    expect(view.getByRole('button', { name: 'Второй эшелон' })).toBeTruthy();
+    cleanup();
+    const plain = render(<PotentialTile load={async () => potential()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    fireEvent.click(plain.getByRole('button', { name: /Боевой потенциал/ }));
+    expect(plain.queryByRole('button', { name: 'Ударная группировка' })).toBeNull();
+  });
+});
+
+describe('сетка «Сводки»', () => {
+  afterEach(() => cleanup());
+  const css = readFileSync(resolve(__dirname, '../src/modern/kshvi/command/indicators/indicators.css'), 'utf8');
+
+  it('с плиткой потенциала — пять столбцов, плитка на три ряда в первом; без неё сетка прежняя', async () => {
+    const withTile = render(<Dashboard views={[]} history={null} onOpen={() => undefined} loadPotential={async () => potential()} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(withTile.getByTestId('indicator-dashboard').getAttribute('data-with-potential')).toBe('true');
+    expect(withTile.getByTestId('potential-tile').getAttribute('data-span-rows')).toBe('3');
+    expect(css).toMatch(/\.ind-dash\[data-with-potential\]\s*\{\s*grid-template-columns:\s*repeat\(5,\s*1fr\)/);
+    expect(css).toMatch(/data-with-potential\] > \.ind-potential\s*\{\s*grid-column:\s*1;\s*grid-row:\s*1 \/ span 3/);
+    expect(css).not.toMatch(/data-with-potential\][^}]*grid-template-rows/);
+    cleanup();
+    const without = render(<Dashboard views={[]} history={null} onOpen={() => undefined} />);
+    expect(without.getByTestId('indicator-dashboard').hasAttribute('data-with-potential')).toBe(false);
+    expect(without.queryByTestId('potential-tile')).toBeNull();
+    expect(css).toMatch(/\.ind-dash\s*\{[^}]*repeat\(4, 1fr\)[^}]*repeat\(3, 1fr\)/);
   });
 });

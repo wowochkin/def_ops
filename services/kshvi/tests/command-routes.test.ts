@@ -23,14 +23,15 @@ async function setup(commandMode: 'TEAM_VS_COMPUTER' | 'TEAM_VS_TEAM' | null = '
     await sessions.selectRole(login.token, `role-${user}`);
     tokens[user] = login.token;
   }
-  const command = new CommandSessionService({ source: { load: async () => ({ commandMode, draft: fixtureDraft() }) }, operations: new InMemoryCommandOperationStore() });
+  const operations = new InMemoryCommandOperationStore();
+  const command = new CommandSessionService({ source: { load: async () => ({ commandMode, draft: fixtureDraft() }) }, operations });
   const router = new Router();
   registerCommandRoutes(router, { sessions, command });
   const service = createService({ name: 'kshvi-command-test', version: '0', port: 0, router });
   services.push(service);
   const port = await service.listen();
   const get = (path: string, user?: string) => fetch(`http://127.0.0.1:${port}${base}${path}`, { headers: user ? { Authorization: `Bearer ${tokens[user]}` } : {} });
-  return { command, get };
+  return { command, get, operations };
 }
 async function frames(reader: ReadableStreamDefaultReader<Uint8Array>, count: number): Promise<string[]> {
   const decoder = new TextDecoder(); let buffer = ''; const out: string[] = [];
@@ -70,6 +71,21 @@ describe('проекция по HTTP', () => {
     expect((await get('/potential?side=blue', 'red')).status).toBe(403);
     expect((await get('/potential?side=red', 'none')).status).toBe(403);
     expect((await get('/potential?side=red')).status).toBe(401);
+  });
+  it('потенциал: группы ударная и второй эшелон — только при принятом плане своей стороны', async () => {
+    const { get, operations } = await setup();
+    expect((await (await get('/potential?side=red', 'red')).json()).groups).toBeUndefined();
+    const state = (await operations.load('org', SESSION))!;
+    const ids = Object.values(state.units).filter(unit => unit.sideId === 'red').map(unit => unit.id);
+    const formation = { arrowId: 'a', sideId: 'red', dayTaskLine: [], objectiveId: null, strikeGroup: ids.slice(0, 1), secondEchelon: ids.slice(1, 2), pinning: [], reserve: [], artillery: [], air: [], strip: [], potential: { strike: 0, secondEchelon: 0, reserve: 0, pinning: 0 }, issues: [] };
+    const plan = { sideId: 'red', arrow: { id: 'a', label: 'В', points: [[30.0, 50.0], [30.2, 50.0]] }, formation, acceptedAt: state.clock.now, assaultAt: state.clock.now, phase: 'PREPARATION', issuedDecisionIds: [] };
+    await operations.save('org', SESSION, { ...state, strikePlan: plan as never }, state.journal.length);
+    const body = await (await get('/potential?side=red', 'red')).json();
+    expect(body.groups.strike.total).toBeGreaterThan(0);
+    expect(body.groups.secondEchelon.total).toBeGreaterThan(0);
+    expect(body.groups.strike.total).toBeLessThan(body.own.total);
+    const other = await (await get('/potential?side=blue', 'blue')).json();
+    expect(other.groups).toBeUndefined();
   });
   it('против компьютера первая проекция берёт сторону из запроса и не отдаёт сторону агента', async () => {
     const { get } = await setup();

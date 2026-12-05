@@ -9,14 +9,18 @@ const CLASS_LABELS: Readonly<Record<keyof CommandPotential['enemy']['byClass'], 
   COMBAT: 'Боевые части', SUPPLY: 'Тыловые части', COMMAND_POST: 'Пункты управления', UNKNOWN: 'Класс не определён',
 };
 
+type GroupId = 'SIDE' | 'STRIKE' | 'ECHELON';
+const GROUP_LABELS: Readonly<Record<GroupId, string>> = { SIDE: 'Вся сторона', STRIKE: 'Ударная группировка', ECHELON: 'Второй эшелон' };
+
 const ru = (value: number, digits = 1): string => value.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Опрос раз в 10 с, пока плитка на экране; ошибка не затирает последнее значение. */
+/** Опрос раз в 10 с, пока плитка на экране и вкладка браузера видна; ошибка не затирает последнее значение. */
 function usePotential(load: (signal: AbortSignal) => Promise<CommandPotential | null>): CommandPotential | null {
   const [state, setState] = useState<CommandPotential | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
     const once = (): void => {
+      if (document.hidden) return;
       controller.current?.abort();
       const own = new AbortController();
       controller.current = own;
@@ -27,7 +31,8 @@ function usePotential(load: (signal: AbortSignal) => Promise<CommandPotential | 
     };
     once();
     const timer = window.setInterval(once, POLL_MS);
-    return () => { window.clearInterval(timer); controller.current?.abort(); };
+    document.addEventListener('visibilitychange', once);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', once); controller.current?.abort(); };
   }, [load]);
   return state;
 }
@@ -35,8 +40,10 @@ function usePotential(load: (signal: AbortSignal) => Promise<CommandPotential | 
 export function PotentialTile(props: Readonly<{ load(signal: AbortSignal): Promise<CommandPotential | null> }>): JSX.Element | null {
   const data = usePotential(props.load);
   const [open, setOpen] = useState(false);
+  const [group, setGroup] = useState<GroupId>('SIDE');
   if (!data) return null;
-  const { own, enemy, ratio } = data;
+  const { own, enemy, ratio, groups } = data;
+  const shown = group === 'STRIKE' && groups ? groups.strike : group === 'ECHELON' && groups ? groups.secondEchelon : own;
   const known = enemy.units > 0;
   const scale = Math.max(own.total, enemy.potential.high, 1);
   const pct = (value: number): string => `${Math.min(100, Math.round(value / scale * 100))}%`;
@@ -47,9 +54,10 @@ export function PotentialTile(props: Readonly<{ load(signal: AbortSignal): Promi
         className="ind-dash-tile ind-potential"
         data-testid="potential-tile"
         data-tile="POTENTIAL"
+        data-span-rows="3"
         style={{ ['--tile-color' as string]: '#4f8fe8' }}
         aria-label="Боевой потенциал: открыть развёртку"
-        onClick={() => setOpen(true)}
+        onClick={() => { setGroup('SIDE'); setOpen(true); }}
       >
         <header className="ind-dash-tile__head"><h2>Боевой потенциал</h2></header>
         <div>Свои <b>{ru(own.total)}</b></div>
@@ -64,7 +72,7 @@ export function PotentialTile(props: Readonly<{ load(signal: AbortSignal): Promi
           <div>Противник: <b>сведений нет</b></div>
         )}
         {ratio !== null && known && <div>На направлении удара: <b>{ru(ratio)} : 1</b></div>}
-        <footer className="ind-dash-tile__foot"><span className="ind-dash-tile__more">развёртка →</span></footer>
+        <footer className="ind-dash-tile__foot"><span className="ind-dash-tile__more">Развёртка →</span></footer>
       </button>
       {open && (
         <AccessibleCommandDialog
@@ -76,10 +84,14 @@ export function PotentialTile(props: Readonly<{ load(signal: AbortSignal): Promi
           onConfirm={() => setOpen(false)}
           onCancel={() => setOpen(false)}
         >
-          <div className="ind-potential__groups" role="group" aria-label="Группа">
-            <button type="button" aria-pressed="true">Вся сторона</button>
-          </div>
-          <PotentialBreakdown start={null} end={own} moment="end" single />
+          {groups && (
+            <div className="ind-potential__groups" role="group" aria-label="Группа">
+              {(Object.keys(GROUP_LABELS) as GroupId[]).map(id => (
+                <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}>{GROUP_LABELS[id]}</button>
+              ))}
+            </div>
+          )}
+          <PotentialBreakdown start={null} end={shown} moment="end" single />
           <section className="ind-potential__enemy" aria-label="Противник по оценке разведки">
             <h3>Противник по оценке разведки</h3>
             {known ? (

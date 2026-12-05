@@ -1,5 +1,5 @@
 import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
-import { assessIntent, estimateEnemy, sheetForSide, sidePotentialBreakdown, type SideProjection } from '@def-ops/kshvi/command';
+import { assessIntent, estimateEnemy, groupPotential, sheetForSide, sidePotentialBreakdown, type SideProjection } from '@def-ops/kshvi/command';
 import { authorize, type ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
 import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
@@ -107,9 +107,16 @@ export function registerCommandRoutes(router: Router, options: {
     const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
     authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
     const { state, sideId } = opened;
+    // Группы развёртки — только у стороны с принятым планом: ударная группировка и второй эшелон из состава плана.
+    const plan = state.strikePlan?.sideId === sideId ? state.strikePlan : null;
+    const alive = (ids: readonly string[]) => ids.filter(id => (state.units[id]?.personnel.strength ?? 0) > 0);
     return reply(200, {
       sideId,
       own: sidePotentialBreakdown(state, sideId),
+      ...(plan ? { groups: {
+        strike: groupPotential(alive(plan.formation.strikeGroup), state),
+        secondEchelon: groupPotential(alive(plan.formation.secondEchelon), state),
+      } } : {}),
       enemy: estimateEnemy(state, sideId),
       // Соотношение на направлении — только у стороны с принятым планом.
       ratio: assessIntent(state, sideId)?.ratio.now ?? null,

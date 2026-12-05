@@ -284,6 +284,8 @@ export type PlanningRecord = Readonly<{
 /** Потенциал стороны в проведении: своя развёртка, оценка противника по разведке, соотношение на направлении принятого плана. */
 export type CommandPotential = Readonly<{
   sideId: string; own: PotentialBreakdown; enemy: EnemyEstimateResult; ratio: number | null;
+  /** Есть только у стороны с принятым планом удара. */
+  groups?: Readonly<{ strike: PotentialBreakdown; secondEchelon: PotentialBreakdown }>;
 }>;
 export type PlanningView = Readonly<{
   record: PlanningRecord;
