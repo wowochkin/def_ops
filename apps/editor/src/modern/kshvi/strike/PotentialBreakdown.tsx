@@ -82,7 +82,7 @@ export function PotentialBreakdown(props: Readonly<{
       {steps.map((s) => <tr key={s.key}>
         <td>× {s.label}</td><td /><td>×{num(s.value, 2)}</td><td>{num(s.running)}</td>
       </tr>)}
-      {Math.abs(gap) > 0.05 && poolsSum === 0 && <tr><td>Усреднение поправок по частям</td><td /><td /><td>{num(gap)}</td></tr>}
+      {Math.abs(gap) > 0.05 && <tr title="Поправки применяются к каждой части отдельно, в строках выше — средневзвешенные"><td>Поправки по частям сверх средневзвешенных</td><td /><td /><td>{gap > 0 ? '+' : '−'}{num(Math.abs(gap))}</td></tr>}
       {poolsSum > 0 && <tr><td>+ запасы стороны (без поправок)</td><td /><td /><td>{num(poolsSum)}</td></tr>}
       <tr><th scope="row">Боевой потенциал</th><td /><td /><td><strong>{num(shown.total)}</strong></td></tr>
     </tbody>

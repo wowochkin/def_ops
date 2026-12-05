@@ -204,3 +204,20 @@ it('экран 1: принято, но переход не удался — по
   await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(2));
   expect(planningAccept).toHaveBeenCalledTimes(1);
 });
+
+it('развёртка по стороне с запасами сходится с итогом: остаток поправок по частям показан строкой', () => {
+  const side = {
+    rows: [
+      { typeId: 't72', title: 'Т-72', weaponClass: 'TANK' as const, ready: 100, coefficient: 1, contribution: 100 },
+      { typeId: 'pool:uav', title: 'Беспилотники стороны', weaponClass: 'UAV' as const, ready: 40, coefficient: 0.5, contribution: 20 },
+    ],
+    personnel: { strength: 12500, coefficientPer1000: 0.8, contribution: 10 },
+    base: 110,
+    corrections: { morale: 0.9, supply: 1, comms: 1, fatigue: 1 },
+    total: 125,
+  };
+  render(<PotentialBreakdown start={side} end={side} moment="start" />);
+  const row = screen.getByText('Поправки по частям сверх средневзвешенных').closest('tr')!;
+  expect(row.textContent).toContain('+6,0');
+  expect(screen.getByText('+ запасы стороны (без поправок)').closest('tr')!.textContent).toContain('20,0');
+});
