@@ -1,4 +1,5 @@
 import type { CommandUnit, Contact, OperationState } from '../operation/types';
+import { sidePotential } from '../potential/potential';
 
 export type IndicatorComputeInput = Readonly<{
   state: OperationState;
@@ -142,5 +143,16 @@ export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer
   'intel.contactConfidence': {
     unit: '%',
     compute: ({ contacts }) => contactConfidence(contacts),
+  },
+  'potential.total': {
+    unit: 'усл. ед.',
+    compute: ({ state, sideId }) => sidePotential(state, sideId),
+  },
+  'potential.share': {
+    unit: '%',
+    compute: ({ state, sideId }) => {
+      const start = state.potentialStart?.[sideId];
+      return start && start > 0 ? (sidePotential(state, sideId) / start) * 100 : null;
+    },
   },
 };

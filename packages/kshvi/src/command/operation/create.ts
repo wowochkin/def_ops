@@ -8,6 +8,7 @@ import type { MapGeometry } from '../../scenario/initial-map';
 import type { PreparationDraft } from '../../scenario/preparation-draft';
 import { reconcileSectionsInner } from '../decisions/sections-system';
 import { buildWeaponCatalog } from '../potential/catalog';
+import { sidePotential } from '../potential/potential';
 import { seedOperationFlow } from '../time/flow-state';
 import { buildFirstFrame } from './first-frame';
 import type { CommandUnit, Contact, LonLat, OperationState, OperationWeather, TerrainZone } from './types';
@@ -193,5 +194,9 @@ export function createOperation(input: Readonly<{
     weather: snapshotWeather,
   }) as OperationState;
   const withMorale = seedOperationMorale(withModern, draft.forces);
-  return seedAgentControl(withMorale, playerSideId);
+  const seeded = seedAgentControl(withMorale, playerSideId);
+  return {
+    ...seeded,
+    potentialStart: Object.fromEntries(scenario.sides.map(side => [side.sideId, sidePotential(seeded, side.sideId)])),
+  };
 }

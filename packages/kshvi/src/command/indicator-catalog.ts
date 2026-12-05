@@ -13,7 +13,8 @@ export type CommandIndicatorGroup =
   | 'Морально-психологическое состояние'
   | 'Противник по своим сведениям'
   | 'Погода и местность'
-  | 'Нагрузка штаба';
+  | 'Нагрузка штаба'
+  | 'Боевой потенциал';
 
 export type CommandIndicator = Readonly<{
   id: string;
@@ -110,4 +111,6 @@ export const COMMAND_INDICATORS: readonly CommandIndicator[] = [
   { id: 'staff.decisions_pending', group: 'Нагрузка штаба', title: 'Решения в очереди', unit: 'ед.' },
   { id: 'staff.tasks_active', group: 'Нагрузка штаба', title: 'Поручения штаба в работе', unit: 'ед.' },
   { id: 'staff.briefings', group: 'Нагрузка штаба', title: 'Запланированные доклады', unit: 'ед.' },
+  { id: 'potential.total', group: 'Боевой потенциал', title: 'Боевой потенциал стороны', unit: 'усл. ед.' },
+  { id: 'potential.share', group: 'Боевой потенциал', title: 'Сохранённый боевой потенциал', unit: '%' },
 ];

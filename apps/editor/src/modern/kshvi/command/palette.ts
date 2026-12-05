@@ -120,6 +120,7 @@ export const COMMAND_NEUTRAL = {
     '#D63031',
     '#74B9FF',
     '#636E72',
+    '#F1C40F',
   ],
   area: ['#B388FF', '#2EE6C5', '#FFA040', '#C6E84A', '#FF7EB6', '#5DE0FF', '#D8B98A', '#FFE14D'],
 } as const;

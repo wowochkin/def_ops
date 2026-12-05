@@ -117,6 +117,8 @@ export type OperationState = Readonly<{
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;
   modernWar?: ModernWarState;
+  /** Боевой потенциал каждой стороны на старте операции, sideId → усл. ед. */
+  potentialStart?: Readonly<Record<string, number>>;
   morale?: CommandMoraleState;
   sideControl?: Readonly<Record<string, SideController>>;
   agents?: Readonly<Record<string, AgentSideMemory>>;
