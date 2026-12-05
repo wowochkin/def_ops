@@ -3,6 +3,7 @@ import { expectedLeadMinutes } from '../decisions/delivery';
 import { centroid, geometryPoints } from '../decisions/geo';
 import { STANDING_DECISION_USER, type AssembledDecision } from '../decisions/types';
 import { MODERN_WAR } from '../modern-war/coefficients';
+import { COMMAND_MORALE } from '../morale/coefficients';
 import { distanceKm } from '../operation/geo';
 import type { SideProjection } from '../operation/projection';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
@@ -20,6 +21,7 @@ import type { PlannedDecision, ScoredTarget } from './types';
 const FIRES = PLANNING.fires;
 const FORMATION = PLANNING.formation;
 const REACH_KM = MODERN_WAR.fires.artilleryReachKm;
+const REFUSAL_MORALE = COMMAND_MORALE.refusal.threshold;
 const KM_PER_DEG = 111.195;
 // Районы, перекрытые меньше чем на столько, касаются: квадраты строятся на сфере, края сдвинуты на сантиметры.
 const OVERLAP_TOLERANCE_KM = 0.05;
@@ -104,7 +106,8 @@ function overlapsArea(centre: LonLat, sideKm: number, points: readonly LonLat[],
 /**
  * Командир ведёт принятый план удара: выдвигает артиллерию на дальность огня сменой огневых позиций в области
  * «Огонь», ведёт огневую подготовку по позициям в полосе, выдаёт атаку так, чтобы она началась в срок, после её
- * начала переносит огонь в глубину, вводит второй эшелон.
+ * начала переносит огонь в глубину, вводит второй эшелон. Атаку и ввод эшелона, сорванные отказом по МПС,
+ * перевыдаёт оставшимися частями. Части с МПС ниже порога отказа в решения плана не входят.
  * Решает только по сведениям стороны (проекция); решения направлений выдаются по одному на секцию,
  * чтобы новое решение не оборвало прежнее решение плана.
  */
@@ -153,12 +156,25 @@ export function planStrikeCycle(
   const unitsOf = (ids: readonly string[]): CommandUnit[] => ids
     .map(id => own.get(id))
     .filter((unit): unit is CommandUnit => unit !== undefined && unit.personnel.strength > 0);
+  // Часть с МПС ниже порога отказа сорвала бы решение отказом.
+  const refuses = (unit: CommandUnit): boolean => unit.morale !== null && unit.morale < REFUSAL_MORALE;
   // Часть свободна, если её решение постоянное или уже не держит её (отменено, завершено).
   const free = (unit: CommandUnit): boolean => {
-    if (busy.has(unit.id) || held.has(unit.id) || unit.comms === 'LOST') return false;
+    if (busy.has(unit.id) || held.has(unit.id) || unit.comms === 'LOST' || refuses(unit)) return false;
     const active = unit.activeDecisionId === null ? undefined : state.decisions[unit.activeDecisionId];
     return active === undefined || active.assembledBy.userId === STANDING_DECISION_USER || !HOLDING.has(active.status);
   };
+
+  // Цикл выдачи решения плана — из его идентификатора (nextId); перевыдача сорванного — не раньше retryCycles циклов.
+  const idPrefix = `agent-strike-${sideId}-`;
+  const retryDue = (row: AssembledDecision): boolean => {
+    const issuedCycle = row.id.startsWith(idPrefix) ? Number(row.id.slice(idPrefix.length).split('-')[0]) : NaN;
+    return !Number.isFinite(issuedCycle) || cycleIndex - issuedCycle >= FORMATION.retryCycles;
+  };
+  const refusedByMorale = (row: AssembledDecision | undefined): row is AssembledDecision =>
+    row?.status === 'FAILED' && row.failure?.code === 'MORALE_REFUSAL';
+  const lowMoraleText = (units: readonly CommandUnit[]): string =>
+    `${units.map(unit => unit.name).join(', ')}: МПС ниже порога отказа ${REFUSAL_MORALE} %`;
 
   const finished = (text: string): StrikeCycle =>
     ({ decisions: [], planAfter: { ...plan, phase: 'DONE' }, reasons: [text], skipped: [], note: text });
@@ -207,8 +223,11 @@ export function planStrikeCycle(
   const lineTaken = phase !== 'PREPARATION' && leadKm >= alongLine - FORMATION.dayTaskReachedKm;
   // Рубеж взят — дальше развивает успех второй эшелон; план выполнен, когда его приказ исполнен — эшелон
   // вышел в район конца стрелки (положение частей не годится: часть эшелона могла стоять там с начала).
+  // Сорванное отказом по МПС перевыдаётся оставшимися частями, пока такие есть.
+  const echelonRetry = refusedByMorale(echelonOrder) && echelonUnits.some(free);
+  const attackRetry = refusedByMorale(attack) && strikeUnits.some(free);
   if (echelonOrder) {
-    if (echelonOrder.status === 'FAILED') return finished('Ввод второго эшелона сорван — план удара завершён');
+    if (echelonOrder.status === 'FAILED' && !echelonRetry) return finished('Ввод второго эшелона сорван — план удара завершён');
     if (echelonOrder.status === 'DONE') return finished('Второй эшелон вышел к концу стрелки: план удара выполнен');
     if (echelonUnits.length === 0) return finished('Второй эшелон потерян — план удара завершён');
   } else if (lineTaken && echelonUnits.length === 0) {
@@ -221,7 +240,7 @@ export function planStrikeCycle(
     } else if (leadKm >= alongLine - FORMATION.echelonTriggerKm) {
       phase = 'EXPLOITATION';
       echelonCause = `передовая часть ближе ${FORMATION.echelonTriggerKm} км к рубежу задачи дня`;
-    } else if (attack && (attack.status === 'DONE' || attack.status === 'FAILED')) {
+    } else if (attack && (attack.status === 'DONE' || (attack.status === 'FAILED' && !attackRetry))) {
       phase = 'EXPLOITATION';
       echelonCause = attack.status === 'DONE' ? 'атака ударной группировки завершена' : 'атака ударной группировки сорвана';
     }
@@ -237,15 +256,19 @@ export function planStrikeCycle(
 
   // Второй эшелон — за рубеж, в район конца стрелки, когда секция свободна от атаки ударной группировки;
   // его секция идёт раньше выдвижения артиллерии.
-  if (phase === 'EXPLOITATION' && !echelonOrder && echelonUnits.length > 0) {
+  if (phase === 'EXPLOITATION' && (!echelonOrder || echelonRetry) && echelonUnits.length > 0) {
     const units = echelonUnits.filter(free);
     const sectionId = units.length > 0 ? openSectionForArea(view, 'DIRECTIONS', units[0]!.directionId) : null;
-    if (units.length === 0) skip('Второй эшелон не введён: нет свободных частей со связью');
+    const low = echelonUnits.filter(refuses);
+    if (low.length > 0) skip(`Второй эшелон без частей ${lowMoraleText(low)}`);
+    if (units.length === 0) skip('Второй эшелон не введён: нет свободных частей со связью и МПС не ниже порога отказа');
     else if (!sectionId) skip('Второй эшелон не введён: нет открытой секции');
     else if (planSections.get(sectionId) === 'attack') skip('Второй эшелон ждёт: секция занята атакой');
     else if (planSections.has(sectionId) || foreignHolding(sectionId)) skip('Второй эшелон ждёт: в секции идёт другое решение');
     else if (rejected.has(`STRIKE_ECHELON:${arrow.id}`)) skip('Второй эшелон не введён: отклонено в прошлом цикле');
-    else {
+    else if (echelonRetry && !retryDue(echelonOrder!)) {
+      skip(`Ввод второго эшелона сорван — ${echelonOrder!.failure!.text ?? 'отказ по МПС'}; перевыдача оставшимися частями — не раньше чем через ${FORMATION.retryCycles} цикла после прежней`);
+    } else {
       const command = assembleAgentCommand(view, {
         id: nextId(),
         slot: 'STRIKE_ECHELON',
@@ -259,7 +282,9 @@ export function planStrikeCycle(
       });
       if (!command) skip('Второй эшелон не введён: нет открытой секции');
       else {
-        const text = `Второй эшелон (${partsText(units.length)}) вводится: ${echelonCause}`;
+        const text = echelonRetry
+          ? `Ввод второго эшелона перевыдан оставшимися частями (${partsText(units.length)}): прежний сорван — ${echelonOrder!.failure!.text ?? 'отказ по МПС'}`
+          : `Второй эшелон (${partsText(units.length)}) вводится: ${echelonCause}`;
         push('STRIKE_ECHELON', command, arrow.id, text);
         reasons.push(text);
       }
@@ -298,7 +323,7 @@ export function planStrikeCycle(
   // Огонь есть кому вести — орудием, которое достаёт до цели и не идёт: идущее орудие стреляет только по прибытии.
   const supportReady = guns.some(unit => free(unit) && (unit.stocks.ammoSalvos ?? 0) >= 1 && inReach(unit));
   // Атака выдаётся за ожидаемую задержку доставки и исполнения до assaultAt, чтобы начаться к нему.
-  const attackPending = (phase === 'PREPARATION' || phase === 'ASSAULT') && !attack;
+  const attackPending = (phase === 'PREPARATION' || phase === 'ASSAULT') && (!attack || attackRetry);
   const attackers = attackPending ? strikeUnits.filter(free) : [];
   const attackSectionId = attackers.length > 0 ? openSectionForArea(view, 'DIRECTIONS', attackers[0]!.directionId) : null;
   const attackLeadMs = expectedLeadMinutes(state, attackers.map(unit => unit.id)) * 60_000;
@@ -436,7 +461,10 @@ export function planStrikeCycle(
     const sectionId = attackSectionId;
     const leadMs = attackLeadMs;
     const dueMs = attackDueMs;
-    if (attackers.length === 0) skip('Атака не выдана: нет свободных частей ударной группировки со связью');
+    const low = strikeUnits.filter(refuses);
+    if (low.length > 0) skip(`Атака без частей ${lowMoraleText(low)}`);
+    const failure = attackRetry ? attack!.failure!.text ?? 'отказ по МПС' : null;
+    if (attackers.length === 0) skip('Атака не выдана: нет свободных частей ударной группировки со связью и МПС не ниже порога отказа');
     else if (!sectionId) skip('Атака не выдана: нет открытой секции');
     else if (nowMs < dueMs) {
       reasons.push(`Атака будет выдана в ${clockText(new Date(dueMs).toISOString())}, чтобы начаться в ${clockText(plan.assaultAt)}`);
@@ -444,7 +472,9 @@ export function planStrikeCycle(
       skip('Атака ждёт: артиллерия выдвигается на дальность огня');
     } else if (planSections.has(sectionId)) skip('Атака ждёт: в секции идёт другое решение плана');
     else if (rejected.has(`STRIKE_ADVANCE:${arrow.id}`)) skip('Атака не выдана: отклонена в прошлом цикле');
-    else {
+    else if (attackRetry && !retryDue(attack!)) {
+      skip(`Атака сорвана — ${failure}; перевыдача оставшимися частями — не раньше чем через ${FORMATION.retryCycles} цикла после прежней`);
+    } else {
       const command = assembleAgentCommand(view, {
         id: nextId(),
         slot: 'STRIKE_ADVANCE',
@@ -460,7 +490,9 @@ export function planStrikeCycle(
       if (!command) skip('Атака не выдана: нет открытой секции');
       else {
         const startsAt = new Date(Math.max(Date.parse(plan.assaultAt), nowMs + leadMs)).toISOString();
-        const text = `Ударная группировка (${partsText(attackers.length)}) выходит в атаку в ${clockText(startsAt)}`;
+        const text = attackRetry
+          ? `Атака перевыдана оставшимися частями (${partsText(attackers.length)}): прежняя сорвана — ${failure}`
+          : `Ударная группировка (${partsText(attackers.length)}) выходит в атаку в ${clockText(startsAt)}`;
         push('STRIKE_ADVANCE', command, arrow.id, text);
         reasons.push(text);
       }

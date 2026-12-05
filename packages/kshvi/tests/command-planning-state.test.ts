@@ -3,7 +3,7 @@ import { planAgentCycle, type AgentPosture, type OperationState } from '../src/c
 import type { StrikePlan } from '../src/command/planning';
 import type { InitialSituationMap, MapMarker } from '../src/scenario/initial-map';
 import { agentOperation } from './helpers/command-agents-fixture';
-import { testUnit } from './helpers/command-morale-fixture';
+import { testDecision, testUnit } from './helpers/command-morale-fixture';
 import { fixtureOperation, runSystem, withUnit } from './helpers/command-operation-fixture';
 
 const posture: AgentPosture = {
@@ -64,6 +64,40 @@ describe('план удара в состоянии операции', () => {
 
   it('план удара завершён — сторона снова получает приказы по листу', () => {
     expect(taskIds({ ...withTask(), strikePlan: { ...plan('red'), phase: 'DONE' } }).length).toBeGreaterThan(0);
+  });
+
+  it('приказ листа, вытесненный решением плана в своей секции, этапом не считается: после плана — та же задача, не развитие', () => {
+    const NORTH = 'ref-dir-red-north';
+    const base = withTask();
+    const T0 = '2000-01-01T00:10:00.000Z';
+    const dispatch = (at: string) => ({
+      sentAt: at, deliverAt: at, deliveredAt: at, deliveredUnitIds: ['r1'], distortedUnitIds: [],
+      executingSince: at, resourceSpent: null, baselineCasualties: null,
+    });
+    const sheetOrder = testDecision({
+      id: `agent-task-red-${NORTH}-1`, sideId: 'red', unitIds: ['r1'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'DONE', startAt: T0, dispatch: dispatch(T0),
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const planAttack = testDecision({
+      id: 'agent-strike-red-3-0', sideId: 'red', unitIds: ['r-x'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'DONE', startAt: '2000-01-01T00:40:00.000Z', dispatch: dispatch('2000-01-01T01:00:00.000Z'),
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const reasonsOf = (state: OperationState) => planAgentCycle(state, 'red', posture).decisions
+      .filter(d => d.command.draft.id?.startsWith('agent-task-')).flatMap(d => d.reasons);
+    const done = { ...plan('red'), phase: 'DONE' as const, issuedDecisionIds: [planAttack.id] };
+    const displaced = { ...base, decisions: { ...base.decisions, [sheetOrder.id]: sheetOrder, [planAttack.id]: planAttack }, strikePlan: done };
+    expect(reasonsOf(displaced).join(' ')).toContain('Боевые задачи по листу');
+    expect(reasonsOf(displaced).join(' ')).not.toContain('Развитие наступления');
+
+    // Приказ выполнен до начала решения плана в секции — этап пройден, как прежде.
+    const reached = { ...displaced, decisions: { ...displaced.decisions, [sheetOrder.id]: { ...sheetOrder, startAt: '1999-12-31T22:00:00.000Z' } } };
+    const earlyPlan = { ...reached, decisions: { ...reached.decisions, [planAttack.id]: { ...planAttack, dispatch: dispatch('1999-12-31T21:00:00.000Z') } } };
+    expect(reasonsOf(earlyPlan).join(' ')).toContain('Развитие наступления на 20 км');
+    // Без плана удара — как прежде.
+    const noPlan = { ...base, decisions: { ...base.decisions, [sheetOrder.id]: sheetOrder } };
+    expect(reasonsOf(noPlan).join(' ')).toContain('Развитие наступления на 20 км');
   });
 
   it('артиллерия в 20 км от противника не теряет залпы за час без огневых приказов', () => {

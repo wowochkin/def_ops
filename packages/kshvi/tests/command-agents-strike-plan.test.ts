@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COMMAND_MORALE,
   OPERATION_FACT_APPLIERS,
   PLANNING,
   advanceOperation,
@@ -13,6 +14,7 @@ import {
   replayOperation,
   type AgentCyclePlan,
   type AgentPosture,
+  type AssembledDecision,
   type CommandUnit,
   type Contact,
   type OperationState,
@@ -656,6 +658,79 @@ describe('ведение плана удара: атака и развитие',
     const deep = ofAction(median.decisions, 'artillery-fire-area')
       .map(row => [C3, C7, C10, C12].find(c => distanceKm(firePoint(row), c.position) < 0.05)?.id);
     expect(deep).toEqual(['c-b-12']);
+  });
+
+  const REFUSAL = 'Отказ от выполнения задачи из-за МПС: «r-s1» 10 % (порог 15 %)';
+  const agentDecision = (over: Partial<AssembledDecision> & Pick<AssembledDecision, 'id' | 'unitIds'>): AssembledDecision => testDecision({
+    sideId: 'red', status: 'FAILED', startAt: ASSAULT_AT, assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' }, ...over,
+  });
+  const atCycle = (state: OperationState, cycleIndex: number) => planStrikeCycle(state, 'red', projectSide(state, 'red'), { cycleIndex });
+
+  it('(к) части с МПС ниже порога отказа в атаку не идут; причина записана', () => {
+    const low = { ...STRIKE[1]!, morale: 10 };
+    const result = strike(setup({ units: [STRIKE[0]!, low, ECHELON, ...GUNS], now: ASSAULT_AT }));
+    const [attack] = ofAction(result.decisions, 'attack');
+    expect(attack!.command.draft.unitIds).toEqual(['r-s1']);
+    expect(result.reasons.join(' ')).toContain(`МПС ниже порога отказа ${COMMAND_MORALE.refusal.threshold} %`);
+  });
+
+  it('(к) атака сорвана отказом по МПС — перевыдаётся оставшимися частями не чаще раза в два цикла; причина записана', () => {
+    const units = [{ ...ADVANCED[0]!, morale: 10 }, ADVANCED[1]!, ECHELON, ...GUNS];
+    const failed = agentDecision({
+      id: 'agent-strike-red-5-0', unitIds: ['r-s1', 'r-s2'], sectionId: `sec:red:dir:${NORTH}`, actionTypeId: 'attack',
+      failure: { code: 'MORALE_REFUSAL', unitIds: ['r-s1'], text: REFUSAL },
+    });
+    const base = setup({ units, contacts: [], now: minutes(ASSAULT_AT, 60), plan: { phase: 'ASSAULT', issuedDecisionIds: [failed.id] } });
+    const state = { ...base, decisions: { ...base.decisions, [failed.id]: failed } };
+
+    const soon = atCycle(state, 6);
+    expect(soon.planAfter.phase).toBe('ASSAULT');
+    expect(ofAction(soon.decisions, 'attack')).toEqual([]);
+    expect(ofAction(soon.decisions, 'commit-second-echelon')).toEqual([]);
+    expect(soon.skipped.join(' ')).toContain('Атака сорвана');
+    expect(soon.skipped.join(' ')).toContain(REFUSAL);
+
+    const later = atCycle(state, 7);
+    expect(later.planAfter.phase).toBe('ASSAULT');
+    const [again] = ofAction(later.decisions, 'attack');
+    expect(again!.command.draft.unitIds).toEqual(['r-s2']);
+    expect(later.reasons.join(' ')).toContain('Атака перевыдана оставшимися частями');
+    expect(later.reasons.join(' ')).toContain(REFUSAL);
+
+    // Перевыданная атака — последняя: следующий цикл её не повторяет.
+    const reissued = agentDecision({ id: 'agent-strike-red-7-0', unitIds: ['r-s2'], sectionId: `sec:red:dir:${NORTH}`, actionTypeId: 'attack', status: 'ACCEPTED' });
+    const next = { ...state, decisions: { ...state.decisions, [reissued.id]: reissued }, strikePlan: { ...state.strikePlan!, issuedDecisionIds: [failed.id, reissued.id] } };
+    expect(ofAction(atCycle(next, 9).decisions, 'attack')).toEqual([]);
+
+    // Все части ниже порога — атака сорвана, как прежде: развитие успеха вторым эшелоном.
+    const allLow = { ...state, units: { ...state.units, 'r-s2': { ...state.units['r-s2']!, morale: 10 } } };
+    const given = atCycle(allLow, 7);
+    expect(given.planAfter.phase).toBe('EXPLOITATION');
+    expect(ofAction(given.decisions, 'attack')).toEqual([]);
+    expect(ofAction(given.decisions, 'commit-second-echelon').length).toBe(1);
+  });
+
+  it('(к) ввод второго эшелона сорван отказом по МПС — перевыдаётся оставшимися частями; без них план завершён', () => {
+    const echelon2 = ground('r-e2', EAST, [29.85, 50.01]);
+    const plan = { phase: 'EXPLOITATION' as const, formation: formation({ secondEchelon: ['r-e1', 'r-e2'] }) };
+    const base = running(setup({ units: [...ADVANCED, { ...ECHELON, morale: 10 }, echelon2, ...GUNS], contacts: [], now: minutes(ASSAULT_AT, 120), plan }), 'DONE');
+    const failed = agentDecision({
+      id: 'agent-strike-red-5-1', unitIds: ['r-e1', 'r-e2'], sectionId: `sec:red:dir:${EAST}`, actionTypeId: 'commit-second-echelon',
+      failure: { code: 'MORALE_REFUSAL', unitIds: ['r-e1'], text: REFUSAL },
+    });
+    const state = { ...base, decisions: { ...base.decisions, [failed.id]: failed }, strikePlan: { ...base.strikePlan!, issuedDecisionIds: [...base.strikePlan!.issuedDecisionIds, failed.id] } };
+
+    expect(ofAction(atCycle(state, 6).decisions, 'commit-second-echelon')).toEqual([]);
+    expect(atCycle(state, 6).planAfter.phase).toBe('EXPLOITATION');
+    const later = atCycle(state, 7);
+    const [again] = ofAction(later.decisions, 'commit-second-echelon');
+    expect(again!.command.draft.unitIds).toEqual(['r-e2']);
+    expect(later.reasons.join(' ')).toContain('Ввод второго эшелона перевыдан оставшимися частями');
+
+    const allLow = { ...state, units: { ...state.units, 'r-e2': { ...state.units['r-e2']!, morale: 10 } } };
+    const over = atCycle(allLow, 7);
+    expect(over.planAfter.phase).toBe('DONE');
+    expect(over.reasons.join(' ')).toContain('Ввод второго эшелона сорван');
   });
 
   it('ударная группировка потеряна — план завершён, причина записана', () => {

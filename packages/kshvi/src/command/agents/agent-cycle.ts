@@ -228,6 +228,19 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       }
       return false;
     };
+    // Приказ листа, начатый раньше, чем в его секции начало исполняться решение плана удара, этим решением вытеснен
+    // (завершён без выхода в район) — пройденным этапом он не считается.
+    const planStarts = new Map<string, number[]>();
+    if (state.strikePlan?.sideId === sideId) {
+      for (const id of state.strikePlan.issuedDecisionIds) {
+        const row = state.decisions[id];
+        const since = row?.dispatch?.executingSince;
+        if (!row || !since) continue;
+        planStarts.set(row.sectionId, [...(planStarts.get(row.sectionId) ?? []), Date.parse(since)]);
+      }
+    }
+    const displacedByPlan = (decision: AssembledDecision): boolean =>
+      (planStarts.get(decision.sectionId) ?? []).some(since => Date.parse(decision.startAt) < since);
     for (const [directionId, row] of [...ends.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const prefix = `agent-task-${sideId}-${directionId}-`;
       const earlier = Object.values(state.decisions).filter(decision => decision.id.startsWith(prefix));
@@ -236,7 +249,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       const isFailed = (status: string): boolean => status === 'NOT_DELIVERED' || status === 'REJECTED' || status === 'FAILED';
       const ordered = [...earlier].sort((a, b) => Number(a.id.slice(prefix.length)) - Number(b.id.slice(prefix.length)));
       if (ordered.some(decision => decision.status !== 'DONE' && !isFailed(decision.status))) continue;
-      const done = ordered.filter(decision => decision.status === 'DONE').length;
+      const done = ordered.filter(decision => decision.status === 'DONE' && !displacedByPlan(decision)).length;
       let failedInRow = 0;
       for (let index = ordered.length - 1; index >= 0 && isFailed(ordered[index]!.status); index -= 1) failedInRow += 1;
       if (failedInRow >= TASK_ORDER_ATTEMPTS) continue;
