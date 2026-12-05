@@ -1,6 +1,7 @@
 import { decisionMoraleEffect, truncateRoute } from '../morale/effects';
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
+import { PLANNING } from '../planning/coefficients';
 import { actionTypeById } from './action-types';
 import { deliveryDelayMinutes, executeNotBefore } from './delivery';
 import { centroid, geometryPoints } from './geo';
@@ -169,7 +170,17 @@ function offsetPoint(point: LonLat, ctx: StepContext, decisionId: string, unitId
   return [point[0] + offset, point[1] + offset];
 }
 
-function executionTimerMinutes(decision: AssembledDecision): number {
+const PLAN_TIMER_ACTIONS = new Set(['attack', 'commit-second-echelon']);
+
+function executionTimerMinutes(state: OperationState, decision: AssembledDecision): number {
+  // Атака и ввод второго эшелона плана удара завершаются по прибытию частей; таймер прогноза их не обрывает —
+  // он идёт до конца суток плана.
+  const plan = state.strikePlan;
+  if (plan && PLAN_TIMER_ACTIONS.has(decision.actionTypeId) && decision.dispatch?.executingSince
+    && plan.issuedDecisionIds.includes(decision.id)) {
+    const endMs = Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
+    return Math.max(0, Math.ceil((endMs - Date.parse(decision.dispatch.executingSince)) / 60_000));
+  }
   const forecast = decision.forecast;
   const fallback = DECISION_RULES.delivery.connectedMinutes;
   if (!forecast) return fallback;
@@ -481,7 +492,7 @@ function stepDecision(
   }
 
   if (decision.status === 'EXECUTING' && dispatch.executingSince !== null) {
-    const endMs = Date.parse(dispatch.executingSince) + executionTimerMinutes(decision) * 60_000;
+    const endMs = Date.parse(dispatch.executingSince) + executionTimerMinutes(state, decision) * 60_000;
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const allLost = deliveredIds.length > 0
       && deliveredIds.every(unitId => (state.units[unitId]?.personnel.strength ?? 0) <= 0);

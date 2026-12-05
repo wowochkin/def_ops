@@ -8,6 +8,7 @@ export const PLANNING = {
   fires: {
     stripHalfWidthKm: 3, prepMinutes: 60, depthStepKm: 5, firesPerCycle: 3, airPerCycle: 1,
     artilleryStandoffKm: 12, groupKm: 2, prepAreaKm: 3, maxContactAgeMinutes: 60, minConfidence: 0.5,
+    reachMarginKm: 5, artilleryBehindFrontKm: 3,
   },
 } as const;
 

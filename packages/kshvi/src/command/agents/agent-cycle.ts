@@ -228,9 +228,11 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       }
       return false;
     };
-    // Приказ листа, начатый раньше, чем в его секции начало исполняться решение плана удара, этим решением вытеснен
-    // (завершён без выхода в район) — пройденным этапом он не считается.
+    // Приказ листа, начатый раньше, чем в его секции начало исполняться решение плана удара, и завершённый не по
+    // прибытию (в журнале нет факта выполнения), этим решением вытеснен — пройденным этапом он не считается.
+    // Приказ, честно выполненный до плана, остаётся этапом.
     const planStarts = new Map<string, number[]>();
+    const finishedHonestly = new Set<string>();
     if (state.strikePlan?.sideId === sideId) {
       for (const id of state.strikePlan.issuedDecisionIds) {
         const row = state.decisions[id];
@@ -238,9 +240,15 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
         if (!row || !since) continue;
         planStarts.set(row.sectionId, [...(planStarts.get(row.sectionId) ?? []), Date.parse(since)]);
       }
+      if (planStarts.size > 0) {
+        for (const fact of state.journal) {
+          if (fact.type === 'decision.executed' && fact.payload.phase === 'DONE') finishedHonestly.add(String(fact.payload.decisionId));
+        }
+      }
     }
     const displacedByPlan = (decision: AssembledDecision): boolean =>
-      (planStarts.get(decision.sectionId) ?? []).some(since => Date.parse(decision.startAt) < since);
+      !finishedHonestly.has(decision.id)
+      && (planStarts.get(decision.sectionId) ?? []).some(since => Date.parse(decision.startAt) < since);
     for (const [directionId, row] of [...ends.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const prefix = `agent-task-${sideId}-${directionId}-`;
       const earlier = Object.values(state.decisions).filter(decision => decision.id.startsWith(prefix));

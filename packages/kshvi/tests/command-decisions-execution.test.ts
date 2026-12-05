@@ -271,4 +271,48 @@ describe('доведение и исполнение', () => {
     const state = stepMinutes({ ...decisionOperation(), events: [event as never] }, 200);
     expect(state.decisions['dec:red:standing:dir-n']!.status).toBe('EXECUTING');
   });
+
+  describe('атака плана удара завершается по прибытию, а не по таймеру прогноза', () => {
+    const PLAN_ATTACK = 'agent-strike-red-1-0';
+    // Прогноз — 30 минут; район атаки — в ~180 км (скорость 20 км/ч) или в ~4 км.
+    const attack = (id: string, lon: number): AssembledDecision => {
+      const row = testDecision({
+        id, sideId: 'red', sectionId: north, actionTypeId: 'attack', unitIds: ['r-n1'], status: 'DELIVERED', startAt: '2030-01-01T05:00:00.000Z',
+        geometry: { kind: 'AREA', coordinates: [[lon - 0.01, 50.01], [lon + 0.01, 50.01], [lon + 0.01, 49.99], [lon - 0.01, 49.99]] },
+      });
+      return { ...row, forecast: { ...row.forecast!, durationMinutes: 30, baseDurationMinutes: 30 } };
+    };
+    const withDecision = (row: AssembledDecision, plan: boolean, units?: readonly CommandUnit[]): OperationState => {
+      const base = decisionOperation(units);
+      const strikePlan = plan
+        ? { sideId: 'red', acceptedAt: AT, phase: 'ASSAULT', issuedDecisionIds: [row.id] }
+        : undefined;
+      return { ...base, decisions: { ...base.decisions, [row.id]: row }, ...(strikePlan ? { strikePlan: strikePlan as never } : {}) };
+    };
+
+    it('медленное продвижение: таймер прогноза плана не обрывает атаку до прибытия — до конца суток плана', () => {
+      let state = stepMinutes(withDecision(attack(PLAN_ATTACK, 32.5), true), 5);
+      expect(state.decisions[PLAN_ATTACK]!.status).toBe('EXECUTING');
+      state = stepMinutes(state, 180);
+      expect(state.decisions[PLAN_ATTACK]!.status).toBe('EXECUTING');
+      expect(state.units['r-n1']!.activeDecisionId).toBe(PLAN_ATTACK);
+    });
+
+    it('такое же решение вне плана завершается по таймеру прогноза, как прежде', () => {
+      let state = stepMinutes(withDecision(attack('dec:red:long', 32.5), false), 5);
+      expect(state.decisions['dec:red:long']!.status).toBe('EXECUTING');
+      state = stepMinutes(state, 180);
+      expect(state.decisions['dec:red:long']!.status).toBe('DONE');
+    });
+
+    it('без противника атака плана завершается по прибытию частей, как прежде', () => {
+      // Противник далеко — темп не снижен: ~4 км идут около часа, таймер плана (сутки) ни при чём.
+      const units = [dUnit({ id: 'r-n1', sideId: 'red', directionId: 'dir-n' }), dUnit({ id: 'b-far', sideId: 'blue', directionId: 'dir-b', position: [35, 55] })];
+      let state = stepMinutes(withDecision(attack(PLAN_ATTACK, 30.05), true, units), 5);
+      expect(state.decisions[PLAN_ATTACK]!.status).toBe('EXECUTING');
+      for (let i = 0; i < 24 && state.decisions[PLAN_ATTACK]!.status === 'EXECUTING'; i += 1) state = stepMinutes(state, 10);
+      expect(state.decisions[PLAN_ATTACK]!.status).toBe('DONE');
+      expect(state.units['r-n1']!.activeDecisionId).toBeNull();
+    });
+  });
 }, 150_000);

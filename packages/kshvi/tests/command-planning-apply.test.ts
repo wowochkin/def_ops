@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COMMAND_AGENTS,
   PLANNING,
   advanceOperation,
   applyAgentPlan,
   applyStrikePlan,
   distanceAlongArrowKm,
+  decisionMoraleEffect,
+  deliveryDelayMinutes,
+  distanceKm,
   expectedLeadMinutes,
+  movementSpeedKmh,
   planAgentCycle,
   planningPosture,
   pointInStrip,
@@ -78,7 +83,8 @@ describe('принятие плана по стрелке', () => {
     expect(after.sideRoles).toEqual({ red: 'ATTACK', blue: 'DEFEND' });
     expect(after.strikePlan).toMatchObject({ sideId: 'red', phase: 'PREPARATION', acceptedAt: AT });
     const f = after.strikePlan!.formation;
-    const lead = expectedLeadMinutes(state, [...f.strikeGroup, ...f.artillery]);
+    // Орудия в досягаемости целей — выдвижения нет: срок — наибольшая из задержек ударной группировки и артиллерии.
+    const lead = Math.max(expectedLeadMinutes(state, f.strikeGroup), expectedLeadMinutes(state, f.artillery));
     expect(lead).toBeGreaterThan(0);
     const assaultAt = minutes(AT, lead + PLANNING.fires.prepMinutes);
     expect(after.strikePlan!.assaultAt).toBe(assaultAt);
@@ -195,7 +201,10 @@ describe('принятие плана по стрелке', () => {
     const fires = done.journal.filter(fact => fact.type === 'event' && fact.payload.kind === 'ARTILLERY_FIRE');
     expect(fires.length).toBeGreaterThanOrEqual(1);
     const gain = Math.max(...STRIKE.map(unit => alongKm(done, unit.id) - startAlong[unit.id]!));
-    expect(gain).toBeGreaterThan(1);
+    // Атака плана завершается по прибытию, а не по таймеру прогноза: ударная группировка либо продвинулась вдоль
+    // стрелки, либо ещё идёт в соприкосновении с противником (темп снижен) и атака остаётся исполняемой.
+    const attackId = done.strikePlan!.issuedDecisionIds.find(id => done.decisions[id]?.actionTypeId === 'attack')!;
+    expect(gain > 1 || done.decisions[attackId]!.status === 'EXECUTING').toBe(true);
 
     const facts = done.journal.slice(initial.journal.length);
     const replayed = replayOperation(initial, facts);
@@ -203,5 +212,48 @@ describe('принятие плана по стрелке', () => {
     expect(replayed.sideRoles).toEqual(done.sideRoles);
     expect(replayed.decisions).toEqual(done.decisions);
     expect(replayed.journal.length).toBe(done.journal.length);
+  });
+});
+
+describe('срок атаки плана: честная оценка задержки', () => {
+  const assaultAtOf = (state: OperationState): string => applyStrikePlan(state, 'red', ARROW).state.strikePlan!.assaultAt;
+  const degraded = (units: readonly CommandUnit[]) => units.map(unit => ({ ...unit, comms: 'DEGRADED' as const }));
+
+  it('ожидаемая задержка включает ожидание цикла командира — половину базового цикла', () => {
+    const state = base();
+    const ids = ['r-s1', 'r-s2'];
+    const wait = COMMAND_AGENTS.cycle.baseMinutes / 2;
+    expect(expectedLeadMinutes(state, ids))
+      .toBe(deliveryDelayMinutes(state, { unitIds: ids }) + decisionMoraleEffect(state, { unitIds: ids }).delayMinutes + wait);
+  });
+
+  it('без выдвижения артиллерии — прежняя формула плюс ожидание цикла', () => {
+    const state = base();
+    const wait = COMMAND_AGENTS.cycle.baseMinutes / 2;
+    const old = deliveryDelayMinutes(state, { unitIds: ['r-s1', 'r-s2', 'r-a1', 'r-a2'] })
+      + decisionMoraleEffect(state, { unitIds: ['r-s1', 'r-s2', 'r-a1', 'r-a2'] }).delayMinutes;
+    expect(assaultAtOf(state)).toBe(minutes(AT, old + wait + PLANNING.fires.prepMinutes));
+  });
+
+  it('медленная связь артиллерии отодвигает срок: наибольшая задержка среди орудий построения', () => {
+    const normal = assaultAtOf(base());
+    const slow = base([...STRIKE, ...degraded(GUNS), ...ENEMIES]);
+    const expected = expectedLeadMinutes(slow, ['r-a1', 'r-a2']);
+    expect(expected).toBeGreaterThan(expectedLeadMinutes(slow, ['r-s1', 'r-s2']));
+    expect(assaultAtOf(slow)).toBe(minutes(AT, expected + PLANNING.fires.prepMinutes));
+    expect(Date.parse(assaultAtOf(slow))).toBeGreaterThan(Date.parse(normal));
+  });
+
+  it('орудие вне досягаемости: срок — задержка артиллерии плюс время выдвижения до точки по скорости марша', () => {
+    const far = gun('r-a1', [lonAt(-60), 50]);
+    const state = base([...STRIKE, far, ...ENEMIES]);
+    const after = applyStrikePlan(state, 'red', ARROW).state;
+    const move = after.strikePlan!.issuedDecisionIds.map(id => after.decisions[id]!).find(row => row.actionTypeId === 'artillery-reposition')!;
+    const [lon, lat] = move.geometry!.coordinates.reduce((sum, point) => [sum[0]! + point[0]! / move.geometry!.coordinates.length, sum[1]! + point[1]! / move.geometry!.coordinates.length], [0, 0]);
+    const marchMinutes = (distanceKm(far.position, [lon!, lat!]) / movementSpeedKmh(state, far)) * 60;
+    expect(marchMinutes).toBeGreaterThan(60);
+    const lead = Math.max(expectedLeadMinutes(state, ['r-s1', 'r-s2']), expectedLeadMinutes(state, ['r-a1']) + marchMinutes);
+    expect(Date.parse(after.strikePlan!.assaultAt)).toBeCloseTo(Date.parse(AT) + (lead + PLANNING.fires.prepMinutes) * 60_000, -4);
+    expect(Date.parse(after.strikePlan!.assaultAt)).toBeGreaterThan(Date.parse(assaultAtOf(base())));
   });
 });

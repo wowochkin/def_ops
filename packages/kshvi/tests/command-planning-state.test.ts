@@ -100,6 +100,40 @@ describe('план удара в состоянии операции', () => {
     expect(reasonsOf(noPlan).join(' ')).toContain('Развитие наступления на 20 км');
   });
 
+  it('честные этапы до плана засчитываются, вытесненный планом — нет: после плана выдаётся этап 3, а не 0', () => {
+    const NORTH = 'ref-dir-red-north';
+    const base = withTask();
+    const dispatch = (at: string) => ({
+      sentAt: at, deliverAt: at, deliveredAt: at, deliveredUnitIds: ['r1'], distortedUnitIds: [],
+      executingSince: at, resourceSpent: null, baselineCasualties: null,
+    });
+    const stage = (n: number, startAt: string) => testDecision({
+      id: `agent-task-red-${NORTH}-${n}`, sideId: 'red', unitIds: ['r1'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'DONE', startAt, dispatch: dispatch(startAt),
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const planAttack = testDecision({
+      id: 'agent-strike-red-3-0', sideId: 'red', unitIds: ['r-x'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'DONE', startAt: '2000-01-01T00:40:00.000Z', dispatch: dispatch('2000-01-01T01:00:00.000Z'),
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    // Этапы 1 и 2 выполнены по прибытию до плана (в журнале — факт выполнения); этап 3 начат раньше плана и вытеснен им.
+    const doneFact = (n: number, at: string): OperationState['journal'][number] => ({
+      seq: 900 + n, at, type: 'decision.executed' as const, sideId: 'red', payload: { decisionId: `agent-task-red-${NORTH}-${n}`, phase: 'DONE' },
+    });
+    const orders = [stage(1, '1999-12-31T20:00:00.000Z'), stage(2, '1999-12-31T22:00:00.000Z'), stage(3, '2000-01-01T00:10:00.000Z')];
+    const state: OperationState = {
+      ...base,
+      decisions: { ...base.decisions, ...Object.fromEntries(orders.map(row => [row.id, row])), [planAttack.id]: planAttack },
+      journal: [...base.journal, doneFact(1, '1999-12-31T21:30:00.000Z'), doneFact(2, '1999-12-31T23:30:00.000Z')],
+      strikePlan: { ...plan('red'), phase: 'DONE' as const, issuedDecisionIds: [planAttack.id] },
+    };
+    const reasons = planAgentCycle(state, 'red', posture).decisions
+      .filter(d => d.command.draft.id?.startsWith('agent-task-')).flatMap(d => d.reasons).join(' ');
+    // Два честных этапа — рубеж сдвинут на два шага по 20 км; вытесненный третий не считается.
+    expect(reasons).toContain('Развитие наступления на 40 км');
+  });
+
   it('артиллерия в 20 км от противника не теряет залпы за час без огневых приказов', () => {
     let state = withUnit(fixtureOperation(), 'r-brig-1', { service: 'ARTILLERY', position: [30.1, 50] });
     state = withUnit(state, 'b-brig-1', { position: [30.1, 50 + 20 / 111.19] });

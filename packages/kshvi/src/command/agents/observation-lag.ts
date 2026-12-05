@@ -49,6 +49,8 @@ function formatPosition(position: LonLat): string {
 }
 
 function actionCharacter(actionTypeId: string): 'Выдвижение' | 'Огневое воздействие' {
+  // Смена огневых позиций лежит в области «Огонь», но для противника это движение орудий, а не огонь.
+  if (actionTypeId === 'artillery-reposition') return 'Выдвижение';
   const action = actionTypeById(actionTypeId);
   if (action?.area === 'FIRES') return 'Огневое воздействие';
   const modernKind = MODERN_ACTION_MAP[actionTypeId];

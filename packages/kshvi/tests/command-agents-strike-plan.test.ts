@@ -130,7 +130,8 @@ describe('ведение плана удара: подготовка', () => {
     expect(move!.command.draft.resourceAmount).toBeNull();
     expect(move!.command.draft.geometry?.kind).toBe('AREA');
     const end = firePoint(move!);
-    expect(distanceKm(end, ARROW.points[0]!)).toBeCloseTo(PLANNING.fires.artilleryStandoffKm, 1);
+    // Цель в 3 км от начала достаётся и из-за начала стрелки: точка — позади передовой части (на начале стрелки).
+    expect(distanceKm(end, ARROW.points[0]!)).toBeCloseTo(PLANNING.fires.artilleryBehindFrontKm, 1);
     expect(end[0]).toBeLessThan(30);
 
     const applied = applyAgentPlan(state, cycle(state));
@@ -151,7 +152,7 @@ describe('ведение плана удара: подготовка', () => {
   it('(а) орудие у дальнего конца стрелки и орудие сбоку без цели в досягаемости выдвигаются за начало стрелки одним решением — в один район', () => {
     const atEnd = gun('r-a1', EAST, [lonAt(34), 50]);
     const aside = gun('r-a2', EAST, [lonAt(10), 50.35]);
-    const stand: [number, number] = [lonAt(-PLANNING.fires.artilleryStandoffKm), 50];
+    const stand: [number, number] = [lonAt(-PLANNING.fires.artilleryBehindFrontKm), 50];
     const state = setup({ units: [...STRIKE, atEnd, aside], plan: { formation: formation({ artillery: ['r-a1', 'r-a2'], secondEchelon: [] }) } });
     const first = strike(state);
     const moves = ofAction(first.decisions, 'artillery-reposition');
@@ -674,6 +675,24 @@ describe('ведение плана удара: атака и развитие',
     expect(result.reasons.join(' ')).toContain(`МПС ниже порога отказа ${COMMAND_MORALE.refusal.threshold} %`);
   });
 
+  it('(к) пропуск «МПС ниже порога» пишется при изменении состава таких частей, а не каждый цикл', () => {
+    const low = { ...STRIKE[1]!, morale: 10 };
+    const state = setup({ units: [STRIKE[0]!, low, ECHELON, ...GUNS], now: ASSAULT_AT });
+    const text = strike(state).skipped.find(row => row.startsWith('Атака без частей'))!;
+    expect(text).toContain('МПС ниже порога отказа');
+    const intent = (skipped: readonly string[]): OperationState['journal'][number] => ({
+      seq: 1, at: AT, type: 'agent.intent' as const, sideId: 'red', payload: { sideId: 'red', cycleIndex: 1, skipped },
+    });
+    // Прежний замысел уже записал этот состав — повтора нет; но решение выдаётся.
+    const repeated = { ...state, journal: [...state.journal, intent([text])] };
+    const again = strike(repeated);
+    expect(again.skipped.join(' ')).not.toContain('Атака без частей');
+    expect(ofAction(again.decisions, 'attack').length).toBe(1);
+    // Состав изменился (в замысле — другая часть) — пропуск пишется снова.
+    const changed = { ...state, journal: [...state.journal, intent(['Атака без частей r-other: МПС ниже порога отказа 15 %'])] };
+    expect(strike(changed).skipped.join(' ')).toContain('Атака без частей');
+  });
+
   it('(к) атака сорвана отказом по МПС — перевыдаётся оставшимися частями не чаще раза в два цикла; причина записана', () => {
     const units = [{ ...ADVANCED[0]!, morale: 10 }, ADVANCED[1]!, ECHELON, ...GUNS];
     const failed = agentDecision({
@@ -744,7 +763,7 @@ describe('ведение плана удара: атака и развитие',
     expect(prep.planAfter.phase).toBe('DONE');
   });
 
-  it('артиллерия идёт за наступлением: без целей глубины в досягаемости — выдвижение на 12 км позади передовой части', () => {
+  it('артиллерия идёт за наступлением: цель глубины вне досягаемости — выдвижение на дальность до неё с запасом', () => {
     const deep = contact('b-27', [lonAt(27), 50.0]);
     const lead = [ground('r-s1', NORTH, [lonAt(20), 50]), ground('r-s2', NORTH, [lonAt(15), 50.01])];
     const state = running(setup({ units: [...lead, ECHELON, ...GUNS], contacts: [deep], now: minutes(ASSAULT_AT, 90), plan: { phase: 'ASSAULT' } }));
@@ -753,7 +772,8 @@ describe('ведение плана удара: атака и развитие',
     const [move] = ofAction(result.decisions, 'artillery-reposition');
     expect(move).toBeDefined();
     expect([...move!.command.draft.unitIds].sort()).toEqual(['r-a1', 'r-a2', 'r-a3']);
-    expect(distanceKm(firePoint(move!), [lonAt(20 - PLANNING.fires.artilleryStandoffKm), 50])).toBeLessThan(0.3);
+    // Цель в 27 км от начала: точка — в 27 − (25 − 5) = 7 км, позади передовой части (20 км) больше чем на 3 км.
+    expect(distanceKm(firePoint(move!), [lonAt(7), 50])).toBeLessThan(0.3);
 
     // Цель глубины в досягаемости — артиллерия стреляет, а не выдвигается.
     const near = contact('b-17', [lonAt(17), 50.0]);
@@ -765,6 +785,42 @@ describe('ведение плана удара: атака и развитие',
     // Уже идёт туда — повторного приказа нет.
     const applied = applyAgentPlan(state, cycle(state));
     expect(ofAction(strike(applied).decisions, 'artillery-reposition')).toEqual([]);
+  });
+});
+
+describe('ведение плана удара: точка выдвижения артиллерии', () => {
+  const REACH_WITH_MARGIN = 25 - PLANNING.fires.reachMarginKm;
+  const farGun = gun('r-a1', EAST, [lonAt(-40), 50]);
+  const onlyGun = { formation: formation({ artillery: ['r-a1'], secondEchelon: [] }) };
+  const standFor = (contacts: readonly Contact[], front: number): number => {
+    const strikers = [ground('r-s1', NORTH, [lonAt(front), 50]), ground('r-s2', NORTH, [lonAt(front), 50.01])];
+    const result = strike(setup({ units: [...strikers, farGun], contacts, plan: onlyGun }));
+    const [move] = ofAction(result.decisions, 'artillery-reposition');
+    expect(move).toBeDefined();
+    return distanceAlong(firePoint(move!));
+  };
+  const distanceAlong = (point: [number, number]): number => (point[0] - 30) * KM_LON;
+
+  it('цели в 20 км от начала — точка в ~0 км: достаёт с запасом; цели в 35 км — в ~15 км', () => {
+    expect(PLANNING.fires.reachMarginKm).toBe(5);
+    expect(PLANNING.fires.artilleryBehindFrontKm).toBe(3);
+    expect(standFor([contact('b-20', [lonAt(20), 50])], 25)).toBeCloseTo(0, 0);
+    const at35 = standFor([contact('b-35', [lonAt(35), 50])], 25);
+    expect(at35).toBeCloseTo(35 - REACH_WITH_MARGIN, 0);
+    expect(at35).toBeCloseTo(15, 0);
+  });
+
+  it('ближайшая по ходу стрелки цель решает: дальняя при ближней не отодвигает точку', () => {
+    expect(standFor([contact('b-30', [lonAt(30), 50]), contact('b-35', [lonAt(35), 50.01])], 25)).toBeCloseTo(10, 0);
+  });
+
+  it('точка не впереди передовой части минус artilleryBehindFrontKm', () => {
+    // Передовая в 12 км, цель в 35 км: по дальности — 15 км, но не дальше 12 − 3 = 9 км.
+    expect(standFor([contact('b-35', [lonAt(35), 50])], 12)).toBeCloseTo(12 - PLANNING.fires.artilleryBehindFrontKm, 0);
+  });
+
+  it('без целей в полосе — прежнее правило: artilleryStandoffKm позади начала стрелки', () => {
+    expect(standFor([], 25)).toBeCloseTo(-PLANNING.fires.artilleryStandoffKm, 0);
   });
 });
 
