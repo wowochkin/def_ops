@@ -1,4 +1,5 @@
-export { PLANNING, PLANNING_NORM_ROWS } from './coefficients';
+export { PLANNING, PLANNING_ESTIMATE_NORM_ROWS, PLANNING_NORM_ROWS } from './coefficients';
+export { estimateEnemy, type EnemyEstimateResult } from './enemy-estimate';
 export {
   arrowLengthKm, dayTaskLine, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
   stripPolygon,

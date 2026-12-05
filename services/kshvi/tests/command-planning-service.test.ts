@@ -47,7 +47,7 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
     tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '' } }),
   };
   // «Перезапуск сервера»: новые сервисы и жизненный цикл поверх тех же хранилищ.
-  const boot = (compute?: PlanningServiceOptions['compute'], ex: typeof exercises = exercises) => {
+  const boot = (compute?: PlanningServiceOptions['compute'], ex: typeof exercises = exercises, prepare?: PlanningServiceOptions['prepare']) => {
     const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
     const lifecycle = new CommandSessionLifecycle({
       loadOperation: async sessionId => {
@@ -58,7 +58,7 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
       completeSession: async () => {},
       clockFactory: () => clock as never,
     });
-    const service = new PlanningService({ exercises: ex, command, lifecycle, store, engine: 'fixed', compute, now: () => new Date('2030-01-01T12:00:00Z') });
+    const service = new PlanningService({ exercises: ex, command, lifecycle, store, engine: 'fixed', compute, now: () => new Date('2030-01-01T12:00:00Z'), ...(prepare ? { prepare } : {}) });
     return { command, lifecycle, service };
   };
   const first = boot();
@@ -208,6 +208,27 @@ describe('сервис планирования: открыть и стрелк�
     expect((await broken.start(actor, exerciseId, 'blue')).sessionId).toBe(record!.sessionId);
     expect(sessions.size).toBe(1);
     expect(boot().service).toBeDefined();
+  });
+
+  it('период разведки: новый сеанс вызывает подготовку на 2 ч один раз, повторное открытие — нет', async () => {
+    const { boot, exercises, exerciseId } = await setup();
+    const prepare = vi.fn(async () => {});
+    const { service } = boot(undefined, exercises, prepare);
+    const first = await service.start(actor, exerciseId, 'blue');
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith('org', exerciseId, first.sessionId, 2);
+    expect((await service.start(actor, exerciseId, 'blue')).sessionId).toBe(first.sessionId);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('сбой подготовки не мешает открытию', async () => {
+    const { boot, exercises, exerciseId, store } = await setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { service } = boot(undefined, exercises, async () => { throw new Error('сбой'); });
+    const opened = await service.start(actor, exerciseId, 'blue');
+    expect(await store.get('org', opened.sessionId)).toMatchObject({ phase: 'PLANNING' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('оценка противника: невидимые силы не дают потенциала, увиденный контакт — даёт, с достоверностью', async () => {

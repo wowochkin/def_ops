@@ -1,5 +1,7 @@
 export const PLANNING = {
   assumptionId: 'PLAN-COMMAND-V1',
+  reconHours: 2,
+  enemyEstimateSpread: 0.2,
   arrow: { minLengthKm: 3, maxStartFromOwnKm: 10, maxVariants: 4, minVariants: 2, duplicateKm: 2, minLineDistanceKm: 5 },
   formation: {
     strikeRadiusKm: 25, strikeShare: 0.5, secondEchelonShare: 0.2, reserveShare: 0.1,
@@ -16,4 +18,9 @@ export const PLANNING_NORM_ROWS = {
   'kshvi-planning-arrow': 'arrow',
   'kshvi-planning-formation': 'formation',
   'kshvi-planning-fires': 'fires',
+} as const;
+
+export const PLANNING_ESTIMATE_NORM_ROWS = {
+  'kshvi-planning-recon': 'reconHours',
+  'kshvi-planning-enemy-estimate': 'enemyEstimateSpread',
 } as const;

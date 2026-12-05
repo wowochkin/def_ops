@@ -79,6 +79,7 @@ const router = buildTask52Router({
   exposition: { service: exposition, sessions },
   command,
   commandLifecycle,
+  agentRunner,
   commandDebriefRepository: persistence.commandDebriefs,
   planningStore: persistence.commandPlanning,
   audit: async record => {

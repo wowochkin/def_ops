@@ -4163,6 +4163,30 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-planning-recon",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Период разведки перед первым планированием (учебное допущение)",
+      "description": "Перед первым планированием модель сама проводит период разведки: разведка и агенты работают, планирование открывается от положения после него; сценарий не меняется.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "reconHours": 2
+      },
+      "limitations": "Длительность — порядок величины, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-enemy-estimate",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Оценка противника по штату (учебное допущение)",
+      "description": "Обнаруженная часть оценивается средним штатным потенциалом частей противника того же рода войск (потери не учитываются); диапазон оценки ±20 %.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "enemyEstimateSpread": 0.2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-operation-knowledge",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",

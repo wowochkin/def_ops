@@ -2,9 +2,8 @@ import { HttpError } from '@def-ops/service-kit';
 import {
   PLANNING,
   applyStrikePlan,
-  buildSideBeliefState,
+  estimateEnemy,
   compareVariants,
-  sidePotential,
   validateArrows,
   validateCommandScenario,
   type VariantResult,
@@ -21,7 +20,6 @@ import type { PlanningRecord, PlanningStore } from './planning-store';
 import { computeVariants, type PoolEvent } from './variant-pool';
 
 export const MAX_VARIANTS = 4;
-const ENEMY_SPREAD = 0.2;
 
 export type EnemyEstimate = Readonly<{
   sideIds: readonly string[];
@@ -46,6 +44,8 @@ export type PlanningServiceOptions = Readonly<{
   /** Поток расчёта; в тестах — `fixed` вместо движка на Rust. */
   engine?: 'rust' | 'fixed';
   compute?: typeof computeVariants;
+  /** Период разведки перед первым планированием: модельное время идёт `hours` часов, разведка и агенты работают. */
+  prepare?: (organizationId: string, exerciseId: string, sessionId: string, hours: number) => Promise<void>;
 }>;
 
 export const MIN_VARIANTS = 2;
@@ -181,7 +181,15 @@ export class PlanningService {
     this.options.lifecycle.registerSession({ id: session.id, commandMode: session.commandMode, exerciseId, organizationId });
     const operation = await this.options.command.ensureOperation(organizationId, exerciseId, session.id, sideId);
     await this.options.lifecycle.start(session.id, { paused: true });
-    if (operation.clock.now !== created.dayStartAt) await this.options.store.put({ ...created, dayStartAt: operation.clock.now });
+    if (this.options.prepare) {
+      try {
+        await this.options.prepare(organizationId, exerciseId, session.id, PLANNING.reconHours);
+      } catch (error) {
+        console.warn(`Период разведки не проведён (сеанс ${session.id}): ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const opened = (await this.options.command.loadOperation(organizationId, session.id)) ?? operation;
+    if (opened.clock.now !== created.dayStartAt) await this.options.store.put({ ...created, dayStartAt: opened.clock.now });
     return { exerciseId, sessionId: session.id };
   }
 
@@ -337,18 +345,15 @@ export class PlanningService {
   private async view(record: PlanningRecord): Promise<PlanningView> {
     const state = await this.options.command.loadOperation(record.organizationId, record.sessionId);
     if (!state) throw new HttpError(404, 'operation_not_found', 'Операция сеанса не найдена');
-    const belief = buildSideBeliefState(state, record.sideId);
-    const enemySides = [...new Set(Object.values(belief.units).map(unit => unit.sideId))].filter(id => id !== record.sideId);
-    const mid = enemySides.reduce((sum, id) => sum + sidePotential(belief, id), 0);
-    const contacts = belief.knowledge[record.sideId] ?? [];
-    const confidence = contacts.length === 0 ? 0 : contacts.reduce((sum, contact) => sum + contact.confidence, 0) / contacts.length;
+    const estimate = estimateEnemy(state, record.sideId);
+    const enemySides = [...new Set(Object.values(state.units).map(unit => unit.sideId))].filter(id => id !== record.sideId);
     return {
       record,
       issues: validateArrows(state, record.sideId, record.arrows),
       enemy: {
         sideIds: enemySides,
-        potential: { low: ROUND(mid * (1 - ENEMY_SPREAD)), mid: ROUND(mid), high: ROUND(mid * (1 + ENEMY_SPREAD)) },
-        confidence: Math.round(confidence * 100) / 100,
+        potential: { low: ROUND(estimate.potential.low), mid: ROUND(estimate.potential.mid), high: ROUND(estimate.potential.high) },
+        confidence: Math.round(estimate.confidence * 100) / 100,
       },
     };
   }

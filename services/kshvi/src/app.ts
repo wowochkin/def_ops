@@ -77,6 +77,7 @@ export type BuildRouterOptions = {
   commandLifecycle?: CommandSessionLifecycle;
   commandDebriefRepository?: CommandDebriefRepository;
   planningStore?: PlanningStore;
+  agentRunner?: CommandAgentRunner;
   commandDebrief?: CommandDebriefService;
 };
 
@@ -192,7 +193,9 @@ export async function restoreCommandSessions(
   await lifecycle.restoreActive(sessions.map(session => ({ ...session, organizationId })));
 }
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief, planningStore }: BuildRouterOptions): Router {
+const RECON_STEP_MS = 10 * 60_000;
+
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief, planningStore, agentRunner }: BuildRouterOptions): Router {
   const router = new Router();
   const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
   const commands = suppliedCommands ?? new CommandService({
@@ -280,7 +283,19 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
   });
   if (command) registerCommandRoutes(router, { sessions, command, ...(lifecycle ? { lifecycle } : {}) });
   if (command && lifecycle) {
-    const planning = new PlanningService({ exercises: exerciseStore, command, lifecycle, store: planningStore ?? new InMemoryPlanningStore() });
+    const prepare = agentRunner
+      ? async (organizationId: string, exerciseId: string, sessionId: string, hours: number): Promise<void> => {
+        const first = await command.loadOperation(organizationId, sessionId);
+        if (!first) return;
+        const until = Date.parse(first.clock.now) + hours * 3_600_000;
+        for (let at = Date.parse(first.clock.now); at < until;) {
+          at = Math.min(at + RECON_STEP_MS, until);
+          await command.advance(organizationId, exerciseId, sessionId, new Date(at).toISOString());
+          await agentRunner.runDue(sessionId);
+        }
+      }
+      : undefined;
+    const planning = new PlanningService({ exercises: exerciseStore, command, lifecycle, store: planningStore ?? new InMemoryPlanningStore(), ...(prepare ? { prepare } : {}) });
     registerPlanningRoutes(router, { sessions, planning });
   }
   registerAutonomyRoutes(router, { store: exerciseStore, sessions });
