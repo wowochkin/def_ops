@@ -148,8 +148,16 @@ export function createProductionCommandSessionLifecycle(
 ): Readonly<{ lifecycle: CommandSessionLifecycle; agentRunner: CommandAgentRunner }> {
   let lifecycleRef!: CommandSessionLifecycle;
   const rustWorker = new RustWorker();
+  const lastWarnAt = new Map<string, number>();
   const agentRunner = new CommandAgentRunner({
     engine: rustWorker,
+    onError: (sessionId, error) => {
+      const now = Date.now();
+      const last = lastWarnAt.get(sessionId);
+      if (last !== undefined && now - last < 60_000) return;
+      lastWarnAt.set(sessionId, now);
+      console.warn(`Командиры КШВИ: сеанс «${sessionId}», ошибка цикла: ${error instanceof Error ? error.message : String(error)}`);
+    },
     sessions: {
       read: async sessionId => {
         const meta = lifecycleRef.sessionContext(sessionId);
