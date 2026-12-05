@@ -29,7 +29,31 @@ export class CommandSessionLifecycle {
   private readonly commandSessions = new Set<string>();
   private readonly sessionMeta = new Map<string, { organizationId: string; exerciseId: string }>();
 
+  private readonly stepListeners = new Set<(sessionId: string, state: OperationState) => void>();
+
   constructor(private readonly options: CommandSessionLifecycleOptions) {}
+
+  /** Подписка на шаги часов всех сеансов; ошибки слушателя не ломают ход. */
+  onClockStep(listener: (sessionId: string, state: OperationState) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => { this.stepListeners.delete(listener); };
+  }
+
+  private extras(sessionId: string): Partial<Omit<CommandClockOptions, 'port' | 'onCompleted'>> {
+    const extras = this.options.clockExtras?.(sessionId) ?? {};
+    return {
+      ...extras,
+      onStep: () => {
+        extras.onStep?.();
+        const entry = this.clocks.get(sessionId);
+        if (!entry) return;
+        const state = entry.clock.state();
+        for (const listener of this.stepListeners) {
+          try { listener(sessionId, state); } catch { /* слушатель не должен останавливать часы */ }
+        }
+      },
+    };
+  }
 
   registerSession(session: Readonly<{
     id: string;
@@ -70,7 +94,7 @@ export class CommandSessionLifecycle {
         const entry = this.clocks.get(sessionId);
         if (entry) entry.paused = true;
       },
-      ...(this.options.clockExtras?.(sessionId) ?? {}),
+      ...this.extras(sessionId),
     });
     // Работа по интервалам: часы пущены, но стоят на паузе, пока командующий не проиграет интервал.
     if (input.paused) clock.attachPaused(); else clock.start();
@@ -115,7 +139,7 @@ export class CommandSessionLifecycle {
 
       const port = this.options.createPort(session.id);
       const factory = this.options.clockFactory ?? ((initial, clockOptions) => new CommandClock(initial, clockOptions));
-      const extras = this.options.clockExtras?.(session.id) ?? {};
+      const extras = this.extras(session.id);
       const baseOptions = {
         port,
         onCompleted: async () => { await this.options.completeSession(session.id); },

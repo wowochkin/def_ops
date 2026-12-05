@@ -10,6 +10,7 @@ import {
   type VariantResult,
   type ArrowIssue,
   type CommandMode,
+  type OperationState,
   type StrikeArrow,
 } from '@def-ops/kshvi/command';
 import type { ExerciseActor, ExerciseStore } from '../../store/exercise-store';
@@ -39,7 +40,7 @@ export type PlanningView = Readonly<{
 export type PlanningServiceOptions = Readonly<{
   exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession'>;
   command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation' | 'mutate'>;
-  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace'>;
+  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace' | 'sessionContext' | 'onClockStep'>;
   store: PlanningStore;
   now?: () => Date;
   /** Поток расчёта; в тестах — `fixed` вместо движка на Rust. */
@@ -64,7 +65,38 @@ export class PlanningService {
   private readonly computing = new Map<string, AbortController>();
   private readonly starting = new Map<string, Promise<{ exerciseId: string; sessionId: string }>>();
 
-  constructor(private readonly options: PlanningServiceOptions) {}
+  private readonly dayEnded = new Set<string>();
+
+  constructor(private readonly options: PlanningServiceOptions) {
+    options.lifecycle.onClockStep((sessionId, state) => { void this.onStep(sessionId, state); });
+  }
+
+  /** Конец суток плана: техническая пауза и возврат в планирование; повтор на следующих шагах ничего не меняет. */
+  private async onStep(sessionId: string, state: OperationState): Promise<void> {
+    const plan = state.strikePlan;
+    if (!plan) return;
+    const deadline = Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
+    if (Date.parse(state.clock.now) < deadline) return;
+    const mark = `${sessionId}/${plan.acceptedAt}`;
+    if (this.dayEnded.has(mark)) return;
+    const context = this.options.lifecycle.sessionContext(sessionId);
+    if (!context) return;
+    try {
+      await this.locked(context.organizationId, sessionId, async () => {
+        if (this.dayEnded.has(mark)) return;
+        const record = await this.options.store.get(context.organizationId, sessionId);
+        if (!record || record.phase !== 'CONDUCT') return;
+        await this.options.lifecycle.setPace(sessionId, { paused: true });
+        await this.options.store.put({
+          ...record, phase: 'PLANNING', dayIndex: record.dayIndex + 1, dayStartAt: state.clock.now,
+          arrows: [], results: null, summary: null, best: null, acceptedArrowId: null, updatedAt: this.now().toISOString(),
+        });
+        this.dayEnded.add(mark);
+      });
+    } catch (error) {
+      console.warn(`Конец суток плана не обработан (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   /** Чтение-изменение-запись записи планирования идёт по очереди на сеанс. */
   private locked<T>(organizationId: string, sessionId: string, job: () => Promise<T>): Promise<T> {
@@ -144,7 +176,10 @@ export class PlanningService {
   private async reattach(record: PlanningRecord, commandMode: CommandMode | null): Promise<void> {
     const { organizationId, exerciseId, sessionId, sideId } = record;
     this.options.lifecycle.registerSession({ id: sessionId, commandMode: commandMode ?? 'TEAM_VS_COMPUTER', exerciseId, organizationId });
-    await this.options.command.ensureOperation(organizationId, exerciseId, sessionId, sideId);
+    const operation = await this.options.command.ensureOperation(organizationId, exerciseId, sessionId, sideId);
+    if (record.phase === 'PLANNING' && record.arrows.length === 0 && !record.results && record.dayStartAt !== operation.clock.now) {
+      await this.options.store.put({ ...record, dayStartAt: operation.clock.now });
+    }
     if (record.phase !== 'CONDUCT') await this.options.lifecycle.start(sessionId, { paused: true });
   }
 

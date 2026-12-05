@@ -1,0 +1,84 @@
+import { expect, it, vi } from 'vitest';
+import { PLANNING, type OperationState } from '@def-ops/kshvi/command';
+import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
+import { PlanningService } from '../src/command/planning/planning-service';
+import { InMemoryPlanningStore, type PlanningRecord } from '../src/command/planning/planning-store';
+import { flowOperation } from '../../../packages/kshvi/tests/helpers/command-flow-fixture';
+
+const HOURS = PLANNING.formation.dayTaskHours;
+const ACCEPTED = '2030-01-01T06:00:00.000Z';
+const at = (hours: number): string => new Date(Date.parse(ACCEPTED) + hours * 3_600_000).toISOString();
+
+function setup(phase: PlanningRecord['phase'] = 'CONDUCT') {
+  let current: OperationState = {
+    ...flowOperation(), sessionId: 's1',
+    strikePlan: { sideId: 'blue', acceptedAt: ACCEPTED, assaultAt: at(2), phase: 'PREPARATION', issuedDecisionIds: [] } as never,
+  };
+  const calls: string[] = [];
+  let step: () => void = () => {};
+  const clock = {
+    attachPaused: () => { calls.push('attachPaused'); }, start: () => { calls.push('start'); },
+    stop: async () => {}, pause: async (reason: string) => { calls.push(`pause:${reason}`); }, resume: () => { calls.push('resume'); },
+    tickOnce: async () => {}, isRunning: () => true, state: () => current,
+  };
+  const lifecycle = new CommandSessionLifecycle({
+    loadOperation: async () => current,
+    createPort: () => ({ commit: async () => {} }),
+    completeSession: async () => {},
+    clockFactory: (_initial, options) => { step = () => options.onStep?.(); return clock as never; },
+  });
+  lifecycle.registerSession({ id: 's1', commandMode: 'TEAM_VS_COMPUTER', exerciseId: 'ex', organizationId: 'org' });
+  const store = new InMemoryPlanningStore();
+  const record: PlanningRecord = {
+    organizationId: 'org', sessionId: 's1', exerciseId: 'ex', sideId: 'blue', phase, dayIndex: 1, dayStartAt: ACCEPTED,
+    arrows: [{ id: 'v1', label: 'Вариант 1', points: [[30, 50], [30.1, 50]] }], results: [{ arrowId: 'v1', failed: 'x' }],
+    summary: 'итог', best: { ratio: ['v1'] }, acceptedArrowId: 'v1', updatedAt: ACCEPTED,
+  };
+  const service = new PlanningService({
+    exercises: {} as never, command: {} as never, lifecycle, store, now: () => new Date('2030-01-03T00:00:00Z'),
+  });
+  const tickTo = async (hours: number) => {
+    current = { ...current, clock: { ...current.clock, now: at(hours) } };
+    step();
+    await vi.waitFor(async () => { await Promise.resolve(); });
+    await new Promise(resolve => setTimeout(resolve, 20));
+  };
+  return { lifecycle, store, record, service, calls, tickTo };
+}
+
+it('до конца суток ничего не меняется', async () => {
+  const { lifecycle, store, record, calls, tickTo } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  await tickTo(HOURS - 1);
+  expect(await store.get('org', 's1')).toEqual(record);
+  expect(lifecycle.pace('s1')?.paused).toBe(false);
+  expect(calls).not.toContain('pause:TECHNICAL_STOP');
+});
+
+it('конец суток: техническая пауза, фаза PLANNING, день 2, всё очищено; повторные шаги — один переход', async () => {
+  const { lifecycle, store, record, calls, tickTo } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  await tickTo(HOURS);
+  const after = await store.get('org', 's1');
+  expect(after).toMatchObject({
+    phase: 'PLANNING', dayIndex: 2, dayStartAt: at(HOURS), arrows: [], results: null, summary: null, best: null, acceptedArrowId: null,
+  });
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+
+  await tickTo(HOURS + 1);
+  await tickTo(HOURS + 2);
+  expect(await store.get('org', 's1')).toEqual(after);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+});
+
+it('запись не в фазе CONDUCT конец суток не трогает', async () => {
+  const { lifecycle, store, record, calls, tickTo } = setup('PLANNING');
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  await tickTo(HOURS + 5);
+  expect(await store.get('org', 's1')).toEqual(record);
+  expect(calls).not.toContain('pause:TECHNICAL_STOP');
+});
