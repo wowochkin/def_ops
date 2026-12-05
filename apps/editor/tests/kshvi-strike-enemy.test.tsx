@@ -43,4 +43,21 @@ describe('экран 3: противник по оценке разведки', 
     render(<StrikeEnemyPanel state={stateOf({ view: null })} />);
     expect(screen.getByRole('status')).toBeTruthy();
   });
+
+  it('без обнаруженных частей — «сведений нет», а не нули как факт', () => {
+    const base = stateOf();
+    const view = { ...base.view!, enemy: { sideIds: [], units: 0, potential: { low: 0, mid: 0, high: 0 }, confidence: 0, byClass: { COMBAT: 0, SUPPLY: 0, COMMAND_POST: 0, UNKNOWN: 0 } } } as PlanningView;
+    render(<StrikeEnemyPanel state={stateOf({ view })} />);
+    expect(screen.getByText(/Сведений о противнике нет/)).toBeTruthy();
+    expect(screen.queryByText('0–0')).toBeNull();
+    expect(screen.queryByText('Боевые')).toBeNull();
+  });
+
+  it('лента хода показывает только последние заметки варианта', () => {
+    const notes = Array.from({ length: 12 }, (_, i) => ({ arrowId: 'a1', at: i, text: `заметка ${i}` }));
+    render(<StrikeEnemyPanel state={stateOf({ stage: 'COMPUTING', notes })} />);
+    expect(screen.queryByText('заметка 6')).toBeNull();
+    expect(screen.getByText('заметка 7')).toBeTruthy();
+    expect(screen.getByText('заметка 11')).toBeTruthy();
+  });
 });
