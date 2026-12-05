@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMAND_AGENTS,
   OPERATION_FACT_APPLIERS,
+  TYPICAL_VARIANT_USER,
   applyAgentPlan,
   distanceKm,
   planAgentCycle,
@@ -225,7 +226,8 @@ describe('оборона не повторяет решения и не обры
     expect(result.memoryAfter.mainEffort!.reserveUnitIds).toEqual(['r-x0', 'r-x1', 'r-x2']);
   });
 
-  it('(к) колонна резерва первого цикла продолжает марш: второй цикл её не обрывает', () => {
+  // Второй цикл ничего не выдаёт благодаря накопительному пределу резерва, а не секции; тест страхует, что идущий резерв не тронут.
+  it('(к) колонна резерва первого цикла продолжает марш: второй цикл (предел резерва) её не обрывает', () => {
     const state = setup([ground('r-e2', EAST, [31.5, 50.1]), ground('r-e3', EAST, [31.5, 50.2]), ground('r-e4', EAST, [31.5, 50.3])]);
     const first = plan(state);
     const [reserve] = reserveOf(first);
@@ -235,10 +237,13 @@ describe('оборона не повторяет решения и не обры
     expect(now.decisions[id]?.status).toBe('EXECUTING');
     const marching = reserve!.command.draft.unitIds.filter(unitId => now.units[unitId]?.route);
     expect(marching.length).toBeGreaterThan(0);
+    const standingUnit = now.units['r-n']!;
     const next = applyAgentPlan(now, plan(now));
     expect(next.decisions[id]?.status).toBe('EXECUTING');
     for (const unitId of marching) expect(next.units[unitId]?.route).not.toBeNull();
     expect(Object.keys(next.decisions).filter(key => key.startsWith('agent-reserve-')).length).toBe(1);
+    expect(next.units['r-n']?.activeDecisionId).toBe(standingUnit.activeDecisionId);
+    expect(next.units['r-n']?.route).toEqual(standingUnit.route);
   });
 
   it('(к) пока в секции направления основных усилий есть чужое незавершённое решение, резерв не выдаётся', () => {
@@ -257,5 +262,30 @@ describe('оборона не повторяет решения и не обры
     expect(reserveOf(result)).toEqual([]);
     expect(result.intent.skipped.join(' ')).toContain('в секции направления «Северное» есть незавершённое решение');
     expect(reserveOf(plan(state)).length).toBe(1);
+  });
+
+  it('(к) черновики и типовые варианты в секции не блокируют резерв, принятое чужое решение — блокирует', () => {
+    const state = setup([]);
+    const human = { ...state, sideControl: { ...state.sideControl, red: 'HUMAN' } } as OperationState;
+    const section = human.sections.red!.find(row => row.directionId === NORTH)!;
+    const draft = (id: string, userId: string, status: 'DRAFT' | 'PROPOSED' | 'ACCEPTED') => testDecision({
+      id, sideId: 'red', unitIds: ['r-n'], sectionId: section.id, actionTypeId: 'defend', status,
+      assembledBy: { userId, role: 'STAFF_OFFICER', area: 'DIRECTIONS' },
+    });
+    const withDrafts = {
+      ...human,
+      decisions: {
+        ...human.decisions,
+        'dec:red:typical-1': draft('dec:red:typical-1', TYPICAL_VARIANT_USER, 'DRAFT'),
+        'dec:red:typical-2': draft('dec:red:typical-2', TYPICAL_VARIANT_USER, 'PROPOSED'),
+        'dec:red:player-draft': draft('dec:red:player-draft', 'o1', 'DRAFT'),
+      },
+    } as OperationState;
+    expect(reserveOf(plan(withDrafts)).length).toBe(1);
+    const accepted = draft('dec:red:player-accepted', 'o1', 'ACCEPTED');
+    const blocked = { ...withDrafts, decisions: { ...withDrafts.decisions, [accepted.id]: accepted } } as OperationState;
+    const result = plan(blocked);
+    expect(reserveOf(result)).toEqual([]);
+    expect(result.intent.skipped.join(' ')).toContain('есть незавершённое решение');
   });
 });

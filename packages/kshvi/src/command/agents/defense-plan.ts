@@ -39,6 +39,9 @@ function scored(kind: ScoredTarget['target']['kind'], id: string, position: LonL
 
 const TERMINAL = new Set(['DONE', 'REJECTED', 'FAILED', 'NOT_DELIVERED']);
 
+// Секцию занимают только принятые решения: черновики и типовые варианты прервать нельзя, а они есть у каждой секции.
+const SECTION_HOLDING = new Set(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
+
 function liveDecisions(state: OperationState, sideId: string, actionTypeId?: string): readonly AssembledDecision[] {
   return Object.values(state.decisions).filter(row =>
     row.sideId === sideId && !TERMINAL.has(row.status) && (actionTypeId === undefined || row.actionTypeId === actionTypeId));
@@ -122,8 +125,9 @@ export function planDefense(
     // новое вытеснило бы его (обнулило маршруты частей), поэтому резерв ждёт.
     const section = view.sections.find(row => row.status === 'OPEN' && row.area === 'DIRECTIONS' && row.directionId === effort.directionId);
     const blocking = section
-      ? liveDecisions(state, sideId).find(row =>
-        row.sectionId === section.id && row.assembledBy.userId !== STANDING_DECISION_USER)
+      ? Object.values(state.decisions).find(row =>
+        row.sideId === sideId && row.sectionId === section.id && SECTION_HOLDING.has(row.status)
+        && row.assembledBy.userId !== STANDING_DECISION_USER)
       : undefined;
     const bounds = state.initialMap?.bounds;
     if (!point) {
