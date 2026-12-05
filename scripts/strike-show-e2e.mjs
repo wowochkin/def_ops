@@ -1,4 +1,4 @@
-// Сквозной показ «Планирование удара»: оператор от выбора сценария до проведения второго дня.
+// Сквозной показ «Планирование удара»: командующий (роль без стороны) от выбора сценария до проведения второго дня.
 // Всё своё: сервис КШВИ в процессе на копии библиотеки, свой прокси /api и свой Vite-сервер на свободном порту.
 // Запуск: node --import tsx scripts/strike-show-e2e.mjs [путь/к/library.json]
 //   KSHVI_SOURCE_LIBRARY — исходная библиотека (копируется во временный каталог), KSHVI_SOURCE_ENVIRONMENT — снимки среды,
@@ -120,20 +120,6 @@ try {
     exerciseStore = persistence.exerciseStore;
     const sessions = new SessionManager({ store: persistence.sessionStore });
     await ensureDevelopmentAccount(sessions, stores);
-    // Роль «Руководитель учения» из учётной записи разработки (DIRECTOR) не имеет command:decide: планирование она запускает,
-    // а читать его не вправе (403), командир же не видит запечатанные сценарии. Показ идёт под ролью-объединением.
-    // KSHVI_SHOW_PLAIN_DIRECTOR=1 — вход под обычной ролью, чтобы воспроизвести отказ.
-    const plain = process.env.KSHVI_SHOW_PLAIN_DIRECTOR === '1';
-    if (!plain) {
-      await sessions.mergeMissingRoles('local-leader', [{
-        id: 'show-director-commander-role', role: 'DIRECTOR', sideId: null,
-        authorities: [
-          'exercise:read', 'exercise:create', 'exercise:copy', 'exercise:revise', 'exercise:conduct', 'exercise:archive',
-          'scenario.seal', 'initialMap.approve', 'archive.export', 'TRUTH_READ', 'projection:read', 'instance:start', 'instance:command',
-          'OFFICIAL_DECISION', 'command:decide', 'command:area',
-        ],
-      }]);
-    }
     // Картография — недостижимый адрес: рабочий стек пользователя не трогаем, погода в расчёте не используется.
     const environmentProvider = new CartographyEnvironmentProvider({ baseUrl: 'http://127.0.0.1:9/api/cartography', store: environmentStore });
     const command = new CommandSessionService({
@@ -160,7 +146,7 @@ try {
       commandDebriefRepository: persistence.commandDebriefs,
       planningStore: persistence.commandPlanning,
       onPlanning: created => { planningRef.current = created; },
-      localLogin: { userId: 'local-leader', roleId: process.env.KSHVI_SHOW_PLAIN_DIRECTOR === '1' ? 'local-director-role' : 'show-director-commander-role', origins: [appOrigin] },
+      localLogin: { userId: 'local-leader', roleId: 'local-commander-role', origins: [appOrigin] },
       audit: async record => {
         audit.append({
           actorId: record.actorId, organizationId: record.organizationId ?? 'default', action: record.action,
@@ -184,9 +170,10 @@ try {
     const match = /\/exercises\/([^/]+)\/sessions\/([^/]+)\/planning/.exec(url);
     if (match) lastPlanning = { exerciseId: match[1], sessionId: match[2] };
     const upstream = http.request({
-      host: '127.0.0.1', port: servicePort, method: req.method, path: url.replace(/^\/api/, ''), headers: req.headers,
+      // Без повторного использования соединений: потоковый ответ расчёта иначе портит сокет, и следующий запрос получает 400.
+      host: '127.0.0.1', port: servicePort, agent: false, method: req.method, path: url.replace(/^\/api/, ''), headers: req.headers,
     }, response => { res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res); });
-    upstream.on('error', () => { res.statusCode = 502; res.end(); });
+    upstream.on('error', error => { if (process.env.KSHVI_SHOW_DEBUG === '1') console.error(`прокси ошибка upstream: ${error.message}`); res.statusCode = 502; res.end(); });
     req.pipe(upstream);
   });
   await new Promise(done => proxy.listen(proxyPort, '127.0.0.1', done));
@@ -219,7 +206,7 @@ export default async env => {
   });
 
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1400 }, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await context.addInitScript(() => {
     localStorage.setItem('def_ops.app.mode', 'modern');
     localStorage.setItem('def_ops.modern.section', 'kshvi');
@@ -228,6 +215,11 @@ export default async env => {
   page.setDefaultTimeout(30_000);
   const problems = [];
   page.on('pageerror', error => problems.push(`pageerror: ${error.message}`));
+  page.on('response', async response => {
+    if (response.status() >= 400 && process.env.KSHVI_SHOW_DEBUG === '1') {
+      console.error(`ответ ${response.status()} ${response.request().method()} ${response.url()} :: ${(await response.text().catch(() => '')).slice(0, 300)}`);
+    }
+  });
   page.on('response', response => { if (response.status() >= 500) problems.push(`${response.status()} ${response.url()}`); });
   const events = [];
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) events.push(`${new Date().toISOString().slice(11, 19)} навигация ${frame.url()}`); });
@@ -237,14 +229,7 @@ export default async env => {
 
   await step('открытие приложения (локальный вход)', async () => {
     await page.goto(appOrigin);
-    await page.getByText('Локальный режим · local-leader · Руководитель учения', { exact: true }).waitFor();
-    // Дефект продукта: глобальное правило `header { grid-column: 1 / 4; background: var(--panel); … }` из styles.css
-    // попадает на шапку вкладки и создаёт в сетке `.strike-tab` три столбца — встроенные экраны 2 и 3 сжимаются в узкую полосу.
-    // Экран 2 во встроенной панели ещё и высотой в окно (min-height: 100vh) под шапкой — карта целиком в окне 1440×900 не помещается, поэтому окно браузера высокое, а карта — 880 px. Второй дефект: скрытая панель экрана 2 — display:none, у карты размер 0×0, и fitBounds после расчёта падает «Invalid LngLat (NaN, -90)», приложение возвращается на «Библиотеку» (обход — скрытые панели остаются в раскладке, но невидимы). Чтобы пройти показ дальше, это гасится стилем из скрипта; KSHVI_SHOW_NO_CSS_FIX=1 — без обхода.
-    if (process.env.KSHVI_SHOW_NO_CSS_FIX !== '1') {
-      console.warn('ВНИМАНИЕ: применён обход дефекта вёрстки встроенных экранов (header.strike-tab__header попадает под глобальное правило header)');
-      await page.addStyleTag({ content: '.strike-tab { grid-template-columns: minmax(0, 1fr); } .strike-tab > header.strike-tab__header { grid-column: auto; background: transparent; white-space: normal; overflow: visible; padding: 0; } .strike-window[data-screen="2"] { height: 880px !important; min-height: 0 !important; } .strike-tab__pane[hidden] { display: block !important; visibility: hidden; position: absolute; left: 0; width: 1300px; height: 880px; overflow: hidden; pointer-events: none; }' });
-    }
+    await page.getByText(/Локальный режим · local-leader · Командующий/).waitFor();
   });
 
   await step('вкладка «Планирование удара»', async () => {
@@ -420,7 +405,7 @@ export default async env => {
   await step('сутки 1: стрелки на карте (3 шт.)', () => drawVariants(3, 'сутки 1'));
   const compute1 = await computeAndAccept('сутки 1', { openBreakdown: true });
   await step('сутки 1: вход в «Проведение»', async () => {
-    await page.getByRole('group', { name: 'Экраны комнаты' }).waitFor();
+    await page.getByRole('group', { name: 'Экраны комнаты' }).waitFor({ timeout: 120_000 });
     // Операция начинается на паузе; если комната просит запустить часы — запускаем.
     const start = button('Начать операцию');
     const played = button('Проиграть интервал');
