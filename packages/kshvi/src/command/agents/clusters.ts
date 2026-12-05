@@ -3,6 +3,22 @@ import type { SideProjection } from '../operation/projection';
 
 type SideContact = SideProjection['contacts'][number];
 
+/** Контакт, по которому наводится огонь: самый свежий, при равенстве — самый уверенный. */
+export function aimContact(contacts: readonly SideContact[]): SideContact | null {
+  let best: SideContact | null = null;
+  for (const contact of contacts) {
+    if (!best) {
+      best = contact;
+      continue;
+    }
+    const age = Date.parse(contact.observedAt) - Date.parse(best.observedAt);
+    if (age > 0 || (age === 0 && (contact.confidence > best.confidence || (contact.confidence === best.confidence && contact.id < best.id)))) {
+      best = contact;
+    }
+  }
+  return best;
+}
+
 export function clusterContacts(
   contacts: SideProjection['contacts'],
   radiusKm: number,

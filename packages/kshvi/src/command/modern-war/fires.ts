@@ -141,7 +141,21 @@ export function executeArtilleryFireOrder(state: OperationState, ctx: StepContex
   if (!side || side.pools[poolKey].ready <= 0) return state;
 
   const targets = artilleryTargets(state, order.sideId, shooter.position, order.point, reachKm);
-  if (targets.length === 0) return state;
+  if (targets.length === 0) {
+    return ensureModernWar(
+      emitPhenomenon(markOrderFired(state, order.decisionId), ctx, {
+        id: `artillery-empty:${order.decisionId}`,
+        kind: 'FIRE_NO_TARGET',
+        at: state.clock.now,
+        sideIds: [order.sideId],
+        title: 'Огонь по пустому району',
+        affectedUnitIds: [],
+        indicatorIds: [],
+        effects: [],
+        details: { decisionId: order.decisionId },
+      }),
+    );
+  }
 
   const equipShare =
     MODERN_WAR.fires.salvoEquipmentShare * (mlrs ? MODERN_WAR.fires.mlrsFactor : 1);

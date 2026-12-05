@@ -75,4 +75,15 @@ describe('fires', () => {
     expect(state.units.g1!.equipment.tank!.destroyed).toBe(0);
     expect(state.modernWar!.sides.red!.pools.ARTILLERY.spent).toBe(0);
   });
+  it('огонь по пустому району: одно явление «Огонь по пустому району», приказ выполнен и больше не перебирается', () => {
+    const empty = fireOrder(['g2'], { kind: 'AREA', coordinates: square([30.05, 50.05], 1) as never });
+    const first = runSystem(empty, 'strikes', { rng: constantRng(0.999) });
+    const second = runSystem(first.state, 'strikes', { rng: constantRng(0.999) });
+    const noTarget = [...first.facts, ...second.facts].filter(f => f.type === 'event' && f.payload.kind === 'FIRE_NO_TARGET');
+    expect(noTarget).toHaveLength(1);
+    expect(noTarget[0]!.payload).toMatchObject({ title: 'Огонь по пустому району', affectedUnitIds: [], details: { decisionId: 'd1' } });
+    expect(first.state.modernWar!.firedDecisionIds).toContain('d1');
+    expect(second.state.units.g1!.equipment.tank!.destroyed).toBe(0);
+    expect(second.state.units.g2!.stocks.ammoSalvos).toBe(10);
+  });
 });

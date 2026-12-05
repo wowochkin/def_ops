@@ -6,8 +6,8 @@ import type { SideProjection } from '../operation/projection';
 import type { AssembledDecision } from '../decisions/types';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { unitPotential } from '../potential/potential';
-import { assembleAgentCommand } from './agent-tools';
-import { clusterContacts } from './clusters';
+import { assembleAgentCommand, fireAmmoShort } from './agent-tools';
+import { aimContact, clusterContacts } from './clusters';
 import { COMMAND_AGENTS } from './coefficients';
 import { bearingRad, insideSheet } from './geometry';
 import { assessThreats, chooseMainEffort, type MainEffortDecision } from './main-effort';
@@ -168,12 +168,12 @@ export function planDefense(
   }
   const reserveUnitIds = [...new Set([...inReserve, ...decisions.flatMap(row => row.command.draft.unitIds)])];
 
-  // Огонь: скопления противника у сектора основных усилий, от крупных к мелким.
+  // Огонь: скопления противника у сектора основных усилий, от крупных к мелким; точка — контакт скопления.
   const clusters = clusterContacts(nearSector, COMMAND_AGENTS.targets.clusterRadiusKm)
     .filter(cluster => cluster.length >= COMMAND_AGENTS.targets.minClusterSize)
     .map(cluster => {
-      const centre = centroid(cluster.map(row => row.position))!;
-      return { cluster, centre, edgeKm: distanceKm(centre, sector) };
+      const aim = aimContact(cluster)!.position;
+      return { cluster, aim, edgeKm: distanceKm(aim, sector) };
     })
     .filter(row => row.edgeKm <= M.threatRadiusKm)
     .sort((a, b) => b.cluster.length - a.cluster.length || a.edgeKm - b.edgeKm);
@@ -187,23 +187,27 @@ export function planDefense(
   for (const row of clusters) {
     if (fires >= M.firesPerCycle) break;
     // По скоплению, по которому уже идёт огонь, второй раз не бьём.
-    if (firedAt.some(centre => distanceKm(centre, row.centre) <= COMMAND_AGENTS.choice.fireAreaKm)) continue;
+    if (firedAt.some(centre => row.cluster.some(item => distanceKm(centre, item.position) <= COMMAND_AGENTS.choice.fireAreaKm))) continue;
     const shooters = view.ownUnits
       .filter(unit =>
         unit.service === 'ARTILLERY'
         && unit.personnel.strength > 0
         && unit.comms !== 'LOST'
         && (unit.stocks.ammoSalvos ?? 0) > 0
-        && distanceKm(unit.position, row.centre) <= MODERN_WAR.fires.artilleryReachKm
+        && distanceKm(unit.position, row.aim) <= MODERN_WAR.fires.artilleryReachKm
         && !firing.has(unit.id)
         && isFree(state, unit, busyUnits))
-      .sort((a, b) => distanceKm(a.position, row.centre) - distanceKm(b.position, row.centre) || (a.id < b.id ? -1 : 1))
+      .sort((a, b) => distanceKm(a.position, row.aim) - distanceKm(b.position, row.aim) || (a.id < b.id ? -1 : 1))
       .slice(0, 2);
     if (shooters.length === 0) {
       skipped.push('Огонь по скоплению не открыт: нет артиллерии с боезапасом в досягаемости');
       break;
     }
-    const target = scored('CONCENTRATION', `FIRE:${fires}`, row.centre, row.cluster);
+    if (fireAmmoShort(view, 'DEFENSIVE_FIRE', shooters.map(unit => unit.id))) {
+      skipped.push('Огонь по скоплению не открыт: нет боезапаса для огня');
+      break;
+    }
+    const target = scored('CONCENTRATION', `FIRE:${fires}`, row.aim, row.cluster);
     const command = assembleAgentCommand(view, {
       id: `agent-fire-${sideId}-${cycleIndex}-${fires}`,
       slot: 'DEFENSIVE_FIRE',

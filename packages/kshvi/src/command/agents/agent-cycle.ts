@@ -8,6 +8,7 @@ import type { LonLat, OperationState } from '../operation/types';
 import {
   AGENT_TOOLS,
   assembleAgentCommand,
+  fireAmmoShort,
   pickForSlot,
   pickTool,
   type AgentToolCost,
@@ -308,6 +309,10 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     })();
     if (!picked || picked.unitIds.length === 0) {
       skipped.push('нет средств');
+      return false;
+    }
+    if (fireAmmoShort(view, picked.slot, picked.unitIds)) {
+      skipped.push('нет боезапаса для огня');
       return false;
     }
 

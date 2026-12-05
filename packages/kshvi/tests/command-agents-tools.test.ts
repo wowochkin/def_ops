@@ -14,8 +14,8 @@ import {
   type AgentToolSlot,
   type ScoredTarget,
 } from '../src/command';
-import { agentOperation } from './helpers/command-agents-fixture';
-import { testUnit } from './helpers/command-morale-fixture';
+import { agentOperation, withContacts } from './helpers/command-agents-fixture';
+import { AT, testUnit } from './helpers/command-morale-fixture';
 
 const targetPos: readonly [number, number] = [30.5, 50.5];
 
@@ -144,4 +144,28 @@ describe('средства агента', () => {
       { id: 'dec:red:agent-ew', slot: 'EW_SUPPRESS', unitIds: ['r-ew'], target: scored('COMMAND_POST'), boldness: 'BOLD', mainBlow: false })!;
     expect(ew.draft.geometry!.kind).toBe('AREA');
   }, 60_000);
+
+  it('огонь по цели — по позиции самого свежего контакта цели, не по центру', () => {
+    const later = new Date(Date.parse(AT) + 10 * 60_000).toISOString();
+    const state = withContacts(agentOperation({
+      units: [testUnit({ id: 'r-art', sideId: 'red', service: 'ARTILLERY', position: [30.48, 50.48], stocks: { fuelKm: 300, ammoSalvos: 10 } })],
+    }), 'red', [
+      { id: 'c-1', observerSideId: 'red', unitId: 'b-1', position: [30.45, 50.45], observedAt: AT, confidence: 0.9, source: 'DRONE', isFalse: false },
+      { id: 'c-2', observerSideId: 'red', unitId: 'b-2', position: [30.55, 50.55], observedAt: later, confidence: 0.5, source: 'DRONE', isFalse: false },
+    ]);
+    const view = projectSide({ ...state, clock: { ...state.clock, now: later } }, 'red');
+    const target: ScoredTarget = { ...scored('CONCENTRATION'), target: { ...scored('CONCENTRATION').target, contactIds: ['c-1', 'c-2'] } };
+    const command = assembleAgentCommand(view, { id: 'dec:red:agent-aim', slot: 'ARTILLERY_FIRE', unitIds: ['r-art'], target, boldness: 'BOLD', mainBlow: false })!;
+    const ring = command.draft.geometry!.coordinates;
+    const centre: [number, number] = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
+    expect(distanceKm(centre, [30.55, 50.55])).toBeLessThan(0.05);
+  });
+
+  it('ракетный удар осторожной стороны: залпов не меньше одного, но не больше запаса', () => {
+    const state = agentOperation({
+      units: [testUnit({ id: 'r-msl', sideId: 'red', service: 'MISSILE', stocks: { fuelKm: 300, ammoSalvos: 3 } })],
+    });
+    const command = assembleAgentCommand(projectSide(state, 'red'), { id: 'dec:red:agent-msl', slot: 'STRIKE_NODE', unitIds: ['r-msl'], target: scored('COMMAND_POST'), boldness: 'CAUTIOUS', mainBlow: false })!;
+    expect(command.draft.resourceAmount).toBe(1);
+  });
 });

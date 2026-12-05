@@ -16,6 +16,7 @@ export type PhenomenonKind =
   | 'SKY_CHANGE'
   | 'MISSILE_STRIKE'
   | 'ARTILLERY_FIRE'
+  | 'FIRE_NO_TARGET'
   | 'COUNTER_BATTERY'
   | 'DRONE_STRIKE'
   | 'LOITERING_STRIKE'

@@ -289,3 +289,38 @@ describe('оборона не повторяет решения и не обры
     expect(result.intent.skipped.join(' ')).toContain('есть незавершённое решение');
   });
 });
+
+describe('огонь обороны: залпы и точка', () => {
+  const cautious = (state: OperationState): OperationState =>
+    ({ ...state, agents: { ...state.agents, red: { ...state.agents!.red!, boldness: 'CAUTIOUS' } } }) as OperationState;
+  const gun = (ammoSalvos: number) => ground('r-gun', NORTH, [30, 50.03], { service: 'ARTILLERY', stocks: { fuelKm: 300, ammoSalvos } });
+  const centreOf = (coordinates: readonly (readonly [number, number])[]): [number, number] =>
+    [coordinates.reduce((s, p) => s + p[0], 0) / coordinates.length, coordinates.reduce((s, p) => s + p[1], 0) / coordinates.length];
+
+  it('осторожная сторона, у стрелка 6 залпов: решение принято с количеством 1', () => {
+    const state = cautious(setup([gun(6)]));
+    const result = plan(state);
+    const [fire] = fireOf(result);
+    expect(fire!.command.draft.resourceAmount).toBe(1);
+    const after = applyAgentPlan(state, result);
+    expect(after.decisions[fire!.command.draft.id!]?.status).toBe('ACCEPTED');
+    expect(after.decisions[fire!.command.draft.id!]?.resourceAmount).toBe(1);
+  });
+
+  it('у стрелка 0,6 залпа: решения нет, причина — нет боезапаса для огня', () => {
+    const result = plan(cautious(setup([gun(0.6)])));
+    expect(fireOf(result)).toEqual([]);
+    expect(result.intent.skipped.join(' ')).toContain('нет боезапаса для огня');
+  });
+
+  it('точка огня — самый свежий контакт скопления, при равенстве — самый уверенный, не центр скопления', () => {
+    const later = new Date(Date.parse(AT) + 10 * 60_000).toISOString();
+    const fresh = [contact('b-1', [30.05, 50.05]), contact('b-2', [30.1, 50.0], { observedAt: later }), contact('b-3', [30.0, 50.1])];
+    const [byTime] = fireOf(plan(setup([gun(10)], fresh)));
+    expect(distanceKm(centreOf(byTime!.command.draft.geometry!.coordinates), [30.1, 50.0])).toBeLessThan(0.05);
+
+    const sure = [contact('b-1', [30.05, 50.05]), contact('b-2', [30.1, 50.0]), contact('b-3', [30.0, 50.1], { confidence: 0.95 })];
+    const [byConfidence] = fireOf(plan(setup([gun(10)], sure)));
+    expect(distanceKm(centreOf(byConfidence!.command.draft.geometry!.coordinates), [30.0, 50.1])).toBeLessThan(0.05);
+  });
+});

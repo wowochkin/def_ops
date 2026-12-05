@@ -5,6 +5,7 @@ import type { AgentBoldness } from '../command-scenario';
 import type { CommandUnit, LonLat } from '../operation/types';
 import { distanceKm, offsetKm } from '../operation/geo';
 import type { SideProjection } from '../operation/projection';
+import { aimContact } from './clusters';
 import { COMMAND_AGENTS } from './coefficients';
 import type { AgentTargetKind, ScoredTarget } from './types';
 
@@ -125,6 +126,27 @@ export function openSectionForArea(view: SideProjection, area: ActionType['area'
   return section?.id ?? null;
 }
 
+function salvoPool(actionType: ActionType, units: readonly CommandUnit[]): number {
+  const service = actionType.resource === 'MISSILES' ? 'MISSILE' : 'ARTILLERY';
+  return units
+    .filter(unit => unit.service === service)
+    .reduce((sum, unit) => sum + (unit.stocks.ammoSalvos ?? 0), 0);
+}
+
+function selectedUnits(view: SideProjection, unitIds: readonly string[]): readonly CommandUnit[] {
+  return unitIds
+    .map(id => view.ownUnits.find(unit => unit.id === id))
+    .filter((unit): unit is CommandUnit => unit !== undefined);
+}
+
+/** У выбранных стрелков меньше одного залпа: огонь не планируется. */
+export function fireAmmoShort(view: SideProjection, slot: AgentToolSlot, unitIds: readonly string[]): boolean {
+  if (!isFireSlot(slot)) return false;
+  const actionType = resolveActionType(slot);
+  if (!actionType.resource || actionType.resource === 'DRONES') return false;
+  return salvoPool(actionType, selectedUnits(view, unitIds)) < 1;
+}
+
 function resourceAmount(
   actionType: ActionType,
   units: readonly CommandUnit[],
@@ -136,11 +158,15 @@ function resourceAmount(
   if (actionType.resource === 'DRONES') {
     return Math.min(1, share);
   }
-  const service = actionType.resource === 'MISSILES' ? 'MISSILE' : 'ARTILLERY';
-  const pool = units
-    .filter(unit => unit.service === service)
-    .reduce((sum, unit) => sum + (unit.stocks.ammoSalvos ?? 0), 0);
-  return Math.round(share * pool);
+  const pool = salvoPool(actionType, units);
+  // Огонь — хотя бы одним залпом: доля от малого запаса иначе округляется до нуля.
+  return Math.min(Math.floor(pool), Math.max(1, Math.round(share * pool)));
+}
+
+function aimPoint(view: SideProjection, target: ScoredTarget): LonLat {
+  const ids = new Set(target.target.contactIds);
+  const contact = aimContact(view.contacts.filter(row => ids.has(row.id)));
+  return contact?.position ?? target.target.position;
 }
 
 // Вершины по часовой, первая — северо-западная.
@@ -168,13 +194,14 @@ export function assembleAgentCommand(
   }>,
 ): Extract<DecisionCommand, { type: 'assemble' }> | null {
   const actionType = resolveActionType(input.slot);
-  const selected = input.unitIds
-    .map(id => view.ownUnits.find(unit => unit.id === id))
-    .filter((unit): unit is CommandUnit => unit !== undefined);
+  const selected = selectedUnits(view, input.unitIds);
+  if (fireAmmoShort(view, input.slot, input.unitIds)) return null;
   const sectionId = openSectionForArea(view, actionType.area, input.sectionDirectionId ?? selected[0]?.directionId ?? null);
   if (!sectionId) return null;
 
-  const position = input.target.target.position;
+  const position = input.slot === 'ARTILLERY_FIRE' || input.slot === 'DEFENSIVE_FIRE'
+    ? aimPoint(view, input.target)
+    : input.target.target.position;
   const radiusKm = COMMAND_AGENTS.deception.radiusKm;
   const geometry =
     input.slot === 'DEMONSTRATE'
