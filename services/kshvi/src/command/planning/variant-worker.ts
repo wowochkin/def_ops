@@ -1,4 +1,4 @@
-import { parentPort, workerData } from 'node:worker_threads';
+import { parentPort, receiveMessageOnPort, workerData, type MessagePort } from 'node:worker_threads';
 import {
   computeVariantResult,
   runVariant,
@@ -22,38 +22,69 @@ export type VariantWorkerData = Readonly<{
 
 export type VariantWorkerMessage =
   | { type: 'progress'; progress: VariantProgress }
+  /** Программа-командир закрыта — приходит до `done`/`failed`. */
+  | { type: 'closed' }
   | { type: 'done'; result: VariantResult }
   | { type: 'failed'; reason: string };
+
+/** Сообщение от пула: прервать прогон. */
+export type VariantWorkerCommand = { type: 'abort' };
 
 const CONTINUE_ORDER: AgentPosture = {
   choiceId: 'continue-order', kind: 'CONTINUE_ORDER', label: 'Продолжить действующий приказ',
   inputHash: null, utilities: [], unknown: [],
 };
 
-async function main(data: VariantWorkerData): Promise<void> {
-  const send = (message: VariantWorkerMessage): void => parentPort?.postMessage(message);
+const CANCELLED = 'отменено';
+
+/** Прогон идёт микрозадачами и обработчик сообщений не получил бы управления, поэтому очередь читается синхронно. */
+function abortRequested(port: MessagePort): boolean {
+  for (let message = receiveMessageOnPort(port); message; message = receiveMessageOnPort(port)) {
+    if ((message.message as VariantWorkerCommand | undefined)?.type === 'abort') return true;
+  }
+  return false;
+}
+
+async function main(data: VariantWorkerData, port: MessagePort): Promise<void> {
+  const send = (message: VariantWorkerMessage): void => port.postMessage(message);
   let rust: RustWorker | undefined;
+  let outcome: VariantWorkerMessage;
   try {
-    let posture: PostureSource = async () => CONTINUE_ORDER;
     let engineError: unknown;
+    let cancelled = false;
+    const checkpoint = (): void => {
+      if (cancelled ||= abortRequested(port)) throw new Error(CANCELLED);
+      if (engineError !== undefined) {
+        throw new Error(`движок позиции отказал: ${engineError instanceof Error ? engineError.message : String(engineError)}`);
+      }
+    };
+    let source: PostureSource = async () => CONTINUE_ORDER;
     if (data.engine === 'rust') {
       rust = new RustWorker(persistentRustTransport());
-      posture = enginePostureSource(rust, error => { engineError ??= error; });
+      source = enginePostureSource(rust, error => { engineError ??= error; });
     }
+    const posture: PostureSource = async (state, side) => {
+      checkpoint();
+      const result = await source(state, side);
+      checkpoint();
+      return result;
+    };
     const run = await runVariant(data.base, data.sideId, data.arrow, {
       hours: data.hours,
       posture,
-      onProgress: progress => send({ type: 'progress', progress }),
+      onProgress: progress => { checkpoint(); send({ type: 'progress', progress }); },
     });
-    if (engineError !== undefined) {
-      throw new Error(`движок позиции отказал: ${engineError instanceof Error ? engineError.message : String(engineError)}`);
-    }
-    send({ type: 'done', result: computeVariantResult(run, data.sideId, data.arrow) });
+    checkpoint();
+    outcome = { type: 'done', result: computeVariantResult(run, data.sideId, data.arrow) };
   } catch (error) {
-    send({ type: 'failed', reason: error instanceof Error ? error.message : String(error) });
-  } finally {
-    await rust?.close().catch(() => undefined);
+    outcome = { type: 'failed', reason: error instanceof Error ? error.message : String(error) };
   }
+  await rust?.close().catch(() => undefined);
+  send({ type: 'closed' });
+  send(outcome);
 }
 
-if (parentPort) void main(workerData as VariantWorkerData);
+if (parentPort) {
+  const port = parentPort;
+  void main(workerData as VariantWorkerData, port);
+}

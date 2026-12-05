@@ -62,15 +62,58 @@ describe('пул расчёта вариантов в потоках', () => {
     expect(events.some(e => e.type === 'done' && e.arrowId === 'v2')).toBe(true);
   }, 60_000);
 
-  it('отмена завершает потоки', async () => {
+  it('отмена завершает потоки сообщением, каждый поток закрыл командира', async () => {
     const controller = new AbortController();
+    const events: PoolEvent[] = [];
     const started = Date.now();
     const promise = computeVariants(
       { base: base(), sideId: 'red', arrows: [A1, A2], hours: 24 },
-      { onEvent: event => { if (event.type === 'progress') controller.abort(); }, signal: controller.signal, engine: 'fixed' },
+      {
+        onEvent: event => { events.push(event); if (event.type === 'progress') controller.abort(); },
+        signal: controller.signal,
+        engine: 'fixed',
+      },
     );
     const results = await promise;
-    expect(results.every(r => 'failed' in r)).toBe(true);
+    expect(results.every(r => 'failed' in r && r.failed === 'отменено')).toBe(true);
+    for (const id of ['v1', 'v2']) {
+      const own = events.filter(e => e.type !== 'progress' && e.arrowId === id).map(e => e.type);
+      expect(own).toEqual(['closed', 'failed']);
+    }
     expect(Date.now() - started).toBeLessThan(30_000);
+  }, 60_000);
+
+  it('после обычного расчёта командир закрыт до результата в каждом потоке', async () => {
+    const events: PoolEvent[] = [];
+    await computeVariants(
+      { base: base(), sideId: 'red', arrows: [A1, A2], hours: 2 },
+      { onEvent: event => events.push(event), engine: 'fixed' },
+    );
+    for (const id of ['v1', 'v2']) {
+      expect(events.filter(e => e.type !== 'progress' && e.arrowId === id).map(e => e.type)).toEqual(['closed', 'done']);
+    }
+  }, 60_000);
+
+  it('упавший вариант закрывает командира и сообщает причину', async () => {
+    const events: PoolEvent[] = [];
+    await computeVariants(
+      { base: base(), sideId: 'red', arrows: [BROKEN], hours: 2 },
+      { onEvent: event => events.push(event), engine: 'fixed' },
+    );
+    expect(events.filter(e => e.type !== 'progress').map(e => e.type)).toEqual(['closed', 'failed']);
+  }, 60_000);
+
+  it('ошибка создания потока одной стрелки — остальные досчитаны', async () => {
+    const events: PoolEvent[] = [];
+    const uncloneable = { ...A1, id: 'fn', note: () => 1 } as unknown as StrikeArrow;
+    const results = await computeVariants(
+      { base: base(), sideId: 'red', arrows: [uncloneable, A2], hours: 2 },
+      { onEvent: event => events.push(event), engine: 'fixed' },
+    );
+    expect(results[0]).toMatchObject({ arrowId: 'fn' });
+    expect('failed' in results[0]!).toBe(true);
+    expect('failed' in results[1]!).toBe(false);
+    expect(events.some(e => e.type === 'failed' && e.arrowId === 'fn')).toBe(true);
+    expect(events.some(e => e.type === 'done' && e.arrowId === 'v2')).toBe(true);
   }, 60_000);
 });
