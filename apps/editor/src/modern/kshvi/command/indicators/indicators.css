@@ -524,6 +524,15 @@
   box-sizing: border-box;
 }
 
+.ind-dash[data-with-potential] { grid-template-rows: repeat(4, 1fr); }
+
+.ind-potential__bar { height: 8px; border-radius: 4px; background: var(--cmd-line); overflow: hidden; }
+.ind-potential__bar i { display: block; height: 100%; background: #4f8fe8; }
+.ind-potential__bar i[data-side='enemy'] { background: #d9534f; }
+.ind-potential__note { opacity: 0.7; font-size: 0.85em; }
+.ind-potential__groups { display: flex; gap: 6px; margin: 8px 0; }
+.ind-potential__enemy h3 { margin: 12px 0 4px; }
+
 .ind-dash-tile {
   position: relative;
   display: flex;

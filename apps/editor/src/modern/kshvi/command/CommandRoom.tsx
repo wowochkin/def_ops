@@ -28,7 +28,7 @@ import { OperationMapScreen } from './screens/OperationMapScreen';
 import { DecisionsScreen } from './screens/DecisionsScreen';
 import { ScreenGuard } from './ScreenGuard';
 import { formatClockTime } from './screens/decisions/constructor-labels';
-import type { CommandPace, CommandPaceInput } from '../kshvi-api';
+import type { CommandPace, CommandPaceInput, CommandPotential } from '../kshvi-api';
 import { RoomStatusBar } from './RoomStatusBar';
 import { AudioToggle } from './audio/AudioToggle';
 import { CommandAudioProvider } from './audio/CommandAudioProvider';
@@ -370,6 +370,12 @@ export function CommandRoom(
     }
   }, [props.client, props.exerciseId, props.session.id]);
 
+  const loadPotential = useCallback(async (): Promise<CommandPotential | null> => {
+    const read = props.client.commandPotential?.bind(props.client);
+    if (!read) return null;
+    return read(props.exerciseId, props.session.id, props.sideId);
+  }, [props.client, props.exerciseId, props.session.id, props.sideId]);
+
   /** Темп, пауза и идущий интервал: как сервер ответил в последний раз; `null` — ещё не спрашивали. */
   const [pace, setPace] = useState<CommandPace | null>(null);
   const [paceError, setPaceError] = useState<string | null>(null);
@@ -447,7 +453,7 @@ export function CommandRoom(
   };
 
   const screenProps = projection
-    ? { projection, signals, send, loadHistory, loadIntent }
+    ? { projection, signals, send, loadHistory, loadIntent, loadPotential }
     : null;
   const inline = (screen: 2 | 3) => visited.has(screen) && !detached(screen);
   const registerInlineMap = useCallback((map: { resize?: () => void }) => {

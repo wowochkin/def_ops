@@ -33,8 +33,10 @@ export function PotentialBreakdown(props: Readonly<{
   end: Breakdown | null;
   /** Какой момент показан в столбцах «коэффициент» и «вклад». */
   moment: 'start' | 'end';
+  /** Один момент (проведение): без «начало → конец» и без разницы за сутки. */
+  single?: boolean;
 }>): JSX.Element {
-  const { start, end, moment } = props;
+  const { start, end, moment, single = false } = props;
   const shown = moment === 'start' ? start : end;
   if (!shown) return <p role="status">Нет данных для развёртки</p>;
   const before = start ? byClass(start) : new Map<string, ClassRow>();
@@ -57,14 +59,14 @@ export function PotentialBreakdown(props: Readonly<{
     }
   }
   return <table className="potential" aria-label="Развёртка боевого потенциала">
-    <thead><tr><th>Класс</th><th>В строю (начало → конец)</th><th>Коэффициент</th><th>Вклад</th></tr></thead>
+    <thead><tr><th>Класс</th><th>{single ? 'В строю' : 'В строю (начало → конец)'}</th><th>Коэффициент</th><th>Вклад</th></tr></thead>
     <tbody>
       {classes.map((key) => {
         const c = current.get(key);
         const coefficient = c && c.ready > 0 ? c.contribution / c.ready : null;
         return <tr key={key}>
           <td>{WEAPON_CLASS_LABELS[key] ?? key}</td>
-          <td>{before.get(key)?.ready ?? 0} → {after.get(key)?.ready ?? 0}</td>
+          <td>{single ? (c?.ready ?? 0) : <>{before.get(key)?.ready ?? 0} → {after.get(key)?.ready ?? 0}</>}</td>
           <td>{coefficient === null ? '—' : num(coefficient, 2)}</td>
           <td>{c ? num(c.contribution) : '—'}</td>
         </tr>;
@@ -74,7 +76,9 @@ export function PotentialBreakdown(props: Readonly<{
       </tr>)}
       <tr>
         <td>Личный состав</td>
-        <td>{start ? num(start.personnel.strength / 1000) : '—'} → {end ? num(end.personnel.strength / 1000) : '—'} тыс.</td>
+        <td>{single
+          ? `${num(shown.personnel.strength / 1000)} тыс.`
+          : <>{start ? num(start.personnel.strength / 1000) : '—'} → {end ? num(end.personnel.strength / 1000) : '—'} тыс.</>}</td>
         <td>{num(shown.personnel.coefficientPer1000, 2)}</td>
         <td>{num(shown.personnel.contribution)}</td>
       </tr>
@@ -86,11 +90,11 @@ export function PotentialBreakdown(props: Readonly<{
       {poolsSum > 0 && <tr><td>+ запасы стороны (без поправок)</td><td /><td /><td>{num(poolsSum)}</td></tr>}
       <tr><th scope="row">Боевой потенциал</th><td /><td /><td><strong>{num(shown.total)}</strong></td></tr>
     </tbody>
-    <tfoot><tr><td colSpan={4}>
+    {!single && <tfoot><tr><td colSpan={4}>
       {start && end
         ? <>Начало → конец суток: {num(start.total)} → {num(end.total)}{change === null ? '' : ` (${signed(change)})`}
           {worst ? `. Больше всего потеряно: ${worst.label} (−${num(worst.drop)})` : ''}</>
         : 'Разница начала и конца суток не определена'}
-    </td></tr></tfoot>
+    </td></tr></tfoot>}
   </table>;
 }

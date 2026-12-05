@@ -13,6 +13,8 @@ import {
 import { GROUP_COLORS } from './IndicatorOverview';
 import type { IndicatorView } from './indicator-model';
 import { IndicatorTile } from './IndicatorTile';
+import { PotentialTile } from './PotentialTile';
+import type { CommandPotential } from '../../kshvi-api';
 import { STATUS_COLORS, STATUS_LABELS, StatusMark } from './StatusMark';
 
 function Sparkline(props: Readonly<{ values: readonly number[]; color: string }>): JSX.Element | null {
@@ -84,10 +86,13 @@ export function Dashboard(props: Readonly<{
   views: readonly IndicatorView[];
   history: IndicatorHistory | null;
   onOpen(id: DashboardTileId): void;
+  /** Боевой потенциал стороны; без него плитки нет. */
+  loadPotential?: (signal: AbortSignal) => Promise<CommandPotential | null>;
 }>): JSX.Element {
   const tiles = useMemo(() => buildDashboard(props.views, props.history), [props.views, props.history]);
   return (
-    <div className="ind-dash" data-testid="indicator-dashboard">
+    <div className="ind-dash" data-testid="indicator-dashboard" data-with-potential={props.loadPotential ? 'true' : undefined}>
+      {props.loadPotential && <PotentialTile load={props.loadPotential} />}
       {tiles.map(tile => <DashboardTile key={tile.spec.id} tile={tile} onOpen={props.onOpen} />)}
     </div>
   );
