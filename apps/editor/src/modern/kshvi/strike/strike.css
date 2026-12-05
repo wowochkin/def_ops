@@ -22,6 +22,7 @@
   font: inherit;
   cursor: pointer;
 }
+.strike-tab button:hover:not(:disabled) { border-color: var(--cmd-accent); background: var(--cmd-surface-deep); color: var(--cmd-ink); }
 .strike-tab button[aria-pressed='true'] { border-color: var(--cmd-accent); }
 .strike-tab button:disabled { opacity: 0.5; cursor: not-allowed; }
 

@@ -1,10 +1,12 @@
 import type { JSX } from 'react';
 import type { StrikeState } from './strike-sync';
+import './strike-window.css';
 
 const CLASS_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['COMBAT', 'Боевые'], ['SUPPLY', 'Обеспечение'], ['COMMAND_POST', 'Пункты управления'], ['UNKNOWN', 'Не опознано'],
 ];
 const NOTES_PER_VARIANT = 5;
+const fmt = (value: number): string => Math.round(value).toLocaleString('ru-RU');
 
 function clock(modelAt: string): string {
   const t = new Date(modelAt);
@@ -28,13 +30,13 @@ export function StrikeEnemyPanel(props: Readonly<{ state: StrikeState }>): JSX.E
       : <>
       <div className="strike-enemy__potential">
         <span>Боевой потенциал (оценка разведки)</span>
-        <strong>{Math.round(enemy.potential.low)}–{Math.round(enemy.potential.high)}</strong>
-        <span>середина {Math.round(enemy.potential.mid)} · достоверность {Math.round(enemy.confidence * 100)}%</span>
+        <strong>{fmt(enemy.potential.low)}–{fmt(enemy.potential.high)}</strong>
+        <span>середина {fmt(enemy.potential.mid)} · достоверность {Math.round(enemy.confidence * 100)}%</span>
       </div>
-      {enemy.units !== undefined && <p>Обнаружено частей (оценка разведки): {enemy.units}</p>}
+      {enemy.units !== undefined && <p className="strike-enemy__units">Обнаружено частей (оценка разведки): {enemy.units}</p>}
       <h2>По классам (оценка разведки)</h2>
       <ul className="strike-enemy__classes">
-        {CLASS_LABELS.map(([key, label]) => <li key={key}><span>{label}</span><span>{Math.round(enemy.byClass[key as keyof typeof enemy.byClass] ?? 0)}</span></li>)}
+        {CLASS_LABELS.map(([key, label]) => <li key={key}><span>{label}</span><span>{fmt(enemy.byClass[key as keyof typeof enemy.byClass] ?? 0)}</span></li>)}
       </ul>
       </>}
     {computing && <>

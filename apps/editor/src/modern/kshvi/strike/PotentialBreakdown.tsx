@@ -11,6 +11,7 @@ const CORRECTIONS: ReadonlyArray<readonly [keyof Breakdown['corrections'], strin
   ['morale', 'МПС'], ['supply', 'Боеприпасы и горючее'], ['comms', 'Связь'], ['fatigue', 'Усталость'],
 ];
 
+const whole = (v: number): string => Math.round(v).toLocaleString('ru-RU');
 const num = (v: number, digits = 1) => v.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 type ClassRow = { weaponClass: string; ready: number; contribution: number };
@@ -66,13 +67,13 @@ export function PotentialBreakdown(props: Readonly<{
         const coefficient = c && c.ready > 0 ? c.contribution / c.ready : null;
         return <tr key={key}>
           <td>{WEAPON_CLASS_LABELS[key] ?? key}</td>
-          <td>{single ? (c?.ready ?? 0) : <>{before.get(key)?.ready ?? 0} → {after.get(key)?.ready ?? 0}</>}</td>
+          <td>{single ? whole(c?.ready ?? 0) : <>{whole(before.get(key)?.ready ?? 0)} → {whole(after.get(key)?.ready ?? 0)}</>}</td>
           <td>{coefficient === null ? '—' : num(coefficient, 2)}</td>
           <td>{c ? num(c.contribution) : '—'}</td>
         </tr>;
       })}
       {pools.map((r) => <tr key={r.typeId}>
-        <td>{r.title}</td><td>{r.ready}</td><td>{num(r.coefficient, 2)}</td><td>{num(r.contribution)}</td>
+        <td>{r.title}</td><td>{whole(r.ready)}</td><td>{num(r.coefficient, 2)}</td><td>{num(r.contribution)}</td>
       </tr>)}
       <tr>
         <td>Личный состав</td>

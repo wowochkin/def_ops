@@ -107,6 +107,26 @@ it('компонент развёртки: итог и разница', () => {
   expect(screen.getByText('60 → 40')).toBeTruthy();
 });
 
+it('направление основных усилий — человеческое название; служебного кода на экране нет', async () => {
+  mountWindow(stateOf());
+  expect((await screen.findByText('Белгородское')).tagName).toBe('STRONG');
+  expect(document.body.textContent).not.toContain('d1');
+  cleanup();
+  const coded = { ...result('a1'), rows: { 'enemy.guessed': 'нет', 'enemy.effort': 'dir-red-akhtyrka' } };
+  mountWindow(stateOf({ view: viewOf([coded, { arrowId: 'a2', failed: 'нет пути' }]) }));
+  await screen.findByText('не определены');
+  expect(document.body.textContent).not.toContain('dir-');
+});
+
+it('развёртка: «в строю» — целые числа без хвостов, классы техники — по-русски', () => {
+  const long = { ...bd(934.7835167530061, 100), rows: [{ typeId: 'ifv', title: 'БМП-2', weaponClass: 'IFV' as const, ready: 1438.2783891766867, coefficient: 0.5, contribution: 719 }] };
+  render(<PotentialBreakdown start={long} end={long} moment="end" />);
+  expect(screen.getByText('БМП')).toBeTruthy();
+  expect(screen.getByText(/^1\s438 → 1\s438$/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/\d\.\d{4,}/);
+  expect(document.body.textContent).not.toContain('IFV');
+});
+
 it('«Принять» шлёт strikeAccept; блокировка на время запроса и для неудачного варианта', async () => {
   const { seen } = mountWindow(stateOf());
   fireEvent.click(await screen.findByRole('button', { name: 'Принять вариант и начать КШВИ' }));

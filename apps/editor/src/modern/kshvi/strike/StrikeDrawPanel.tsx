@@ -2,12 +2,16 @@ import type { JSX } from 'react';
 import type { VariantProgress } from '@def-ops/kshvi/command';
 import type { PlanningView } from '../kshvi-api';
 import { COMMAND_NEUTRAL } from '../command/palette';
+import { WEAPON_CLASS_LABELS } from './PotentialBreakdown';
 import type { StrikeNote, StrikeStage } from './strike-sync';
+
+const fmt = (value: number): string => Math.round(value).toLocaleString('ru-RU');
 
 export const MIN_STRIKE_ARROWS = 2;
 export const MAX_STRIKE_ARROWS = 4;
 
 const CLASS_LABELS: Readonly<Record<string, string>> = {
+  ...WEAPON_CLASS_LABELS,
   personnel: 'Личный состав',
   COMBAT: 'Боевые', SUPPLY: 'Обеспечение', COMMAND_POST: 'Пункты управления', UNKNOWN: 'Не опознано',
 };
@@ -54,17 +58,17 @@ export function StrikeDrawPanel(props: Readonly<{
     <div className="strike-draw__block">
       <h3>Наши силы</h3>
       <button type="button" className="strike-draw__potential" title="Развёртка расчёта — на экране 3" onClick={props.onBreakdown}>
-        <span>Боевой потенциал</span><strong>{Math.round(own.potential)}</strong>
+        <span>Боевой потенциал</span><strong>{fmt(own.potential)}</strong>
       </button>
       <ul className="strike-draw__classes">
-        {Object.entries(own.byClass).map(([key, value]) => <li key={key}><span>{CLASS_LABELS[key] ?? key}</span><span>{value}</span></li>)}
+        {Object.entries(own.byClass).filter(([, value]) => value > 0).map(([key, value]) => <li key={key}><span>{CLASS_LABELS[key] ?? key}</span><span>{fmt(value)}</span></li>)}
       </ul>
     </div>
 
     <div className="strike-draw__block">
       <h3>Противник · оценка разведки</h3>
       <p className="strike-draw__potential-line">
-        Боевой потенциал: {Math.round(enemy.potential.low)}–{Math.round(enemy.potential.high)}
+        Боевой потенциал: {fmt(enemy.potential.low)}–{fmt(enemy.potential.high)}
         {' '}(достоверность {Math.round(enemy.confidence * 100)}%)
       </p>
     </div>

@@ -8,6 +8,7 @@ import { StrikeEnemyPanel } from './StrikeEnemyPanel';
 import { StrikeVariantPanel } from './StrikeVariantPanel';
 import { StrikeMapScreen } from './StrikeMapScreen';
 import { bindStrikeWindow, type StrikeState } from './strike-sync';
+import './strike-window.css';
 
 export function StrikeScreenWindow(props: Readonly<{
   windowRef: CommandWindowRef;
