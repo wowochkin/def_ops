@@ -255,6 +255,31 @@ describe('карта нанесения: экран 2', () => {
     await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(2));
   });
 
+  it('карта в скрытой панели (контейнер 0×0): смена этапа не бросает, рамка подгоняется, когда размер появился', async () => {
+    const observers: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) { observers.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() { const at = observers.indexOf(this.callback); if (at >= 0) observers.splice(at, 1); }
+    });
+    FakeMap.defaultSize = { width: 0, height: 0 };
+    try {
+      const { update } = mount(stateOf());
+      await screen.findByTestId('strike-map-ready');
+      update(stateOf({ stage: 'COMPUTING' }));
+      update(stateOf({ stage: 'RESULTS', selectedArrowId: null }, []));
+      expect(map().fitBounds).not.toHaveBeenCalled();
+      map().size = { width: 1200, height: 800 };
+      for (const notify of observers) notify();
+      await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(1));
+      expect(map().resize).toHaveBeenCalled();
+    } finally {
+      FakeMap.defaultSize = { width: 1000, height: 700 };
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('перерисовка без смены этапа и выбора карту не двигает', async () => {
     const { update } = mount(stateOf());
     await screen.findByTestId('strike-map-ready');

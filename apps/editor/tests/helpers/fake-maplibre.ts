@@ -5,12 +5,20 @@ type Handler = (event?: unknown) => void;
 
 export class FakeMap {
   static instances: FakeMap[] = [];
+  /** Размер контейнера новых карт; 0×0 — как у карты в скрытой панели. */
+  static defaultSize = { width: 1000, height: 700 };
+
+  size = { ...FakeMap.defaultSize };
 
   featuresAt: Array<{ layer: { id: string }; properties: Record<string, unknown> }> = [];
 
   remove = vi.fn();
   setStyle = vi.fn();
-  fitBounds = vi.fn();
+  fitBounds = vi.fn(function fitBounds(this: FakeMap, _bounds?: unknown, _options?: unknown) {
+    // MapLibre на нулевом размере считает рамку в NaN и бросает.
+    if (this.size.width === 0 || this.size.height === 0) throw new Error('Invalid LngLat object: (NaN, -90)');
+  });
+  resize = vi.fn();
   getZoom = vi.fn(() => 10);
   setZoom = vi.fn();
   project = vi.fn(() => ({ x: 0, y: 0 }));
@@ -107,6 +115,11 @@ export class FakeMap {
 
   getStyle(): StyleSpecification {
     return { version: 8, sources: {}, layers: this.layers } as StyleSpecification;
+  }
+
+  getContainer(): { clientWidth: number; clientHeight: number } {
+    const map = this;
+    return { get clientWidth() { return map.size.width; }, get clientHeight() { return map.size.height; } };
   }
 
   getCanvas(): { style: Record<string, string> } {

@@ -6,6 +6,10 @@ import type { ExerciseCard, KshviClient, PlanningEvent, PlanningView } from '../
 import { StrikePlanningTab, type StrikeScenarioInfo } from '../src/modern/kshvi/strike/StrikePlanningTab';
 import { canPlanStrike, strikeSummaryOf } from '../src/modern/kshvi/strike/strike-access';
 
+vi.mock('../src/modern/kshvi/strike/StrikeMapScreen', () => ({
+  StrikeMapScreen: () => { throw new Error('карта упала'); },
+}));
+
 afterEach(cleanup);
 
 const arrow = (id: string) => ({ id, label: id, points: [[36, 50], [37, 51]] as [number, number][] });
@@ -305,4 +309,20 @@ it('командующий со стороной видит в выборе то
   render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => both} />);
   fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
   expect(screen.getByRole('button', { name: 'Красные' })).toBeTruthy();
+});
+
+it('падение встроенного экрана 2 не роняет вкладку: экран показывает причину, экран 1 жив', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    setup();
+    await openPlanning();
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    const broken = await screen.findByRole('alert');
+    expect(broken.textContent).toContain('карта упала');
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    expect(screen.getByText('Овладеть рубежом Н')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Просчитать' })).toBeTruthy();
+  } finally {
+    log.mockRestore();
+  }
 });

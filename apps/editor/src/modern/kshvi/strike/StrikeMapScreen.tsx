@@ -287,18 +287,34 @@ export function StrikeMapScreen(props: Readonly<{
     if (points.length === 0) return;
     const lons = points.map(p => p[0]);
     const lats = points.map(p => p[1]);
-    const el = canvas.getCanvas?.() as HTMLCanvasElement | undefined;
-    const w = el?.clientWidth || 1440;
-    const h = el?.clientHeight || 900;
-    canvas.fitBounds(
-      [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-      {
-        padding: {
-          left: w * FIT_MARGIN, right: w * FIT_MARGIN, top: h * FIT_MARGIN + 50, bottom: h * FIT_MARGIN + 70,
-        },
-        maxZoom: FIT_MAX_ZOOM, duration: 0,
-      },
-    );
+    const container = canvas.getContainer?.();
+    // Скрытая панель (экран 2 за экраном 1) — контейнер 0×0: рамка на нём считается в NaN и роняет экран. Ждём размер.
+    const sized = (): boolean => !container || (container.clientWidth > 1 && container.clientHeight > 1);
+    const fit = (): void => {
+      const w = container?.clientWidth || 1440;
+      const h = container?.clientHeight || 900;
+      try {
+        canvas.fitBounds(
+          [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+          {
+            padding: {
+              left: w * FIT_MARGIN, right: w * FIT_MARGIN, top: h * FIT_MARGIN + 50, bottom: h * FIT_MARGIN + 70,
+            },
+            maxZoom: FIT_MAX_ZOOM, duration: 0,
+          },
+        );
+      } catch { /* рамка — удобство, не повод ронять экран */ }
+    };
+    if (sized()) { fit(); return; }
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!sized()) return;
+      observer.disconnect();
+      canvas.resize?.();
+      fit();
+    });
+    observer.observe(container as unknown as Element);
+    return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitReady, fitKey, handle]);
 

@@ -79,3 +79,48 @@
 .strike-columns__notes { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--cmd-muted); }
 .strike-columns__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .strike-tab__day { font-weight: 600; }
+
+/* Открытое планирование: голое правило `header` из styles.css (три столбца, светлый фон) не должно доставаться шапке вкладки. */
+.strike-tab { grid-template-columns: minmax(0, 1fr); }
+.strike-tab > header.strike-tab__header {
+  grid-column: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Встроенные экраны 2 и 3 занимают остаток окна под шапкой: сжатый заголовок КШВИ, шапка вкладки и панель — без прокрутки страницы. */
+.modern-kshvi:has(.strike-tab--open) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: none;
+  padding: 8px 20px 12px;
+  overflow: hidden;
+}
+.modern-kshvi:has(.strike-tab--open) > * { flex: none; }
+.modern-kshvi:has(.strike-tab--open) > .kshvi-heading { align-items: center; gap: 16px; margin-bottom: 10px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-heading h1 { font-size: 23px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-kicker,
+.modern-kshvi:has(.strike-tab--open) .kshvi-overview { display: none; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-authority { min-width: 0; padding: 6px 12px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-tabs { margin-bottom: 8px; }
+.modern-kshvi:has(.strike-tab--open) > .strike-tab--open {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.strike-tab--open > * { flex: none; }
+.strike-tab--open > .strike-tab__pane {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.strike-tab--open > .strike-tab__pane[hidden] { display: none; }
+/* В окне экран 2 — во весь рост окна; во встроенной панели — во весь рост панели. */
+.strike-tab__pane > .strike-window { min-height: 0; }
+.strike-tab__pane > .strike-window[data-screen='2'] { position: absolute; inset: 0; height: auto; }

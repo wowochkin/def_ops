@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { commandBus, type CommandBus } from '../command/command-bus';
+import { ScreenGuard } from '../command/ScreenGuard';
 import type { ProjectionFeedDeps } from '../command/projection-feed';
 import type { CommandWindowRef } from '../command/room-types';
 import { ExerciseClient, type KshviClient } from '../kshvi-api';
@@ -27,13 +28,17 @@ export function StrikeScreenWindow(props: Readonly<{
   }, [bus, windowRef.screen, props.bus]);
 
   if (!state) return <main className="strike-window" data-screen={windowRef.screen}><p>Ожидание экрана 1</p></main>;
+  const title = windowRef.screen === 2 ? 'Карта' : state.stage === 'RESULTS' ? 'Вариант' : 'Противник';
+  // Падение экрана (карта, развёртка) не должно ронять вкладку или окно: показываем причину и кнопку повтора.
   return (
     <main className="strike-window" data-screen={windowRef.screen} data-stage={state.stage}>
-      {windowRef.screen === 2
-        ? <StrikeMapScreen state={state} windowRef={windowRef} client={client} bus={bus} feed={props.feed} />
-        : state.stage === 'RESULTS'
-          ? <StrikeVariantPanel state={state} bus={bus} />
-          : <StrikeEnemyPanel state={state} />}
+      <ScreenGuard title={title}>
+        {windowRef.screen === 2
+          ? <StrikeMapScreen state={state} windowRef={windowRef} client={client} bus={bus} feed={props.feed} />
+          : state.stage === 'RESULTS'
+            ? <StrikeVariantPanel state={state} bus={bus} />
+            : <StrikeEnemyPanel state={state} />}
+      </ScreenGuard>
     </main>
   );
 }
