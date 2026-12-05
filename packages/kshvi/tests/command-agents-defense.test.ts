@@ -9,11 +9,12 @@ import {
   type AgentPosture,
   type CommandUnit,
   type Contact,
+  advanceOperation,
   type OperationState,
 } from '../src/command';
 import type { InitialSituationMap } from '../src/scenario/initial-map';
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
-import { AT, testUnit } from './helpers/command-morale-fixture';
+import { AT, testDecision, testUnit } from './helpers/command-morale-fixture';
 
 const NORTH = 'ref-dir-red-north';
 const EAST = 'ref-dir-red-east';
@@ -150,5 +151,111 @@ describe('оборона сосредотачивает усилия', () => {
     const replayed = OPERATION_FACT_APPLIERS['agent.intent']!(stripped, fact);
     expect(replayed.agents!.red!.mainEffort).toEqual(after.agents!.red!.mainEffort);
     expect(replayed.agents!.red!.mainEffort?.directionId).toBe(NORTH);
+  });
+
+  it('нет артиллерии с боезапасом — причина в «пропущено»', () => {
+    const state = setup([ground('r-gun-dry', NORTH, [30, 50.02], { service: 'ARTILLERY', stocks: { fuelKm: 300, ammoSalvos: 0 } })]);
+    const result = plan(state);
+    expect(fireOf(result)).toEqual([]);
+    expect(result.intent.skipped.join(' ')).toContain('нет артиллерии с боезапасом');
+  });
+
+  it('пропуски кандидатов резерва сворачиваются в одну строку на причину', () => {
+    const lost = [ground('r-l1', EAST, [31.5, 50.1], { comms: 'LOST' }), ground('r-l2', EAST, [31.5, 50.2], { comms: 'LOST' })];
+    const rows = plan(setup(lost)).intent.skipped.filter(row => row.includes('нет связи'));
+    expect(rows.length).toBe(1);
+    expect(rows[0]).toContain('r-l1');
+    expect(rows[0]).toContain('r-l2');
+    expect(rows[0]).toContain('2');
+  });
+});
+
+describe('оборона не повторяет решения и не обрывает прежние', () => {
+  const guns = [
+    ground('r-gun', NORTH, [30, 50.03], { service: 'ARTILLERY', stocks: { fuelKm: 300, ammoSalvos: 10 } }),
+    ground('r-gun2', NORTH, [30, 50.04], { service: 'ARTILLERY', stocks: { fuelKm: 300, ammoSalvos: 10 } }),
+  ];
+
+  it('(ж) второй цикл на том же состоянии не выдаёт резерв тем же частям и не стреляет по тому же скоплению', () => {
+    const state = setup([...guns, ground('r-e2', EAST, [31.5, 50.1]), ground('r-e3', EAST, [31.5, 50.2]), ground('r-e4', EAST, [31.5, 50.3])]);
+    const first = plan(state);
+    const sent = reserveOf(first).flatMap(d => d.command.draft.unitIds);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(fireOf(first).length).toBeGreaterThan(0);
+    const after = applyAgentPlan(state, first);
+    const second = plan(after);
+    expect(reserveOf(second).flatMap(d => d.command.draft.unitIds).filter(id => sent.includes(id))).toEqual([]);
+    expect(fireOf(second)).toEqual([]);
+    expect([...second.memoryAfter.mainEffort!.reserveUnitIds].sort()).toEqual([...sent].sort());
+  });
+
+  it('(з) после завершения резерва части, стоящие в точке, повторно не назначаются туда же', () => {
+    const state = setup([]);
+    const first = plan(state);
+    const [reserve] = reserveOf(first);
+    const ids = reserve!.command.draft.unitIds;
+    const area = reserve!.command.draft.geometry!.coordinates as [number, number][];
+    const centre: [number, number] = [area.reduce((s, p) => s + p[0], 0) / area.length, area.reduce((s, p) => s + p[1], 0) / area.length];
+    const applied = applyAgentPlan(state, first);
+    const arrived = {
+      ...applied,
+      decisions: { ...applied.decisions, [reserve!.command.draft.id!]: { ...applied.decisions[reserve!.command.draft.id!]!, status: 'DONE' as const } },
+      units: {
+        ...applied.units,
+        ...Object.fromEntries(ids.map(id => [id, { ...applied.units[id]!, position: centre, activeDecisionId: null, route: null }])),
+      },
+    } as OperationState;
+    expect(reserveOf(plan(arrived)).flatMap(d => d.command.draft.unitIds).filter(id => ids.includes(id))).toEqual([]);
+  });
+
+  it('(и) при уже идущих трёх частях резерва новые не выдаются', () => {
+    const many = Array.from({ length: 9 }, (_, index) => ground(`r-x${index}`, EAST, [31.5, 50.2 + index * 0.01]));
+    const running = testDecision({
+      id: 'dec:red:reserve-old',
+      sideId: 'red',
+      unitIds: ['r-x0', 'r-x1', 'r-x2'],
+      sectionId: 'sec:red:area:FIRES',
+      actionTypeId: 'commit-strategic-reserve',
+      status: 'ACCEPTED',
+    });
+    const state = setup(many);
+    const withRunning = { ...state, decisions: { ...state.decisions, [running.id]: running } } as OperationState;
+    const result = plan(withRunning);
+    expect(reserveOf(result)).toEqual([]);
+    expect(result.memoryAfter.mainEffort!.reserveUnitIds).toEqual(['r-x0', 'r-x1', 'r-x2']);
+  });
+
+  it('(к) колонна резерва первого цикла продолжает марш: второй цикл её не обрывает', () => {
+    const state = setup([ground('r-e2', EAST, [31.5, 50.1]), ground('r-e3', EAST, [31.5, 50.2]), ground('r-e4', EAST, [31.5, 50.3])]);
+    const first = plan(state);
+    const [reserve] = reserveOf(first);
+    const id = reserve!.command.draft.id!;
+    let now = applyAgentPlan(state, first);
+    now = advanceOperation(now, new Date(Date.parse(now.clock.now) + 150 * 60_000).toISOString(), 5);
+    expect(now.decisions[id]?.status).toBe('EXECUTING');
+    const marching = reserve!.command.draft.unitIds.filter(unitId => now.units[unitId]?.route);
+    expect(marching.length).toBeGreaterThan(0);
+    const next = applyAgentPlan(now, plan(now));
+    expect(next.decisions[id]?.status).toBe('EXECUTING');
+    for (const unitId of marching) expect(next.units[unitId]?.route).not.toBeNull();
+    expect(Object.keys(next.decisions).filter(key => key.startsWith('agent-reserve-')).length).toBe(1);
+  });
+
+  it('(к) пока в секции направления основных усилий есть чужое незавершённое решение, резерв не выдаётся', () => {
+    const state = setup([]);
+    const section = state.sections.red!.find(row => row.directionId === NORTH)!;
+    const order = testDecision({
+      id: 'dec:red:player-defend',
+      sideId: 'red',
+      unitIds: ['r-n'],
+      sectionId: section.id,
+      actionTypeId: 'defend',
+      status: 'EXECUTING',
+    });
+    const busy = { ...state, decisions: { ...state.decisions, [order.id]: order } } as OperationState;
+    const result = plan(busy);
+    expect(reserveOf(result)).toEqual([]);
+    expect(result.intent.skipped.join(' ')).toContain('в секции направления «Северное» есть незавершённое решение');
+    expect(reserveOf(plan(state)).length).toBe(1);
   });
 });

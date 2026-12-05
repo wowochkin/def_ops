@@ -163,13 +163,15 @@ export function assembleAgentCommand(
     target: ScoredTarget;
     boldness: AgentBoldness;
     mainBlow: boolean;
+    /** Направление секции решения; без него — направление первой выбранной части. */
+    sectionDirectionId?: string | null;
   }>,
 ): Extract<DecisionCommand, { type: 'assemble' }> | null {
   const actionType = resolveActionType(input.slot);
   const selected = input.unitIds
     .map(id => view.ownUnits.find(unit => unit.id === id))
     .filter((unit): unit is CommandUnit => unit !== undefined);
-  const sectionId = openSectionForArea(view, actionType.area, selected[0]?.directionId ?? null);
+  const sectionId = openSectionForArea(view, actionType.area, input.sectionDirectionId ?? selected[0]?.directionId ?? null);
   if (!sectionId) return null;
 
   const position = input.target.target.position;
