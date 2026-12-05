@@ -6,7 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { ArrowIssue, AssembledDecision, CommandMode, DecisionCommand, IndicatorHistory, SideProjection, StrikeArrow, VariantResult } from '@def-ops/kshvi/command';
+import type { ArrowIssue, AssembledDecision, CommandMode, DecisionCommand, IndicatorHistory, LonLat, SideProjection, StrikeArrow, VariantResult, WeaponClass } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -286,7 +286,16 @@ export type PlanningView = Readonly<{
     sideIds: readonly string[];
     potential: Readonly<{ low: number; mid: number; high: number }>;
     confidence: number;
+    byClass: Readonly<Record<'COMBAT' | 'SUPPLY' | 'COMMAND_POST' | 'UNKNOWN', number>>;
   }>;
+  own: Readonly<{ potential: number; byClass: Readonly<Record<WeaponClass | 'personnel', number>> }>;
+  dayTask: Readonly<{ line: readonly LonLat[] | null; label: string | null }>;
+  formations: Readonly<Record<string, PlanningFormation>>;
+}>;
+export type PlanningUnitRef = Readonly<{ id: string; name: string; position: LonLat }>;
+export type PlanningFormation = Readonly<{
+  strike: readonly PlanningUnitRef[]; echelon: readonly PlanningUnitRef[]; reserve: readonly PlanningUnitRef[];
+  fires: readonly PlanningUnitRef[]; dayLine: readonly LonLat[] | null;
 }>;
 export type PlanningEvent =
   | Readonly<{ event: 'progress'; data: unknown }>

@@ -2,7 +2,7 @@ export { PLANNING, PLANNING_ESTIMATE_NORM_ROWS, PLANNING_NORM_ROWS } from './coe
 export { estimateEnemy, type EnemyEstimateResult } from './enemy-estimate';
 export {
   arrowLengthKm, dayTaskLine, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
-  stripPolygon,
+  sideDayTask, stripPolygon,
 } from './geometry';
 export { applyStrikePlan, planningPosture } from './apply';
 export { createPlanningFork } from './fork';

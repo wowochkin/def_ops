@@ -148,6 +148,29 @@ describe('сервис планирования: открыть и стрелк�
     await expect(service.get('other', sessionId)).rejects.toMatchObject({ status: 404 });
   });
 
+  it('вид содержит свои силы, рубеж задачи дня и построение по стрелке без ошибок проверки', async () => {
+    const { service, command, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    const state = (await command.loadOperation('org', sessionId))!;
+    const own = Object.values(state.units).find(unit => unit.sideId === 'blue' && unit.service === 'GROUND')!;
+    const [lon, lat] = own.position;
+    const near = { id: 'a1', label: 'Вариант 1', points: [[Math.min(lon, 30.45), lat], [30.3, 50.05]] as [number, number][] };
+    const short = { id: 's', label: 'x', points: [[30, 50]] as [number, number][] };
+    const view = await service.saveArrows('org', sessionId, [near, short]);
+    expect(view.own.potential).toBeGreaterThan(0);
+    expect(view.own.byClass.personnel).toBeGreaterThan(0);
+    expect(view.enemy.byClass).toHaveProperty('COMBAT');
+    expect(view.dayTask.line === null || view.dayTask.line.length >= 2).toBe(true);
+    const preview = view.formations.a1!;
+    expect(preview).toBeDefined();
+    expect(preview.strike.length + preview.echelon.length + preview.reserve.length).toBeGreaterThan(0);
+    for (const unit of [...preview.strike, ...preview.fires]) {
+      expect(unit.name.length).toBeGreaterThan(0);
+      expect(unit.position).toHaveLength(2);
+    }
+    expect(view.formations.s).toBeUndefined();
+  });
+
   it('после перезапуска повторное открытие возвращает тот же сеанс, а жизненный цикл снова знает операцию', async () => {
     const { service, boot, exerciseId } = await setup();
     const opened = await service.start(actor, exerciseId, 'blue');

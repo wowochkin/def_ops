@@ -3,6 +3,10 @@ import {
   PLANNING,
   applyStrikePlan,
   estimateEnemy,
+  buildFormation,
+  groupPotential,
+  sidePotential,
+  sideDayTask,
   compareVariants,
   validateArrows,
   validateCommandScenario,
@@ -11,6 +15,8 @@ import {
   type CommandMode,
   type OperationState,
   type StrikeArrow,
+  type LonLat,
+  type WeaponClass,
 } from '@def-ops/kshvi/command';
 import type { ExerciseActor, ExerciseStore } from '../../store/exercise-store';
 import { ExerciseStoreError } from '../../store/exercise-store';
@@ -27,12 +33,27 @@ export type EnemyEstimate = Readonly<{
   potential: Readonly<{ low: number; mid: number; high: number }>;
   /** Достоверность оценки — средняя уверенность контактов стороны, 0 — контактов нет. */
   confidence: number;
+  /** Оценка по классам контактов (потенциал, штатный). */
+  byClass: Readonly<Record<'COMBAT' | 'SUPPLY' | 'COMMAND_POST' | 'UNKNOWN', number>>;
+}>;
+
+export type UnitRef = Readonly<{ id: string; name: string; position: LonLat }>;
+
+export type FormationPreview = Readonly<{
+  strike: readonly UnitRef[];
+  echelon: readonly UnitRef[];
+  reserve: readonly UnitRef[];
+  fires: readonly UnitRef[];
+  dayLine: readonly LonLat[] | null;
 }>;
 
 export type PlanningView = Readonly<{
   record: PlanningRecord;
   issues: readonly ArrowIssue[];
   enemy: EnemyEstimate;
+  own: Readonly<{ potential: number; byClass: Readonly<Record<WeaponClass | 'personnel', number>> }>;
+  dayTask: Readonly<{ line: readonly LonLat[] | null; label: string | null }>;
+  formations: Readonly<Record<string, FormationPreview>>;
 }>;
 
 export type PlanningServiceOptions = Readonly<{
@@ -347,13 +368,38 @@ export class PlanningService {
     if (!state) throw new HttpError(404, 'operation_not_found', 'Операция сеанса не найдена');
     const estimate = estimateEnemy(state, record.sideId);
     const enemySides = [...new Set(Object.values(state.units).map(unit => unit.sideId))].filter(id => id !== record.sideId);
+    const issues = validateArrows(state, record.sideId, record.arrows);
+    const ref = (id: string): UnitRef => { const unit = state.units[id]!; return { id, name: unit.name, position: unit.position }; };
+    const formations: Record<string, FormationPreview> = {};
+    for (const arrow of record.arrows) {
+      if (issues.some(issue => issue.arrowId === arrow.id)) continue;
+      const formation = buildFormation(state, record.sideId, arrow);
+      formations[arrow.id] = {
+        strike: formation.strikeGroup.map(ref), echelon: formation.secondEchelon.map(ref), reserve: formation.reserve.map(ref),
+        fires: formation.artillery.map(ref), dayLine: formation.objectiveId ? formation.dayTaskLine : null,
+      };
+    }
+    const ownIds = Object.values(state.units).filter(unit => unit.sideId === record.sideId && unit.personnel.strength > 0).map(unit => unit.id);
+    const breakdown = groupPotential(ownIds, state);
+    const byClass = {
+      TANK: 0, IFV: 0, APC: 0, ARTILLERY: 0, MLRS: 0, ATGM: 0, SPAAG: 0, SAM: 0, UAV: 0, ATTACK_AIRCRAFT: 0, BOMBER: 0,
+      FIGHTER: 0, HELICOPTER: 0, COMMAND: 0, TRANSPORT: 0, OTHER: 0, personnel: ROUND(breakdown.personnel.contribution),
+    } as Record<WeaponClass | 'personnel', number>;
+    for (const row of breakdown.rows) byClass[row.weaponClass] = ROUND(byClass[row.weaponClass] + row.contribution);
+    const ownTask = sideDayTask(state, record.sideId);
+    const firstOk = record.arrows.find(arrow => formations[arrow.id]?.dayLine);
+    const task = firstOk ? { line: formations[firstOk.id]!.dayLine, label: ownTask?.title ?? null } : { line: ownTask?.line ?? null, label: ownTask?.title ?? null };
     return {
       record,
-      issues: validateArrows(state, record.sideId, record.arrows),
+      issues,
+      own: { potential: ROUND(sidePotential(state, record.sideId)), byClass },
+      dayTask: task,
+      formations,
       enemy: {
         sideIds: enemySides,
         potential: { low: ROUND(estimate.potential.low), mid: ROUND(estimate.potential.mid), high: ROUND(estimate.potential.high) },
         confidence: Math.round(estimate.confidence * 100) / 100,
+        byClass: estimate.byClass,
       },
     };
   }

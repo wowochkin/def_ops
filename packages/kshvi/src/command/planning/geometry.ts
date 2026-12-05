@@ -177,3 +177,14 @@ export function dayTaskLine(
     objectiveId: null,
   };
 }
+
+/** Рубеж наступательной задачи стороны без стрелки: первая её задача, у которой есть линия. */
+export function sideDayTask(state: OperationState, sideId: string): Readonly<{ line: readonly LonLat[]; title: string }> | null {
+  const lines = ensureFlow(state).flow!.objectiveLines;
+  for (const objective of state.scenario.objectives) {
+    if (objective.sideId !== sideId || HOLD_TASK.test(objective.title)) continue;
+    const line = lines[objective.id];
+    if (line) return { line, title: objective.title };
+  }
+  return null;
+}
