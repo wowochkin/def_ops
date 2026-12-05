@@ -1,4 +1,5 @@
 import type { CommandUnit, Contact, OperationState } from '../operation/types';
+import { suppressionOf } from '../defense/suppression';
 import { sidePotential } from '../potential/potential';
 
 export type IndicatorComputeInput = Readonly<{
@@ -96,6 +97,20 @@ function contactConfidence(contacts: readonly Contact[]): number | null {
 }
 
 export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer>> = {
+  'engineering.fortifications': {
+    unit: 'ед.',
+    compute: ({ state, sideId }) => Object.values(state.defense?.positions ?? {})
+      .filter(p => p.sideId === sideId && !p.lost && p.preparation >= 0.5).length,
+  },
+  'engineering.positions-lost': {
+    unit: 'ед.',
+    compute: ({ state, sideId }) => Object.values(state.defense?.positions ?? {})
+      .filter(p => p.sideId === sideId && p.lost).length,
+  },
+  'fires.suppressed-units': {
+    unit: 'ед.',
+    compute: ({ state, own }) => own.filter(unit => suppressionOf(unit, state) >= 0.3).length,
+  },
   'personnel.strength': {
     unit: 'чел.',
     compute: ({ own }) => sumStrength(own),
