@@ -4096,6 +4096,56 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-planning-arrow",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Стрелка удара (учебное допущение)",
+      "description": "Наименьшая длина стрелки, наибольшее удаление её начала от своих войск, число вариантов и расстояние, ближе которого два варианта считаются одним.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "minLengthKm": 3,
+        "maxStartFromOwnKm": 10,
+        "maxVariants": 4,
+        "minVariants": 2,
+        "duplicateKm": 2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-formation",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Построение по стрелке (учебное допущение)",
+      "description": "Радиус отбора частей в ударную группу, доли ударной группы, второго эшелона и резерва, зона удара и расстояние до противника, с которого вводится второй эшелон.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "strikeRadiusKm": 25,
+        "strikeShare": 0.5,
+        "secondEchelonShare": 0.2,
+        "reserveShare": 0.1,
+        "strikeAreaKm": 3,
+        "echelonTriggerKm": 6
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-fires",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Огневая подготовка по стрелке (учебное допущение)",
+      "description": "Половина ширины полосы огня, время огневой подготовки, шаг полосы по глубине, число огневых задач и ударов с воздуха за цикл и отход артиллерии от переднего края.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "stripHalfWidthKm": 3,
+        "prepMinutes": 60,
+        "depthStepKm": 5,
+        "firesPerCycle": 3,
+        "airPerCycle": 1,
+        "artilleryStandoffKm": 12
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-operation-knowledge",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",
