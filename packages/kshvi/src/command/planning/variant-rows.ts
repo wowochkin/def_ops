@@ -2,6 +2,8 @@ export type VariantRowGroup = 'Боевой потенциал' | 'Задача 
 
 export type VariantRow = Readonly<{
   id: string; group: VariantRowGroup; title: string; unit: string; better: 'higher' | 'lower' | null;
+  /** Пояснение к строке, если величина считается не в лоб. */
+  hint?: string;
 }>;
 
 const P = 'Боевой потенциал';
@@ -23,8 +25,10 @@ export const VARIANT_ROWS: readonly VariantRow[] = [
   { id: 'day.remaining', group: D, title: 'Осталось до рубежа', unit: 'км', better: 'lower' },
   { id: 'day.depth', group: D, title: 'Глубина продвижения передовой', unit: 'км', better: 'higher' },
   { id: 'day.tempo', group: D, title: 'Средний темп продвижения', unit: 'км/ч', better: 'higher' },
-  { id: 'day.fireprep', group: D, title: 'Огонь подготовки', unit: 'ударов', better: null },
-  { id: 'day.suppressed', group: D, title: 'Позиций противника подавлено до атаки', unit: 'шт.', better: 'higher' },
+  { id: 'day.fireprep', group: D, title: 'Огонь подготовки', unit: 'ударов', better: null,
+    hint: 'Удары огня до начала атаки; если атака не началась — до конца суток' },
+  { id: 'day.suppressed', group: D, title: 'Частей противника подавлено до атаки', unit: 'шт.', better: 'higher',
+    hint: 'Подавление на конце шага, на котором началась атака; без атаки строки нет' },
 
   { id: 'own.killed', group: O, title: 'Погибшие', unit: 'чел.', better: 'lower' },
   { id: 'own.wounded', group: O, title: 'Раненые', unit: 'чел.', better: 'lower' },
@@ -47,7 +51,8 @@ export const VARIANT_ROWS: readonly VariantRow[] = [
   { id: 'enemy.morale', group: E, title: 'МПС средний', unit: '%', better: 'lower' },
   { id: 'enemy.effort', group: E, title: 'Основные усилия — направление', unit: '', better: null },
   { id: 'enemy.guessed', group: E, title: 'Угадал направление удара', unit: '', better: null },
-  { id: 'enemy.reserve.units', group: E, title: 'Резерв введён', unit: 'частей', better: null },
+  { id: 'enemy.reserve.units', group: E, title: 'Резерв введён', unit: 'частей', better: null,
+    hint: 'Оценка по смещению частей резерва больше 1 км' },
   { id: 'enemy.reserve.where', group: E, title: 'Резерв введён — куда', unit: '', better: null },
   { id: 'enemy.positions', group: E, title: 'Позиций потеряно', unit: 'шт.', better: 'higher' },
   { id: 'enemy.nextline', group: E, title: 'Потенциал противника на следующем рубеже', unit: 'усл. ед.', better: 'lower' },

@@ -3,7 +3,7 @@ import { compareVariants, type VariantResult } from '../src/command';
 
 const result = (arrowId: string, rows: VariantResult['rows'], lineTakenAt: string | null = null): VariantResult =>
   ({ arrowId, rows, lineTakenAt } as VariantResult);
-const LABELS = { a: '1', b: '2', c: '3' };
+const LABELS = { a: 'Вариант 1', b: 'Вариант 2', c: 'Вариант 3' };
 
 describe('сравнение вариантов', () => {
   it('лучшее по строке: больше или меньше, равные — все, null и строки без «лучше» пропускаются', () => {
@@ -54,7 +54,7 @@ describe('сравнение вариантов', () => {
       result('a', { 'day.taken': 'нет', 'day.depth': 7.5, 'pot.own.kept': 80 }),
       result('b', { 'day.taken': 'нет', 'day.depth': 9.25, 'pot.own.kept': 70 }),
     ], LABELS);
-    expect(summary).toBe('Ни один вариант не взял рубеж; дальше всех продвинулся вариант 2 (9,3 км)');
+    expect(summary).toBe('Ни один вариант не взял рубеж; дальше всех продвинулся: Вариант 2 (9,3 км)');
   });
 
   it('равная глубина — больше сохранённый потенциал', () => {

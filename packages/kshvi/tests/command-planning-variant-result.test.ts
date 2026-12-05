@@ -103,6 +103,31 @@ describe('строки колонок сравнения', () => {
     expect(rows['day.depth']).toBe(0);
   });
 
+  it('людей и технику — до целых; названия и подсказки строк', () => {
+    const start = startState();
+    const { rows } = computeVariantResult(runOf(start, state => withUnits(state, {
+      'r-s1': { personnel: { strength: 2800, authorized: 3000, killed: 120.4, wounded: 80.6 } },
+      'b-5': { personnel: { strength: 2800, authorized: 3000, killed: 10.3, wounded: 10.3 } },
+    })), 'red', ARROW);
+    expect(rows['own.killed']).toBe(120);
+    expect(rows['own.wounded']).toBe(81);
+    expect(rows['enemy.casualties']).toBe(21);
+    const byId = Object.fromEntries(VARIANT_ROWS.map(row => [row.id, row]));
+    expect(byId['day.suppressed']!.title).toBe('Частей противника подавлено до атаки');
+    expect(byId['day.fireprep']!.hint).toContain('до конца суток');
+    expect(byId['enemy.reserve.units']!.hint).toBe('Оценка по смещению частей резерва больше 1 км');
+  });
+
+  it('беспилотников в строю: нет видов БПЛА в пулах — null, а не 0', () => {
+    const start = startState();
+    const sides = start.modernWar!.sides;
+    const stripped = {
+      ...start,
+      modernWar: { ...start.modernWar!, sides: { ...sides, red: { ...sides.red!, pools: {} } } },
+    } as unknown as OperationState;
+    expect(computeVariantResult(runOf(stripped, s => s), 'red', ARROW).rows['own.drones.ready']).toBeNull();
+  });
+
   it('наши силы: потери, боеприпасы, горючее, МПС, связь', () => {
     const start = startState();
     const run = runOf(start, state => withUnits(state, {

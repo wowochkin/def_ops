@@ -7,7 +7,7 @@ const num = (value: number | string | null | undefined): number | null => (typeo
 
 const fmt = (value: number): string => String(Math.round(value * 10) / 10).replace('.', ',');
 
-/** Лучшие значения по строкам (`better`) и вывод одной фразой; равные значения — все варианты. */
+/** Лучшие значения по строкам (`better`) и вывод одной фразой; равные значения — все варианты. Подпись варианта — как есть («Вариант 1»). */
 export function compareVariants(
   results: readonly VariantResult[],
   labels: Readonly<Record<string, string>>,
@@ -33,7 +33,7 @@ export function compareVariants(
   if (taken.length) {
     const { r } = taken[0]!;
     const time = typeof r.rows['day.taken'] === 'string' && TIME.test(r.rows['day.taken']) ? r.rows['day.taken'] : null;
-    const head = `Вариант ${label(r.arrowId)}: рубеж взят${time ? ` к ${time}` : ''}`;
+    const head = `${label(r.arrowId)}: рубеж взят${time ? ` к ${time}` : ''}`;
     const own = losses(r);
     const all = results.flatMap(x => { const l = losses(x); return l === null ? [] : [l]; });
     if (own === null || !all.length) return { best, summary: head };
@@ -47,7 +47,7 @@ export function compareVariants(
   if (!first) return { best, summary: '' };
   const second = scored[1];
   if (second && second.depth === first.depth && Number.isFinite(first.kept)) {
-    return { best, summary: `Вариант ${label(first.id)} сохранил больше потенциала (${fmt(first.kept)} %)` };
+    return { best, summary: `${label(first.id)} сохранил больше потенциала (${fmt(first.kept)} %)` };
   }
-  return { best, summary: `Ни один вариант не взял рубеж; дальше всех продвинулся вариант ${label(first.id)} (${fmt(first.depth)} км)` };
+  return { best, summary: `Ни один вариант не взял рубеж; дальше всех продвинулся: ${label(first.id)} (${fmt(first.depth)} км)` };
 }

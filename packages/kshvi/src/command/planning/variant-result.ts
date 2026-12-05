@@ -37,6 +37,7 @@ const MS_PER_HOUR = 3_600_000;
 
 const round = (value: number, digits = 1): number => Math.round(value * 10 ** digits) / 10 ** digits;
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
+const whole = (value: number | null): number | null => (value === null ? null : Math.round(value));
 const avg = (values: readonly number[]): number | null => (values.length === 0 ? null : sum(values) / values.length);
 
 function sideUnits(state: OperationState, sideId: string): CommandUnit[] {
@@ -186,6 +187,7 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
         && !['DRAFT', 'REJECTED', 'NOT_DELIVERED'].includes(decision.status);
     }).length
     : null;
+  // Снимок — на конце шага, на котором план перешёл к атаке
   row['day.suppressed'] = run.assaultSnapshot
     ? Object.values(run.assaultSnapshot.suppression).filter(value => value > SUPPRESSED_ABOVE).length
     : null;
@@ -198,18 +200,19 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
   const fuel = avg(strikeEnd.map(unit => unit.stocks.fuelKm).filter((v): v is number => v !== null));
   const drones = ['STRIKE_DRONE', 'RECON_DRONE'] as const;
   const dronesAfter = end.modernWar?.sides[sideId]?.pools;
-  row['own.killed'] = personnelDiff(start, end, sideId, 'killed');
-  row['own.wounded'] = personnelDiff(start, end, sideId, 'wounded');
-  row['own.tanks'] = equipmentLost(start, end, sideId, ['TANK']);
-  row['own.ifv'] = equipmentLost(start, end, sideId, ['IFV', 'APC']);
-  row['own.artillery'] = equipmentLost(start, end, sideId, ['ARTILLERY', 'MLRS']);
+  row['own.killed'] = round(personnelDiff(start, end, sideId, 'killed'), 0);
+  row['own.wounded'] = round(personnelDiff(start, end, sideId, 'wounded'), 0);
+  row['own.tanks'] = whole(equipmentLost(start, end, sideId, ['TANK']));
+  row['own.ifv'] = whole(equipmentLost(start, end, sideId, ['IFV', 'APC']));
+  row['own.artillery'] = whole(equipmentLost(start, end, sideId, ['ARTILLERY', 'MLRS']));
   row['own.ammo.spent'] = ammoBefore === null || ammoAfter === null ? null : round(Math.max(0, ammoBefore - ammoAfter));
   row['own.ammo.left'] = ammoBefore === null || ammoAfter === null ? null : percent(ammoAfter, ammoBefore);
   row['own.fuel'] = fuel === null ? null : round(fuel);
   row['own.morale'] = ownMorale.average === null ? null : round(ownMorale.average);
   row['own.refusal'] = ownMorale.below;
   row['own.drones.lost'] = poolDelta(start, end, sideId, drones, 'lost');
-  row['own.drones.ready'] = dronesAfter ? sum(drones.map(kind => dronesAfter[kind]?.ready ?? 0)) : null;
+  row['own.drones.ready'] = dronesAfter && drones.some(kind => dronesAfter[kind] !== undefined)
+    ? sum(drones.map(kind => dronesAfter[kind]?.ready ?? 0)) : null;
   row['own.comms'] = percent(ownEndUnits.filter(unit => unit.comms === 'CONNECTED').length, ownEndUnits.length);
 
   // Противник
@@ -234,8 +237,8 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
   const beyond = enemyEndUnits.filter(unit => pointInStrip(unit.position, arrow, HALF_WIDTH)
     && distanceAlongArrowKm(arrow, unit.position) > alongLine);
   row['enemy.casualties'] = enemyId
-    ? personnelDiff(start, end, enemyId, 'killed') + personnelDiff(start, end, enemyId, 'wounded') : null;
-  row['enemy.equipment'] = enemyId ? equipmentLost(start, end, enemyId, ALL_CLASSES) : null;
+    ? round(personnelDiff(start, end, enemyId, 'killed') + personnelDiff(start, end, enemyId, 'wounded'), 0) : null;
+  row['enemy.equipment'] = enemyId ? whole(equipmentLost(start, end, enemyId, ALL_CLASSES)) : null;
   row['enemy.ammo.spent'] = enemyAmmoBefore === null || enemyAmmoAfter === null ? null : round(Math.max(0, enemyAmmoBefore - enemyAmmoAfter));
   row['enemy.ad.spent'] = enemyId ? poolDelta(start, end, enemyId, ['AIR_DEFENSE'], 'spent') : null;
   row['enemy.morale'] = enemyMorale.average === null ? null : round(enemyMorale.average);
