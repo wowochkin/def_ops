@@ -1,0 +1,214 @@
+// @vitest-environment happy-dom
+import type { StyleSpecification } from 'maplibre-gl';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StrikeArrow, VariantResult } from '@def-ops/kshvi/command';
+import { createInitialSituationMap } from '../../../packages/kshvi/src/scenario/initial-map';
+import { defaultScenarioSides } from '../../../packages/kshvi/src/scenario/sides';
+import { memoryCommandBus, type CommandBusMsg } from '../src/modern/kshvi/command/command-bus';
+import { resetCommandSheetCacheForTests } from '../src/modern/kshvi/command/map/useEnvironmentSnapshot';
+import { COMMAND_NEUTRAL } from '../src/modern/kshvi/command/palette';
+import type { CommandWindowRef } from '../src/modern/kshvi/command/room-types';
+import type { KshviClient, PlanningView } from '../src/modern/kshvi/kshvi-api';
+import { StrikeMapScreen } from '../src/modern/kshvi/strike/StrikeMapScreen';
+import { STRIKE_MAP_HEADER } from '../src/modern/kshvi/strike/strike-map-features';
+import type { StrikeState } from '../src/modern/kshvi/strike/strike-sync';
+import { denseProjection, FIXTURE_NOW } from './helpers/command-map-fixture';
+import { FakeMap, fakeMapLibreModule } from './helpers/fake-maplibre';
+
+vi.mock('maplibre-gl', () => fakeMapLibreModule());
+
+const bounds = [30, 50, 32, 52] as const;
+const snapshot = {
+  schemaVersion: 1 as const, id: 'a'.repeat(64), manifestSha256: 'b'.repeat(64),
+  region: { name: 'Учение', bounds: [...bounds] }, atlases: [], resources: [],
+  operationalTime: { operationalAt: '2030-01-01T10:00:00Z', timeZone: 'UTC' },
+  weather: {
+    mode: 'scenario' as const, contentRef: null, sourceId: 'scenario:1', attribution: 'Учебная', license: 'Учебная',
+    scenario: {
+      version: 1, seed: 1, start: '2030-01-01T06:00:00Z', temperature: 10, humidity: 80, pressure: 1013, windSpeed: 4,
+      windDirection: 180, cloud: 40, precipitation: 2, variability: 0, transitionHours: 3, durationHours: 48, keyframes: [],
+    },
+  },
+  elevation: { adjustmentM: 0, algorithmVersion: 1 }, algorithmVersions: { snapshot: 1, weather: 1 },
+  autonomy: 'COMPLETE' as const, limitations: [],
+};
+const environment = {
+  snapshotId: snapshot.id, center: [31, 51] as const, manifestSha256: snapshot.manifestSha256,
+  bounds: [...bounds] as [number, number, number, number],
+};
+const style: StyleSpecification = { version: 8, glyphs: '/g/{fontstack}/{range}.pbf', sources: {}, layers: [] };
+
+vi.mock('../src/modern/kshvi/preparation/InitialMapCanvas', async () => {
+  const react = await import('react');
+  return {
+    ensureSymbolImages: async () => {},
+    InitialMapCanvas: ({ onReady }: {
+      onReady?: (canvas: FakeMap, tools: { fitSheet(): void; lib: unknown; font: string[] | null }) => void | (() => void);
+    }) => {
+      const latest = react.useRef(onReady);
+      latest.current = onReady;
+      react.useEffect(() => {
+        const cleanup = latest.current?.(new FakeMap({}), { fitSheet: () => {}, lib: {}, font: ['Noto Sans Regular'] });
+        return () => { if (typeof cleanup === 'function') cleanup(); };
+      }, []);
+      return react.createElement('div', { 'data-testid': 'mock-map-canvas' });
+    },
+  };
+});
+
+const client = (() => {
+  const sheet = createInitialSituationMap({
+    id: 'sheet-1', revision: 1,
+    environment: { snapshotId: snapshot.id, manifestSha256: snapshot.manifestSha256, bounds: [...bounds] },
+    initialOperationalAt: FIXTURE_NOW, timeZone: 'UTC', weatherFrameRef: 'w', terrainStateRef: 't',
+    symbolSet: { id: 'sym', revision: 1, sha256: 'c'.repeat(64) }, attribution: [],
+  });
+  return {
+    getEnvironmentSnapshot: vi.fn(async () => snapshot),
+    getEnvironmentSnapshotWeather: vi.fn(async () => snapshot.weather),
+    getEnvironmentSnapshotStyle: vi.fn(async () => style),
+    getCommandSheet: vi.fn(async () => ({ ...sheet, sides: [...defaultScenarioSides()] })),
+  } as unknown as KshviClient;
+})();
+
+const windowRef: CommandWindowRef = { screen: 2, exerciseId: 'ex-1', sessionId: 'sess-1', sideId: 'blue', mode: 'strike' };
+const feed = {
+  expectedSessionId: 'sess-1',
+  load: async () => denseProjection({ environment, sessionId: 'sess-1', sideId: 'blue' }),
+  open: () => ({ addEventListener: () => {}, close: () => {} }),
+};
+
+const a1: StrikeArrow = { id: 'a1', label: 'Вариант 1', points: [[30.5, 50.5], [30.9, 50.8]] };
+const a2: StrikeArrow = { id: 'a2', label: 'Вариант 2', points: [[30.4, 50.3], [30.8, 50.4]] };
+
+const result = {
+  arrowId: 'a1',
+  rows: {},
+  potential: { own: [120, 95], enemy: [80, 60], directionRatio: [1.5, 1.6] },
+  breakdowns: { start: {}, end: {} },
+  achievedLine: [[30.95, 50.85], [31.1, 50.8]],
+  lineTakenAt: null,
+  mainEffort: { sideId: 'red', directionId: 'north', sectorCenter: [31.2, 50.9], reasons: [] },
+  timeline: [],
+} as unknown as VariantResult;
+
+function stateOf(over: Partial<StrikeState> = {}, results: PlanningView['record']['results'] = null): StrikeState {
+  const view = {
+    record: { arrows: [a1, a2], results },
+    issues: [],
+    dayTask: { line: [[30.6, 51.0], [31.0, 51.0]], label: 'Овладеть рубежом' },
+    formations: {
+      a1: {
+        strike: [{ id: 'u1', name: '1 бр', position: [30.5, 50.5] }], echelon: [], reserve: [], fires: [], dayLine: null,
+      },
+    },
+  } as unknown as PlanningView;
+  return { sessionId: 'sess-1', sideId: 'blue', stage: 'DRAW', view, selectedArrowId: 'a1', progress: {}, notes: [], ...over };
+}
+
+function mount(state: StrikeState) {
+  const [host, win] = memoryCommandBus();
+  const got: CommandBusMsg[] = [];
+  host.on(m => got.push(m));
+  render(<StrikeMapScreen state={state} windowRef={windowRef} client={client} bus={win} feed={feed} />);
+  return { got };
+}
+
+const map = (): FakeMap => FakeMap.instances.at(-1)!;
+const lastData = (id: string): GeoJSON.FeatureCollection => {
+  const calls = map().sourceOf(`kshvi-strike-${id}`).setData.mock.calls;
+  return calls.at(-1)![0] as GeoJSON.FeatureCollection;
+};
+const kinds = (fc: GeoJSON.FeatureCollection): unknown[] => fc.features.map(f => f.properties!.kind);
+
+afterEach(() => {
+  cleanup();
+  FakeMap.instances.length = 0;
+  resetCommandSheetCacheForTests();
+});
+
+describe('карта нанесения: экран 2', () => {
+  it('заголовок по ограничениям, стрелки цветом стороны: выбранная сплошная, остальные пунктиром', async () => {
+    mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    expect(screen.getByTestId('strike-map-header').textContent).toBe(STRIKE_MAP_HEADER);
+    const arrows = lastData('arrows');
+    const lines = arrows.features.filter(f => f.properties!.kind === 'arrow');
+    expect(lines.map(f => [f.properties!.arrowId, f.properties!.dashed])).toEqual([['a1', false], ['a2', true]]);
+    expect(new Set(arrows.features.map(f => f.properties!.color))).toEqual(new Set([COMMAND_NEUTRAL.mapSideBlue]));
+    expect(arrows.features.filter(f => f.properties!.kind === 'badge').map(f => f.properties!.label)).toEqual(['Вар. 1', 'Вар. 2']);
+    expect(kinds(lastData('formation'))).toEqual(['unit']);
+    expect(kinds(lastData('day'))).toEqual(['day-line']);
+    expect(lastData('strip').features).toEqual([]);
+    expect(lastData('results').features).toEqual([]);
+  });
+
+  it('щелчок по стрелке — strikeSelect на экран 1', async () => {
+    const { got } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    map().featuresAt = [{ layer: { id: 'kshvi-strike-arrows-other' }, properties: { arrowId: 'a2' } }];
+    map().fire('click', { lngLat: { lng: 30.5, lat: 50.4 }, point: { x: 1, y: 1 } });
+    expect(got).toContainEqual({ type: 'strikeSelect', arrowId: 'a2' });
+  });
+
+  it('нанесение: щелчки — точки, двойной щелчок — конец; на экран 1 уходит весь список с новой стрелкой', async () => {
+    const { got } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    fireEvent.click(screen.getByRole('button', { name: 'Нанести стрелку' }));
+    expect(screen.getByTestId('strike-map-pick')).toBeTruthy();
+    for (const [lng, lat] of [[30.3, 50.2], [30.7, 50.6]]) {
+      map().fire('click', { lngLat: { lng, lat }, point: { x: 1, y: 1 } });
+    }
+    map().fire('dblclick', {});
+    const draw = got.find(m => m.type === 'strikeDraw');
+    expect(draw).toBeTruthy();
+    const arrows = (draw as Extract<CommandBusMsg, { type: 'strikeDraw' }>).arrows;
+    expect(arrows).toHaveLength(3);
+    expect(arrows[2]!.points).toEqual([[30.3, 50.2], [30.7, 50.6]]);
+    expect(arrows.slice(0, 2)).toEqual([a1, a2]);
+    await waitFor(() => expect(screen.queryByTestId('strike-map-pick')).toBeNull());
+  });
+
+  it('«Удалить» убирает выбранную стрелку; вне нанесения кнопки недоступны', async () => {
+    const { got } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    expect(got).toContainEqual({ type: 'strikeDraw', arrows: [a2] });
+    cleanup();
+    mount(stateOf({ stage: 'COMPUTING' }));
+    await screen.findByTestId('strike-map-ready');
+    expect((screen.getByRole('button', { name: 'Нанести стрелку' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Удалить' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('расчёт: у острия полоса хода и модельное время', async () => {
+    mount(stateOf({
+      stage: 'COMPUTING',
+      progress: { a1: { arrowId: 'a1', modelAt: '2026-12-05T09:30:00Z', fraction: 0.4, phase: null, note: null } },
+    }));
+    await screen.findByTestId('strike-map-ready');
+    const progress = lastData('progress');
+    expect(kinds(progress)).toEqual(['progress-bar', 'progress-label']);
+    expect(progress.features[1]!.properties!.caption).toContain('40 %');
+  });
+
+  it('результаты выбранного варианта: рубеж, полоса огня, усилия обороны цветом противника, потенциалы', async () => {
+    mount(stateOf({ stage: 'RESULTS' }, [result, { arrowId: 'a2', failed: 'нет сил' }]));
+    await screen.findByTestId('strike-map-ready');
+    expect(screen.getByTestId('strike-map-header').textContent).toContain('Вар. 1');
+    const results = lastData('results');
+    expect(kinds(results)).toEqual(['achieved', 'main-effort', 'main-effort-center', 'potential']);
+    const effort = results.features.find(f => f.properties!.kind === 'main-effort')!;
+    expect(effort.properties!.color).toBe(COMMAND_NEUTRAL.mapSideRed);
+    expect(kinds(lastData('strip'))).toContain('fire-strip');
+    expect(kinds(lastData('strip'))).toContain('fire-hatch');
+  });
+
+  it('выбран вариант без расчёта — результатов на карте нет', async () => {
+    mount(stateOf({ stage: 'RESULTS', selectedArrowId: 'a2' }, [result, { arrowId: 'a2', failed: 'нет сил' }]));
+    await screen.findByTestId('strike-map-ready');
+    expect(lastData('results').features).toEqual([]);
+    expect(lastData('strip').features).toEqual([]);
+  });
+});
