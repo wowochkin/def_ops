@@ -92,10 +92,16 @@
 }
 
 /* Встроенные экраны 2 и 3 занимают остаток окна под шапкой: сжатый заголовок КШВИ, шапка вкладки и панель — без прокрутки страницы. */
+/* Рабочая область — колонка (как у картографии): тулбар и навигация сверху, КШВИ занимает остаток без прокрутки. */
+.modern-workspace:has(.strike-tab--open) { display: flex; flex-direction: column; overflow: hidden; }
+.modern-workspace:has(.strike-tab--open) > .workspace-toolbar,
+.modern-workspace:has(.strike-tab--open) > .modern-nav { flex: none; }
 .modern-kshvi:has(.strike-tab--open) {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
   max-width: none;
   padding: 8px 20px 12px;
   overflow: hidden;
