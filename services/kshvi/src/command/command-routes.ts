@@ -35,7 +35,14 @@ function writeProjectionFrame(ctx: Ctx, projection: SideProjection): void {
   ctx.res.write(`event: projection\ndata: ${JSON.stringify(projection)}\n\n`);
 }
 
-export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle; decisions?: DecisionCommandService }): void {
+export function registerCommandRoutes(router: Router, options: {
+  sessions: SessionManager;
+  command: CommandSessionService;
+  lifecycle?: CommandSessionLifecycle;
+  decisions?: DecisionCommandService;
+  /** Идёт ли планирование сеанса: пока идёт, время сеанса стоит, и темп его не снимает. */
+  planningHold?: (organizationId: string, sessionId: string) => Promise<boolean>;
+}): void {
   const { sessions, command, lifecycle } = options;
   const decisions = options.decisions ?? new DecisionCommandService({ sessions: command });
 
@@ -53,7 +60,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     }));
 
     router.post(`${base}/pace`, routeHandler(async ctx => {
-      await routeParticipant(ctx, sessions, 'command:decide');
+      const participant = await routeParticipant(ctx, sessions, 'command:decide');
       const body = await ctx.json<{ tempo?: unknown; paused?: unknown; playMinutes?: unknown }>();
       const playMinutes = body.playMinutes === undefined ? undefined : Number(body.playMinutes);
       if (playMinutes !== undefined && !(Number.isFinite(playMinutes) && playMinutes >= 5 && playMinutes <= 2880)) {
@@ -65,6 +72,9 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       }
       if (body.paused !== undefined && typeof body.paused !== 'boolean') {
         throw new HttpError(422, 'invalid_pause', 'Пауза задаётся значением «да» или «нет»');
+      }
+      if ((body.paused === false || playMinutes !== undefined) && await options.planningHold?.(participant.organizationId, ctx.params.sessionId)) {
+        throw new HttpError(409, 'planning_hold', 'Идёт планирование — время пойдёт после принятия варианта');
       }
       const pace = await lifecycle.setPace(ctx.params.sessionId, { tempo, paused: body.paused as boolean | undefined, playMinutes });
       if (!pace) throw new HttpError(409, 'command_not_started', 'Операция ещё не начата');

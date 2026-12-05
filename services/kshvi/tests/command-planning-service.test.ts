@@ -405,6 +405,89 @@ describe('сервис планирования: открыть и стрелк�
     warn.mockRestore();
   }, 60_000);
 
+  it('перезапуск с идущими часами сеанса: повторное открытие и restore() ставят планирование на паузу', async () => {
+    const { service, boot, exerciseId } = await setup();
+    const opened = await service.start(actor, exerciseId, 'blue');
+    const context = { id: opened.sessionId, commandMode: 'TEAM_VS_COMPUTER' as const, exerciseId, organizationId: 'org' };
+
+    const reopened = boot();
+    reopened.lifecycle.registerSession(context);
+    await reopened.lifecycle.start(opened.sessionId, { paused: false });
+    expect(reopened.lifecycle.pace(opened.sessionId)?.paused).toBe(false);
+    await reopened.service.start(actor, exerciseId, 'blue');
+    expect(reopened.lifecycle.pace(opened.sessionId)?.paused).toBe(true);
+
+    const restored = boot();
+    restored.lifecycle.registerSession(context);
+    await restored.lifecycle.start(opened.sessionId, { paused: false });
+    await restored.service.restore('org', [exerciseId]);
+    expect(restored.lifecycle.pace(opened.sessionId)?.paused).toBe(true);
+  });
+
+  it('restore() не трогает сеанс без часов и проведение в сутках плана', async () => {
+    const { service, store, boot, exerciseId } = await setup();
+    const opened = await service.start(actor, exerciseId, 'blue');
+    const restarted = boot();
+    await restarted.service.restore('org', [exerciseId]);
+    expect(restarted.lifecycle.pace(opened.sessionId)).toBeNull();
+    await store.put({ ...(await store.get('org', opened.sessionId))!, phase: 'CONDUCT', acceptedArrowId: 'a1' });
+    restarted.lifecycle.registerSession({ id: opened.sessionId, commandMode: 'TEAM_VS_COMPUTER', exerciseId, organizationId: 'org' });
+    await restarted.lifecycle.start(opened.sessionId, { paused: false });
+    await restarted.service.restore('org', [exerciseId]);
+    expect(restarted.lifecycle.pace(opened.sessionId)?.paused).toBe(false);
+    expect((await store.get('org', opened.sessionId))?.phase).toBe('CONDUCT');
+  });
+
+  it('isHold: планирование и расчёт держат время, проведение — нет', async () => {
+    const { service, store, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    const record = (await store.get('org', sessionId))!;
+    expect(await service.isHold('org', sessionId)).toBe(true);
+    await store.put({ ...record, phase: 'COMPUTING' });
+    expect(await service.isHold('org', sessionId)).toBe(true);
+    await store.put({ ...record, phase: 'CONDUCT' });
+    expect(await service.isHold('org', sessionId)).toBe(false);
+    expect(await service.isHold('org', 'нет')).toBe(false);
+  });
+
+  it('обрыв расчёта посреди работы не сохраняет неполный результат: результатов нет, принять нельзя', async () => {
+    const partial: PlanningServiceOptions['compute'] = (input, options) => new Promise(resolve => {
+      options.signal!.addEventListener('abort', () => resolve(input.arrows.map((arrow, index) => (
+        index === 0 ? { arrowId: arrow.id, failed: 'отменено' } : { arrowId: arrow.id, failed: 'поток завершился' }
+      ))));
+    });
+    const { operations, boot, store, exerciseId } = await setup();
+    const { service } = boot(partial);
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    const client = new AbortController();
+    const running = service.compute('org', sessionId, () => undefined, client.signal);
+    const outcome = running.then(() => 'ok', (error: { status?: number; code?: string }) => `${error.status}:${error.code}`);
+    await vi.waitFor(async () => expect((await store.get('org', sessionId))?.phase).toBe('COMPUTING'));
+    client.abort();
+    expect(await outcome).toBe('409:compute_aborted');
+    expect(await store.get('org', sessionId)).toMatchObject({ phase: 'PLANNING', results: null, summary: null, best: null });
+    await expect(service.accept('org', sessionId, 'v1')).rejects.toMatchObject({ status: 409, code: 'no_results' });
+  });
+
+  it('dispose отменяет идущий расчёт', async () => {
+    const signals: AbortSignal[] = [];
+    const slow: PlanningServiceOptions['compute'] = (input, options) => new Promise(resolve => {
+      signals.push(options.signal!);
+      options.signal!.addEventListener('abort', () => resolve(input.arrows.map(arrow => ({ arrowId: arrow.id, failed: 'отменено' }))));
+    });
+    const { operations, boot, store, exerciseId } = await setup();
+    const { service } = boot(slow);
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    await service.saveArrows('org', sessionId, await arrowsFor(operations, sessionId));
+    const running = service.compute('org', sessionId).catch((error: { code?: string }) => error.code);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    service.dispose();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await running).toBe('compute_aborted');
+    expect((await store.get('org', sessionId))?.phase).toBe('PLANNING');
+  });
+
   it('dispose снимает подписку на шаги часов; новый сервис над тем же жизненным циклом подписывается заново', async () => {
     const { lifecycle, service } = await setup();
     const off = vi.spyOn(lifecycle, 'onClockStep');

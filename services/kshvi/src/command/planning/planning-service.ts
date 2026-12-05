@@ -61,7 +61,7 @@ export type PlanningView = Readonly<{
 export type PlanningServiceOptions = Readonly<{
   exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession'>;
   command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation' | 'mutate'>;
-  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace' | 'sessionContext' | 'onClockStep'>;
+  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace' | 'pace' | 'sessionContext' | 'onClockStep'>;
   store: PlanningStore;
   now?: () => Date;
   /** Поток расчёта; в тестах — `fixed` вместо движка на Rust. */
@@ -90,39 +90,116 @@ export class PlanningService {
 
   private readonly dayEnded = new Set<string>();
   private readonly dayEnding = new Set<string>();
+  /** Сеансы, у которых уже проверено, что часы не идут вне проведения (страховка после перезапуска). */
+  private readonly guarded = new Set<string>();
   private readonly unsubscribe: () => void;
 
   constructor(private readonly options: PlanningServiceOptions) {
     this.unsubscribe = options.lifecycle.onClockStep((sessionId, state) => { void this.onStep(sessionId, state); });
   }
 
+  /** Отмена идущих расчётов и снятие подписки на шаги часов: при остановке сервиса. */
   dispose(): void {
     this.unsubscribe();
+    for (const controller of this.computing.values()) controller.abort();
   }
 
-  /** Конец суток плана: техническая пауза и возврат в планирование; повтор на следующих шагах ничего не меняет. */
+  /**
+   * Пауза планирования переживает перезапуск: после восстановления сеансов часы сеанса вне проведения стоят,
+   * а проведение с истёкшими сутками плана возвращается в планирование (как конец суток).
+   */
+  async restore(organizationId: string, exerciseIds: readonly string[]): Promise<void> {
+    for (const exerciseId of exerciseIds) {
+      for (const record of await this.options.store.listByExercise(organizationId, exerciseId)) {
+        const { sessionId } = record;
+        if (!this.options.lifecycle.sessionContext(sessionId)) continue;
+        try {
+          if (record.phase !== 'CONDUCT') {
+            await this.guardNow(organizationId, sessionId);
+            continue;
+          }
+          const state = await this.options.command.loadOperation(organizationId, sessionId);
+          const plan = state?.strikePlan;
+          if (state && plan && this.dayExpired(plan, state)) await this.endDay(organizationId, sessionId, plan, state.clock.now);
+        } catch (error) {
+          console.warn(`Планирование сеанса ${sessionId} не восстановлено: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+  }
+
+  /** Время сеанса стоит, пока идёт планирование: темп его не снимает (запись в фазе PLANNING или COMPUTING). */
+  async isHold(organizationId: string, sessionId: string): Promise<boolean> {
+    const record = await this.options.store.get(organizationId, sessionId);
+    return record !== null && record.phase !== 'CONDUCT';
+  }
+
+  /** Часы стоят: если идут — пауза; сбой паузы поднимается наверх. */
+  private async holdClock(sessionId: string): Promise<void> {
+    const pace = this.options.lifecycle.pace(sessionId);
+    if (pace && !pace.paused) await this.options.lifecycle.setPace(sessionId, { paused: true });
+  }
+
+  private dayExpired(plan: NonNullable<OperationState['strikePlan']>, state: OperationState): boolean {
+    return Date.parse(state.clock.now) >= Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
+  }
+
   private async onStep(sessionId: string, state: OperationState): Promise<void> {
     const plan = state.strikePlan;
-    if (!plan) return;
-    const deadline = Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
-    if (Date.parse(state.clock.now) < deadline) return;
-    const mark = `${sessionId}/${plan.acceptedAt}`;
-    if (this.dayEnded.has(mark) || this.dayEnding.has(mark)) return;
+    if (!plan || !this.dayExpired(plan, state)) {
+      if (!this.guarded.has(sessionId)) await this.guard(sessionId);
+      return;
+    }
     const context = this.options.lifecycle.sessionContext(sessionId);
     if (!context) return;
+    await this.endDay(context.organizationId, sessionId, plan, state.clock.now);
+  }
+
+  /** Запись вне проведения, а часы идут (перезапуск до `restore`): ставит часы на паузу; проверка — один раз на сеанс. */
+  private async guard(sessionId: string): Promise<void> {
+    const context = this.options.lifecycle.sessionContext(sessionId);
+    if (!context) return;
+    this.guarded.add(sessionId);
+    try {
+      await this.guardNow(context.organizationId, sessionId);
+    } catch (error) {
+      this.guarded.delete(sessionId);
+      console.warn(`Часы вне проведения не проверены (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Пауза часов по актуальной записи; под очередью сеанса, чтобы не перебить пуск времени после принятия плана. */
+  private guardNow(organizationId: string, sessionId: string): Promise<void> {
+    return this.locked(organizationId, sessionId, async () => {
+      const record = await this.options.store.get(organizationId, sessionId);
+      if (record && record.phase !== 'CONDUCT') await this.holdClock(sessionId);
+      this.guarded.add(sessionId);
+    });
+  }
+
+  /**
+   * Конец суток плана: возврат в планирование и техническая пауза. Метка конца суток ставится только после
+   * успешной паузы; сбой паузы повторяется на следующем шаге (запись уже не в проведении, ей нужна только пауза).
+   */
+  private async endDay(organizationId: string, sessionId: string, plan: NonNullable<OperationState['strikePlan']>, now: string): Promise<void> {
+    const mark = `${sessionId}/${plan.acceptedAt}`;
+    if (this.dayEnded.has(mark) || this.dayEnding.has(mark)) return;
     this.dayEnding.add(mark);
     try {
-      await this.locked(context.organizationId, sessionId, async () => {
+      await this.locked(organizationId, sessionId, async () => {
         if (this.dayEnded.has(mark)) return;
-        const record = await this.options.store.get(context.organizationId, sessionId);
-        if (!record || record.phase !== 'CONDUCT') { this.dayEnded.add(mark); return; }
-        await this.options.store.put({
-          ...record, phase: 'PLANNING', dayIndex: record.dayIndex + 1, dayStartAt: state.clock.now,
-          arrows: [], results: null, summary: null, best: null, acceptedArrowId: null, updatedAt: this.now().toISOString(),
-        });
-        this.dayEnded.add(mark);
+        const record = await this.options.store.get(organizationId, sessionId);
+        if (!record) { this.dayEnded.add(mark); return; }
+        if (record.phase === 'CONDUCT') {
+          await this.options.store.put({
+            ...record, phase: 'PLANNING', dayIndex: record.dayIndex + 1, dayStartAt: now,
+            arrows: [], results: null, summary: null, best: null, acceptedArrowId: null, updatedAt: this.now().toISOString(),
+          });
+        }
         try {
-          await this.options.lifecycle.setPace(sessionId, { paused: true });
+          await this.holdClock(sessionId);
+          this.dayEnded.add(mark);
+          this.guarded.add(sessionId);
         } catch (error) {
           console.warn(`Часы не поставлены на паузу в конце суток (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -224,7 +301,11 @@ export class PlanningService {
     if (record.phase === 'PLANNING' && record.arrows.length === 0 && !record.results && record.dayStartAt !== operation.clock.now) {
       await this.options.store.put({ ...record, dayStartAt: operation.clock.now });
     }
-    if (record.phase !== 'CONDUCT') await this.options.lifecycle.start(sessionId, { paused: true });
+    if (record.phase !== 'CONDUCT') {
+      // Часы уже есть (идут после перезапуска) — `start` их не тронет, поэтому пауза ставится явно.
+      if (this.options.lifecycle.pace(sessionId)) await this.holdClock(sessionId);
+      else await this.options.lifecycle.start(sessionId, { paused: true });
+    }
   }
 
   /** Запись без расчёта проверки и оценки: для проверки прав и принадлежности маршрутом. */
@@ -305,6 +386,11 @@ export class PlanningService {
         if (this.computing.get(key) !== controller) throw new HttpError(409, 'compute_superseded', 'Расчёт отменён более новым расчётом');
         this.computing.delete(key);
         const fresh = await this.required(organizationId, sessionId);
+        if (controller.signal.aborted) {
+          // Оборванный расчёт неполон: результаты не сохраняются, принять нечего.
+          await this.options.store.put({ ...fresh, phase: 'PLANNING', results: null, summary: null, best: null, updatedAt: this.now().toISOString() });
+          throw new HttpError(409, 'compute_aborted', 'Расчёт прерван');
+        }
         const done = outcomes.filter((item): item is VariantResult => !('failed' in item));
         const labels = Object.fromEntries(fresh.arrows.map(arrow => [arrow.id, arrow.label]));
         const verdict = done.length > 0 ? compareVariants(done, labels) : { best: {}, summary: 'Ни один вариант не удалось рассчитать' };

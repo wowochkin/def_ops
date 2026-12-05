@@ -31,7 +31,11 @@ function staffPotential(unit: CommandUnit, state: OperationState): number {
 
 const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** Оценка противника по контактам стороны: каждый обнаруженный объект стоит среднего штатного потенциала частей того же рода. */
+/**
+ * Оценка противника по контактам стороны: каждый обнаруженный объект стоит среднего штатного потенциала частей того же рода.
+ * Среднее берётся по штату всех частей противника в сценарии — это «штатный заместитель»: знание штата, а не обстановки
+ * (где какие части и в каком состоянии, оценка не использует).
+ */
 export function estimateEnemy(state: OperationState, sideId: string): EnemyEstimateResult {
   const enemy = Object.values(state.units).filter(unit => unit.sideId !== sideId);
   const byService = new Map<CommandUnit['service'], number[]>();

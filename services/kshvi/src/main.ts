@@ -16,6 +16,7 @@ import { publishChainEvent, SubscriptionService } from './http/subscription-serv
 import { CommandSessionService, exerciseDraftSource } from './command/command-session-service';
 import { createProductionCommandSessionLifecycle, restoreCommandSessions } from './app';
 import { toOperationWeather } from './command/operation-weather';
+import type { PlanningService } from './command/planning/planning-service';
 
 const environmentStore = new EnvironmentSnapshotStore(env('KSHVI_ENVIRONMENT_DIR', './data/kshvi/environment'));
 const persistence = await createKshviPersistence(process.env, { environment: environmentStore });
@@ -68,6 +69,7 @@ const production = await loadConfiguredProductionRuntime({
   revision: (instanceId, branchId) => commandPort.revision(instanceId, branchId),
   commandBaseUrl: env('KSHVI_INTERNAL_URL', `http://127.0.0.1:${port}`),
 });
+const planningRef: { current?: PlanningService } = {};
 const router = buildTask52Router({
   sessions,
   exerciseStore: persistence.exerciseStore,
@@ -82,6 +84,7 @@ const router = buildTask52Router({
   agentRunner,
   commandDebriefRepository: persistence.commandDebriefs,
   planningStore: persistence.commandPlanning,
+  onPlanning: created => { planningRef.current = created; },
   audit: async record => {
     audit.append({
       actorId: record.actorId,
@@ -93,6 +96,8 @@ const router = buildTask52Router({
     });
   },
 });
+// Пауза планирования переживает перезапуск: часы сеансов вне проведения после восстановления стоят.
+await planningRef.current?.restore(organizationId, (await persistence.exerciseStore.list(organizationId, { includeArchived: true })).map(card => card.id));
 registerAgentRoutes(router, { commands: commandPort, resolveDelegation: production.resolveDelegation });
 const service = createService({
   name: 'kshvi',
@@ -104,6 +109,7 @@ const service = createService({
 await service.listen();
 await production.start();
 onShutdown(async () => {
+  planningRef.current?.dispose();
   await agentRunner.close();
   await production.stop();
   await service.close();

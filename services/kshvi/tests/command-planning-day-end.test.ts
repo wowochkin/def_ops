@@ -35,7 +35,7 @@ function setup(phase: PlanningRecord['phase'] = 'CONDUCT') {
     summary: 'итог', best: { ratio: ['v1'] }, acceptedArrowId: 'v1', updatedAt: ACCEPTED,
   };
   const service = new PlanningService({
-    exercises: {} as never, command: {} as never, lifecycle, store, now: () => new Date('2030-01-03T00:00:00Z'),
+    exercises: {} as never, command: { loadOperation: async () => current } as never, lifecycle, store, now: () => new Date('2030-01-03T00:00:00Z'),
   });
   const tickTo = async (hours: number) => {
     current = { ...current, clock: { ...current.clock, now: at(hours) } };
@@ -43,7 +43,8 @@ function setup(phase: PlanningRecord['phase'] = 'CONDUCT') {
     await vi.waitFor(async () => { await Promise.resolve(); });
     await new Promise(resolve => setTimeout(resolve, 20));
   };
-  return { lifecycle, store, record, service, calls, tickTo };
+  const setNow = (hours: number): void => { current = { ...current, clock: { ...current.clock, now: at(hours) } }; };
+  return { lifecycle, store, record, service, calls, tickTo, setNow };
 }
 
 it('до конца суток ничего не меняется', async () => {
@@ -74,13 +75,75 @@ it('конец суток: техническая пауза, фаза PLANNING,
   expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
 });
 
-it('запись не в фазе CONDUCT конец суток не трогает', async () => {
+it('запись не в фазе CONDUCT конец суток не меняет, но идущие часы ставит на паузу', async () => {
   const { lifecycle, store, record, calls, tickTo } = setup('PLANNING');
   await store.put(record);
   await lifecycle.start('s1', { paused: false });
   await tickTo(HOURS + 5);
   expect(await store.get('org', 's1')).toEqual(record);
-  expect(calls).not.toContain('pause:TECHNICAL_STOP');
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+});
+
+it('страховка: запись PLANNING, часы идут, плана в операции нет — первый же шаг ставит паузу, один раз на сеанс', async () => {
+  const { lifecycle, store, record, service, calls, tickTo } = setup('PLANNING');
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  const get = vi.spyOn(store, 'get');
+  await tickTo(0);
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  await tickTo(1);
+  await tickTo(2);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+  service.dispose();
+});
+
+it('метка конца суток ставится после успешной паузы: сбой паузы повторяется на следующем шаге', async () => {
+  const { lifecycle, store, record, service, calls, tickTo } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const real = lifecycle.setPace.bind(lifecycle);
+  const setPace = vi.spyOn(lifecycle, 'setPace').mockRejectedValueOnce(new Error('пауза не удалась'));
+  await tickTo(HOURS);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('s1'));
+  expect(lifecycle.pace('s1')?.paused).toBe(false);
+  expect((await store.get('org', 's1'))?.phase).toBe('PLANNING');
+  setPace.mockImplementation(real);
+  await tickTo(HOURS + 1);
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  expect((await store.get('org', 's1'))?.dayIndex).toBe(2);
+  await tickTo(HOURS + 2);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+  warn.mockRestore();
+  service.dispose();
+});
+
+it('перезапуск: идущие часы сеанса в PLANNING после restore() стоят на паузе', async () => {
+  const { lifecycle, store, record, service, calls } = setup('PLANNING');
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  expect(lifecycle.pace('s1')?.paused).toBe(false);
+  await service.restore('org', ['ex']);
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  expect(calls.filter(call => call === 'pause:TECHNICAL_STOP')).toHaveLength(1);
+  expect(await store.get('org', 's1')).toEqual(record);
+  service.dispose();
+});
+
+it('перезапуск: проведение с неистёкшими сутками не трогается, с истёкшими — возврат в PLANNING и пауза', async () => {
+  const { lifecycle, store, record, service, setNow } = setup();
+  await store.put(record);
+  await lifecycle.start('s1', { paused: false });
+  await service.restore('org', ['ex']);
+  expect(lifecycle.pace('s1')?.paused).toBe(false);
+  expect(await store.get('org', 's1')).toEqual(record);
+  setNow(HOURS + 1);
+  await service.restore('org', ['ex']);
+  expect(await store.get('org', 's1')).toMatchObject({ phase: 'PLANNING', dayIndex: 2, dayStartAt: at(HOURS + 1), arrows: [], results: null });
+  expect(lifecycle.pace('s1')?.paused).toBe(true);
+  service.dispose();
 });
 
 it('запись переходит в PLANNING до паузы часов; сбой паузы — предупреждение с сеансом, запись уже PLANNING', async () => {

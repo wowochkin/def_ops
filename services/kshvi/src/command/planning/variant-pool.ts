@@ -13,8 +13,37 @@ export type PoolEvent =
 export type PoolOutcome = VariantResult | Readonly<{ arrowId: string; failed: string }>;
 
 const MAX_WORKERS = 4;
-/** Сколько ждать выхода потока после результата или команды отмены, прежде чем завершить его принудительно. */
-const EXIT_GRACE_MS = 3000;
+/** Сколько ждать, пока поток закроет Rust и выйдет (после результата или команды отмены), прежде чем завершить его принудительно. */
+const EXIT_GRACE_MS = 5000;
+
+/** Потоков расчёта одновременно на весь процесс: вытесненные расчёты ещё закрываются, новые ждут их места. */
+const workerLimit = (): number => Math.max(1, Math.min(MAX_WORKERS, availableParallelism() - 1));
+let activeWorkers = 0;
+const slotWaiters: Array<() => void> = [];
+
+/** Место под поток; `null` — отмена пришла, пока ждали. */
+function acquireSlot(signal?: AbortSignal): Promise<(() => void) | null> {
+  if (signal?.aborted) return Promise.resolve(null);
+  const release = (): void => {
+    activeWorkers -= 1;
+    slotWaiters.shift()?.();
+  };
+  return new Promise(resolve => {
+    const take = (): void => {
+      signal?.removeEventListener('abort', onAbort);
+      activeWorkers += 1;
+      resolve(release);
+    };
+    const onAbort = (): void => {
+      const at = slotWaiters.indexOf(take);
+      if (at >= 0) slotWaiters.splice(at, 1);
+      resolve(null);
+    };
+    if (activeWorkers < workerLimit()) { take(); return; }
+    slotWaiters.push(take);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 const workerUrl = new URL(import.meta.url.endsWith('.ts') ? './variant-worker.ts' : './variant-worker.mjs', import.meta.url);
 
@@ -67,7 +96,11 @@ function runOne(data: VariantWorkerData, onEvent: (event: PoolEvent) => void, si
     worker.on('message', (message: VariantWorkerMessage) => {
       if (outcome) return;
       if (message.type === 'progress') onEvent({ type: 'progress', progress: message.progress });
-      else if (message.type === 'closed') onEvent({ type: 'closed', arrowId });
+      else if (message.type === 'closed') {
+        // Rust закрыт — поток выходит сам: принудительное завершение отсчитывается заново от закрытия.
+        if (timer) { clearTimeout(timer); timer = setTimeout(() => { void worker.terminate().catch(() => undefined); }, EXIT_GRACE_MS); }
+        onEvent({ type: 'closed', arrowId });
+      }
       else {
         finish(message.type === 'done' ? message.result : { arrowId, failed: message.reason });
         armKill();
@@ -94,20 +127,29 @@ export async function computeVariants(
   input: Readonly<{ base: OperationState; sideId: string; arrows: readonly StrikeArrow[]; hours: number }>,
   options: Readonly<{ onEvent: (event: PoolEvent) => void; signal?: AbortSignal; engine?: 'rust' | 'fixed' }>,
 ): Promise<readonly PoolOutcome[]> {
-  const limit = Math.max(1, Math.min(MAX_WORKERS, availableParallelism() - 1));
   const results: PoolOutcome[] = new Array(input.arrows.length);
   let next = 0;
   const lane = async (): Promise<void> => {
     while (next < input.arrows.length) {
       const index = next++;
       const arrow = input.arrows[index]!;
-      results[index] = await runOne(
-        { base: input.base, sideId: input.sideId, arrow, hours: input.hours, engine: options.engine ?? 'rust' },
-        options.onEvent,
-        options.signal,
-      );
+      const release = await acquireSlot(options.signal);
+      if (!release) {
+        options.onEvent({ type: 'failed', arrowId: arrow.id, reason: 'отменено' });
+        results[index] = { arrowId: arrow.id, failed: 'отменено' };
+        continue;
+      }
+      try {
+        results[index] = await runOne(
+          { base: input.base, sideId: input.sideId, arrow, hours: input.hours, engine: options.engine ?? 'rust' },
+          options.onEvent,
+          options.signal,
+        );
+      } finally {
+        release();
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, input.arrows.length) }, lane));
+  await Promise.all(Array.from({ length: Math.min(workerLimit(), input.arrows.length) }, lane));
   return results;
 }

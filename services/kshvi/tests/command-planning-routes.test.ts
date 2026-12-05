@@ -6,6 +6,7 @@ import { COMMANDER_AUTHORITIES } from '../src/auth/command-roles';
 import { CommandSessionLifecycle } from '../src/command/command-lifecycle';
 import { CommandSessionService } from '../src/command/command-session-service';
 import { InMemoryCommandOperationStore } from '../src/command/operation-store';
+import { registerCommandRoutes } from '../src/command/command-routes';
 import { registerPlanningRoutes } from '../src/command/planning/planning-routes';
 import { PlanningService, type PlanningServiceOptions } from '../src/command/planning/planning-service';
 import { InMemoryPlanningStore } from '../src/command/planning/planning-store';
@@ -60,7 +61,7 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
   const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
   const clock = {
     attachPaused: () => {}, start: () => {}, stop: async () => {}, pause: async () => {}, resume: () => {},
-    tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '' } }),
+    tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '', tempo: 60 } }), setTempo: async () => {}, playUntil: () => {},
   };
   const lifecycle = new CommandSessionLifecycle({
     loadOperation: async sessionId => {
@@ -73,6 +74,7 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
   });
   const planning = new PlanningService({ exercises, command, lifecycle, store: new InMemoryPlanningStore(), engine: 'fixed', ...(compute ? { compute } : {}) });
   const router = new Router();
+  registerCommandRoutes(router, { sessions, command, lifecycle, planningHold: (organizationId, sessionId) => planning.isHold(organizationId, sessionId) });
   registerPlanningRoutes(router, { sessions, planning });
   const service = createService({ name: 'kshvi-planning-test', version: '0', port: 0, router });
   services.push(service);
@@ -104,7 +106,8 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
       { id: 'v2', label: 'Вариант 2', points: [[lon, lat], [lon - 0.2, lat + 0.03]] },
     ];
   };
-  return { call, bare, open, path, arrows, card, operations };
+  const paceOf = (opened: { exerciseId: string; sessionId: string }) => `/kshvi/exercises/${opened.exerciseId}/sessions/${opened.sessionId}/command/pace`;
+  return { call, bare, open, path, arrows, card, operations, paceOf };
 }
 
 function events(text: string): Array<{ event: string; data: any }> {
@@ -172,6 +175,24 @@ describe('маршруты планирования', () => {
     expect((await operations.load('org', opened.sessionId))?.strikePlan).toBeDefined();
     expect((await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(409);
     expect((await call('POST', path(opened, '/compute'), 'blue')).status).toBe(409);
+  }, 60_000);
+
+  it('темп не снимает паузу планирования: снять паузу и «проиграть интервал» нельзя до принятия варианта, темп меняется', async () => {
+    const { open, call, path, arrows, paceOf } = await setup();
+    const opened = await open();
+    for (const body of [{ paused: false }, { playMinutes: 30 }, { paused: false, tempo: 60 }]) {
+      const refused = await call('POST', paceOf(opened), 'blue', body);
+      expect(refused.status).toBe(409);
+      expect(JSON.stringify(await refused.json())).toContain('планирование');
+    }
+    expect((await call('POST', paceOf(opened), 'blue', { tempo: 120 })).status).toBe(200);
+    expect((await call('POST', paceOf(opened), 'blue', { paused: true })).status).toBe(200);
+
+    await call('PUT', path(opened, '/arrows'), 'blue', { arrows: await arrows(opened.sessionId) });
+    await (await call('POST', path(opened, '/compute'), 'blue')).text();
+    expect((await call('POST', paceOf(opened), 'blue', { paused: false })).status).toBe(409);
+    expect((await call('POST', path(opened, '/accept'), 'blue', { arrowId: 'v1' })).status).toBe(200);
+    expect((await call('POST', paceOf(opened), 'blue', { paused: false })).status).toBe(200);
   }, 60_000);
 
   it('ошибки до начала потока — обычный JSON: мало стрелок — 422 по-русски', async () => {

@@ -79,6 +79,8 @@ export type BuildRouterOptions = {
   planningStore?: PlanningStore;
   agentRunner?: CommandAgentRunner;
   commandDebrief?: CommandDebriefService;
+  /** Получает сервис планирования, когда он создан: перезапуск и остановка сервера управляют им снаружи. */
+  onPlanning?: (planning: PlanningService) => void;
 };
 
 export function createCommandSessionLifecycle(
@@ -195,7 +197,7 @@ export async function restoreCommandSessions(
 
 const RECON_STEP_MS = 10 * 60_000;
 
-export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief, planningStore, agentRunner }: BuildRouterOptions): Router {
+export function buildRouter({ localLogin=localLoginConfig(process.env), sessions, exerciseStore = new InMemoryExerciseStore(), evidence, forceStore = new MemoryModernImportStore(), environmentProvider, instances = new InstanceService(), commands: suppliedCommands, projections = new ProjectionService(), subscriptions = new SubscriptionService(), projectionWorld = { forces: [] }, sealing = new SealingService(), workflow, wallClock = () => new Date(), admin, exposition, command, commandLifecycle, commandDebriefRepository, commandDebrief, planningStore, agentRunner, onPlanning }: BuildRouterOptions): Router {
   const router = new Router();
   const lifecycle = commandLifecycle ?? (command ? createCommandSessionLifecycle(command, exerciseStore) : undefined);
   const commands = suppliedCommands ?? new CommandService({
@@ -281,7 +283,13 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
     ...(lifecycle ? { lifecycle } : {}),
     ...(command ? { onSessionCreated: (actor, exerciseId, session) => afterSessionCreated(command, actor.organizationId, exerciseId, session) } : {}),
   });
-  if (command) registerCommandRoutes(router, { sessions, command, ...(lifecycle ? { lifecycle } : {}) });
+  let planning: PlanningService | undefined;
+  if (command) {
+    registerCommandRoutes(router, {
+      sessions, command, ...(lifecycle ? { lifecycle } : {}),
+      planningHold: (organizationId, sessionId) => planning ? planning.isHold(organizationId, sessionId) : Promise.resolve(false),
+    });
+  }
   if (command && lifecycle) {
     const prepare = agentRunner
       ? async (organizationId: string, exerciseId: string, sessionId: string, hours: number): Promise<void> => {
@@ -295,8 +303,9 @@ export function buildRouter({ localLogin=localLoginConfig(process.env), sessions
         }
       }
       : undefined;
-    const planning = new PlanningService({ exercises: exerciseStore, command, lifecycle, store: planningStore ?? new InMemoryPlanningStore(), ...(prepare ? { prepare } : {}) });
+    planning = new PlanningService({ exercises: exerciseStore, command, lifecycle, store: planningStore ?? new InMemoryPlanningStore(), ...(prepare ? { prepare } : {}) });
     registerPlanningRoutes(router, { sessions, planning });
+    onPlanning?.(planning);
   }
   registerAutonomyRoutes(router, { store: exerciseStore, sessions });
   registerReadinessRoutes(router, { store: exerciseStore, sessions });

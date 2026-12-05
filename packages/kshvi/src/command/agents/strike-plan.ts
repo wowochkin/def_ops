@@ -253,10 +253,12 @@ export function planStrikeCycle(
   const lowMoraleText = (units: readonly CommandUnit[]): string =>
     `${units.map(unit => unit.name).join(', ')}: МПС ниже порога отказа ${REFUSAL_MORALE} %`;
 
-  // Пропуски прошлого цикла командира стороны — из его последнего замысла в журнале.
+  // Пропуски прошлого цикла командира стороны — из его последнего замысла в журнале; принятие плана память обнуляет:
+  // замыслы до него относятся к прежнему плану, а в расчёте (форк с пустым журналом) их нет.
   const lastSkipped = (): readonly string[] => {
     for (let i = state.journal.length - 1; i >= 0; i--) {
       const fact = state.journal[i]!;
+      if (fact.type === 'plan.accepted' && fact.sideId === sideId) return [];
       if (fact.type === 'agent.intent' && fact.sideId === sideId) {
         return Array.isArray(fact.payload.skipped) ? fact.payload.skipped.filter((row): row is string => typeof row === 'string') : [];
       }
