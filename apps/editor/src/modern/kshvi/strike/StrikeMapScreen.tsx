@@ -3,8 +3,8 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { InitialMapCanvas, ensureSymbolImages, type MapReadyTools } from '../preparation/InitialMapCanvas';
 import type { CommandBus } from '../command/command-bus';
-import { buildSheetIndex, splitLiveForceMarkers } from '../command/map/sheet-index';
-import { formatOperationalStamp } from '../command/map/features-forces';
+import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers } from '../command/map/sheet-index';
+import { buildContactFeatures, buildUnitFeatures, formatOperationalStamp } from '../command/map/features-forces';
 import { useCommandSheet, useEnvironmentSnapshot } from '../command/map/useEnvironmentSnapshot';
 import {
   addPickPoint, canFinishPick, finishPick, pickPreviewFeatures, removeLastPoint, startPick, type PickState,
@@ -100,8 +100,10 @@ export function StrikeMapScreen(props: Readonly<{
     bounds: [0, 0, 0, 0] as [number, number, number, number],
     canvas: null as MapLibreMap | null,
     handle: null as StrikeLayerHandle | null,
+    drawing,
   });
   live.current.arrows = arrows;
+  live.current.drawing = drawing;
   if (snapshotState.status === 'ready') {
     const b = snapshotState.snapshot.region.bounds;
     live.current.bounds = [b[0], b[1], b[2], b[3]];
@@ -124,7 +126,7 @@ export function StrikeMapScreen(props: Readonly<{
 
   const finishDrawing = useCallback(() => {
     const current = live.current.pick;
-    if (!current) return;
+    if (!current || !live.current.drawing) return;
     const geometry = finishPick(current);
     if (!geometry) return;
     setPickState(null);
@@ -141,6 +143,7 @@ export function StrikeMapScreen(props: Readonly<{
     const click = (event: { lngLat: { lng: number; lat: number }; point: { x: number; y: number } }) => {
       const current = live.current.pick;
       if (current) {
+        if (!live.current.drawing) return;
         const result = addPickPoint(current, [event.lngLat.lng, event.lngLat.lat], live.current.bounds);
         if (result.state !== current) setPickState(result.state);
         return;
@@ -159,8 +162,6 @@ export function StrikeMapScreen(props: Readonly<{
     canvas.on('click', click);
     canvas.on('dblclick', dblclick);
     canvas.on('mousemove', move);
-    const sheetSigns = shownSheet;
-    if (sheetSigns) void ensureSymbolImages(canvas, sheetSigns).then(() => layers.refresh(), () => undefined);
     setHandle(layers);
     return () => {
       canvas.off('click', click);
@@ -175,11 +176,26 @@ export function StrikeMapScreen(props: Readonly<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bus, finishDrawing, setPickState]);
 
+  // Знаки листа и знаки библиотеки для частей без своего знака — как на карте операции.
+  const ownUnits = projection?.ownUnits;
   useEffect(() => {
     const canvas = live.current.canvas;
-    if (!canvas || !shownSheet) return;
-    void ensureSymbolImages(canvas, shownSheet).then(() => handle?.refresh(), () => undefined);
-  }, [shownSheet, handle]);
+    if (!canvas || !handle || !sheet) return;
+    const markers = [...sheet.markers, ...defaultSymbolSheet(sheet, ownUnits ?? []).markers];
+    void ensureSymbolImages(canvas, { ...sheet, markers }).then(() => handle.refresh(), () => undefined);
+  }, [sheet, ownUnits?.length, handle]);
+
+  useEffect(() => {
+    if (!handle || !projection) return;
+    handle.setData('units', buildUnitFeatures({
+      units: projection.ownUnits, positions: {}, sheet: sheetIndex, selectedUnitId: null,
+    }));
+    handle.setData('contacts', buildContactFeatures({
+      contacts: projection.contacts, nowIso: projection.clock.now, sheet: sheetIndex, ownSideId: windowRef.sideId,
+    }));
+  }, [handle, projection, sheetIndex, windowRef.sideId]);
+
+  useEffect(() => { handle?.setSideColors(colors.own, colors.enemy); }, [handle, colors]);
 
   useEffect(() => {
     if (!handle) return;
@@ -190,7 +206,7 @@ export function StrikeMapScreen(props: Readonly<{
       : null;
     const label = (iso: string): string => (timeZone ? formatOperationalStamp(iso, timeZone) : iso.slice(11, 16));
     handle.setData('arrows', buildArrowFeatures({ arrows, selectedArrowId: selectedId, color: colors.own }));
-    handle.setData('formation', buildFormationFeatures({ formation, color: colors.own }));
+    handle.setData('formation', buildFormationFeatures({ formation }));
     handle.setData('day', buildDayLineFeatures({
       line: view?.dayTask.line ?? formation?.dayLine ?? null, label: view?.dayTask.label ?? null,
     }));

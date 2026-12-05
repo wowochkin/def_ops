@@ -17,6 +17,7 @@ import { denseProjection, FIXTURE_NOW } from './helpers/command-map-fixture';
 import { FakeMap, fakeMapLibreModule } from './helpers/fake-maplibre';
 
 vi.mock('maplibre-gl', () => fakeMapLibreModule());
+const ensureSymbolImagesSpy = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
 
 const bounds = [30, 50, 32, 52] as const;
 const snapshot = {
@@ -42,7 +43,7 @@ const style: StyleSpecification = { version: 8, glyphs: '/g/{fontstack}/{range}.
 vi.mock('../src/modern/kshvi/preparation/InitialMapCanvas', async () => {
   const react = await import('react');
   return {
-    ensureSymbolImages: async () => {},
+    ensureSymbolImages: (...args: unknown[]) => ensureSymbolImagesSpy(...args),
     InitialMapCanvas: ({ onReady }: {
       onReady?: (canvas: FakeMap, tools: { fitSheet(): void; lib: unknown; font: string[] | null }) => void | (() => void);
     }) => {
@@ -111,8 +112,9 @@ function mount(state: StrikeState) {
   const [host, win] = memoryCommandBus();
   const got: CommandBusMsg[] = [];
   host.on(m => got.push(m));
-  render(<StrikeMapScreen state={state} windowRef={windowRef} client={client} bus={win} feed={feed} />);
-  return { got };
+  const element = (value: StrikeState) => <StrikeMapScreen state={value} windowRef={windowRef} client={client} bus={win} feed={feed} />;
+  const view = render(element(state));
+  return { got, update: (value: StrikeState) => view.rerender(element(value)) };
 }
 
 const map = (): FakeMap => FakeMap.instances.at(-1)!;
@@ -138,10 +140,28 @@ describe('карта нанесения: экран 2', () => {
     expect(lines.map(f => [f.properties!.arrowId, f.properties!.dashed])).toEqual([['a1', false], ['a2', true]]);
     expect(new Set(arrows.features.map(f => f.properties!.color))).toEqual(new Set([COMMAND_NEUTRAL.mapSideBlue]));
     expect(arrows.features.filter(f => f.properties!.kind === 'badge').map(f => f.properties!.label)).toEqual(['Вар. 1', 'Вар. 2']);
-    expect(kinds(lastData('formation'))).toEqual(['unit']);
+    expect(kinds(lastData('formation'))).toEqual(['unit-halo']);
     expect(kinds(lastData('day'))).toEqual(['day-line']);
     expect(lastData('strip').features).toEqual([]);
     expect(lastData('results').features).toEqual([]);
+  });
+
+  it('обстановка стороны: свои части и контакты — знаками библиотеки, образы грузятся вместе со знаками листа', async () => {
+    mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    const projection = await feed.load();
+    const units = lastData('units');
+    const withImage = units.features.filter(f => f.geometry.type === 'Point' && (f.properties!.image || f.properties!.sheetSign));
+    expect(units.features.filter(f => f.geometry.type === 'Point')).toHaveLength(projection.ownUnits.length);
+    expect(withImage.length).toBeGreaterThan(0);
+    expect(lastData('contacts').features.length).toBeGreaterThan(0);
+    await waitFor(() => expect(ensureSymbolImagesSpy).toHaveBeenCalled());
+    const sheetArg = ensureSymbolImagesSpy.mock.calls.at(-1)![1] as { markers: unknown[] };
+    expect(sheetArg.markers.length).toBeGreaterThan(0);
+    expect(map().layerIds()).toContain('kshvi-strike-units-icons');
+    expect(map().layerIds()).toContain('kshvi-strike-contacts-icons');
+    expect(map().layerIds()).not.toContain('kshvi-strike-unit-circles');
+    expect(map().layerIds().indexOf('kshvi-strike-formation-halo')).toBeLessThan(map().layerIds().indexOf('kshvi-strike-units-icons'));
   });
 
   it('щелчок по стрелке — strikeSelect на экран 1', async () => {
@@ -167,6 +187,19 @@ describe('карта нанесения: экран 2', () => {
     expect(arrows).toHaveLength(3);
     expect(arrows[2]!.points).toEqual([[30.3, 50.2], [30.7, 50.6]]);
     expect(arrows.slice(0, 2)).toEqual([a1, a2]);
+    await waitFor(() => expect(screen.queryByTestId('strike-map-pick')).toBeNull());
+  });
+
+  it('расчёт начался во время нанесения: щелчки и двойной щелчок стрелок не добавляют', async () => {
+    const { got, update } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    fireEvent.click(screen.getByRole('button', { name: 'Нанести стрелку' }));
+    map().fire('click', { lngLat: { lng: 30.3, lat: 50.2 }, point: { x: 1, y: 1 } });
+    update(stateOf({ stage: 'COMPUTING' }));
+    map().fire('click', { lngLat: { lng: 30.7, lat: 50.6 }, point: { x: 1, y: 1 } });
+    map().fire('dblclick', {});
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(got.filter(m => m.type === 'strikeDraw')).toEqual([]);
     await waitFor(() => expect(screen.queryByTestId('strike-map-pick')).toBeNull());
   });
 

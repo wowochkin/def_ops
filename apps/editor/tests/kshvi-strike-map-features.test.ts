@@ -17,6 +17,7 @@ import {
   removeArrow,
   STRIKE_MAP_HEADER,
   strikeSideColors,
+  tipBearing,
   variantLabel,
 } from '../src/modern/kshvi/strike/strike-map-features';
 
@@ -87,10 +88,26 @@ describe('стрелки и бейджи', () => {
     expect((b1.geometry as GeoJSON.Point).coordinates).toEqual(a1.points[1]);
   });
 
+  it('у острия каждой стрелки — наконечник по азимуту последнего звена, у выбранной и невыбранной', () => {
+    const heads = ofKind(fc, 'arrow-head');
+    expect(heads.map(f => [props(f).arrowId, props(f).selected])).toEqual([['a1', false], ['a2', true]]);
+    expect((heads[0]!.geometry as GeoJSON.Point).coordinates).toEqual(a1.points[1]);
+    expect(props(heads[0]!).bearing).toBe(tipBearing(a1.points));
+    expect(new Set(heads.map(f => props(f).color))).toEqual(new Set([BLUE]));
+  });
+
+  it('азимут: на восток 90, на север 0, на юго-запад 225 с лишним', () => {
+    expect(tipBearing([[36, 50], [36.5, 50]])).toBe(90);
+    expect(tipBearing([[36, 50], [36, 50.5]])).toBe(0);
+    expect(tipBearing([[36, 50], [35.9, 49.9]])).toBeGreaterThan(200);
+    expect(tipBearing([[36, 50], [35.9, 49.9]])).toBeLessThan(250);
+  });
+
   it('стрелка из одной точки не рисуется линией, но бейдж остаётся', () => {
     const one = buildArrowFeatures({ arrows: [{ id: 'x', label: 'x', points: [[36, 50]] }], selectedArrowId: null, color: BLUE });
     expect(ofKind(one, 'arrow')).toHaveLength(0);
     expect(ofKind(one, 'badge')).toHaveLength(1);
+    expect(ofKind(one, 'arrow-head')).toHaveLength(0);
   });
 });
 
@@ -120,23 +137,23 @@ describe('построение выбранной стрелки', () => {
     fires: [{ id: 'u4', name: 'Арт', position: [35.95, 50.02] }],
     dayLine: [[36.2, 50.3], [36.5, 50.3]],
   };
-  const fc = buildFormationFeatures({ formation, color: BLUE });
+  const fc = buildFormationFeatures({ formation });
 
-  it('часть — знак цвета стороны с обводкой по элементу, четыре элемента различимы', () => {
-    const units = ofKind(fc, 'unit');
-    expect(units).toHaveLength(4);
-    expect(new Set(units.map(f => props(f).color))).toEqual(new Set([BLUE]));
-    const element = (id: string) => props(units.find(f => props(f).id === id)!);
-    expect(element('u1').element).toBe('strike');
-    expect(element('u2').element).toBe('echelon');
-    expect(element('u3').element).toBe('reserve');
-    expect(element('u4').element).toBe('fires');
-    expect(new Set(units.map(f => props(f).outline)).size).toBe(4);
-    expect(element('u1').caption).toContain('1 бр');
+  it('часть — подсветка под знаком по id части; оттенок и код — по элементу (У / 2э / Р / О), цвет не нужен', () => {
+    const halos = ofKind(fc, 'unit-halo');
+    expect(halos).toHaveLength(4);
+    expect(ofKind(fc, 'unit')).toHaveLength(0);
+    const element = (id: string) => props(halos.find(f => props(f).id === id)!);
+    expect([element('u1'), element('u2'), element('u3'), element('u4')].map(p => [p.element, p.caption])).toEqual([
+      ['strike', 'У'], ['echelon', '2э'], ['reserve', 'Р'], ['fires', 'О'],
+    ]);
+    expect(new Set(halos.map(f => props(f).outline)).size).toBe(4);
+    expect(halos.every(f => props(f).color === undefined)).toBe(true);
+    expect((halos[0]!.geometry as GeoJSON.Point).coordinates).toEqual(formation.strike[0]!.position);
   });
 
   it('без построения — пусто', () => {
-    expect(buildFormationFeatures({ formation: null, color: BLUE }).features).toEqual([]);
+    expect(buildFormationFeatures({ formation: null }).features).toEqual([]);
   });
 
   it('рубеж задачи дня — штриховая белая линия с подписью', () => {

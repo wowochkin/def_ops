@@ -42,6 +42,15 @@ export function arrowNumber(arrows: readonly StrikeArrow[], arrowId: string): nu
 
 export const variantLabel = (n: number): string => `Вар. ${n}`;
 
+/** Азимут последнего звена, градусы по часовой от севера. */
+export function tipBearing(points: readonly LonLat[]): number {
+  const to = points.at(-1)!;
+  const from = points.at(-2)!;
+  const dx = (to[0] - from[0]) * Math.cos(to[1] * Math.PI / 180);
+  const dy = to[1] - from[1];
+  return Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360 * 10) / 10;
+}
+
 /** Стрелки: выбранная сплошная и жирная, остальные тонкий пунктир; у острия — кружок с номером и «Вар. N». */
 export function buildArrowFeatures(input: Readonly<{
   arrows: readonly StrikeArrow[];
@@ -59,7 +68,12 @@ export function buildArrowFeatures(input: Readonly<{
       }));
     }
     const tip = arrow.points.at(-1);
-    if (tip) features.push(point(tip, { ...base, kind: 'badge' }));
+    if (tip) {
+      features.push(point(tip, { ...base, kind: 'badge' }));
+      if (arrow.points.length >= 2) {
+        features.push(point(tip, { ...base, kind: 'arrow-head', bearing: tipBearing(arrow.points) }));
+      }
+    }
   });
   return fc(features);
 }
@@ -86,17 +100,17 @@ const ELEMENT_STYLE = {
   fires: { code: 'О', outline: '#4b5560', outlineWidth: 3 },
 } as const;
 
-/** Построение выбранной стрелки: знаки частей цвета стороны, обводка — по элементу (удар / второй эшелон / резерв / огонь). */
-export function buildFormationFeatures(input: Readonly<{ formation: PlanningFormation | null; color: string }>): Fc {
+/** Построение выбранной стрелки: подсветка под знаком части (по id части), оттенок — по элементу, рядом код У / 2э / Р / О. */
+export function buildFormationFeatures(input: Readonly<{ formation: PlanningFormation | null }>): Fc {
   const { formation } = input;
   if (!formation) return fc([]);
   const groups = [
     ['strike', formation.strike], ['echelon', formation.echelon], ['reserve', formation.reserve], ['fires', formation.fires],
   ] as const;
   return fc(groups.flatMap(([element, units]) => units.map(unit => point(unit.position, {
-    kind: 'unit', id: unit.id, element, color: input.color,
+    kind: 'unit-halo', id: unit.id, element,
     outline: ELEMENT_STYLE[element].outline, outlineWidth: ELEMENT_STYLE[element].outlineWidth,
-    caption: `${ELEMENT_STYLE[element].code} ${unit.name}`,
+    caption: ELEMENT_STYLE[element].code,
   }))));
 }
 
