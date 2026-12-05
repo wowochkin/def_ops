@@ -4623,7 +4623,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/agents/coefficients.ts",
       "title": "Выбор цели агентом КШВИ (учебное допущение)",
-      "description": "Веса видов целей, риска, шума и неба по дерзости.",
+      "description": "Веса видов целей, риска, шума и неба по дерзости; сторона квадрата района огня и РЭБ.",
       "source": "Учебное допущение AGENT-COMMAND-V1",
       "parameters": {
         "value": {
@@ -4672,7 +4672,8 @@
           "CAUTIOUS": 0.05,
           "BOLD": 0.1,
           "RECKLESS": 0.2
-        }
+        },
+        "fireAreaKm": 1
       },
       "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
     },

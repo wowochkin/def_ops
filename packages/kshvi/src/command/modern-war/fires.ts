@@ -124,13 +124,18 @@ export function executeArtilleryFireOrder(state: OperationState, ctx: StepContex
   const reachKm = mlrs ? MODERN_WAR.fires.mlrsReachKm : MODERN_WAR.fires.artilleryReachKm;
   const launchKind: LaunchKind = mlrs ? 'MLRS' : 'ARTILLERY';
 
-  const shooterId = order.unitIds.find(id => state.units[id]?.service === 'ARTILLERY');
+  const shooterId = order.unitIds.find(id => {
+    const unit = state.units[id];
+    return (
+      unit?.service === 'ARTILLERY' &&
+      unit.personnel.strength > 0 &&
+      (unit.stocks.ammoSalvos ?? 0) > 0 &&
+      distanceKm(unit.position, order.point!) <= reachKm
+    );
+  });
   if (!shooterId) return state;
-  const shooter = state.units[shooterId];
-  if (!shooter || shooter.personnel.strength <= 0) return state;
-  const stock = shooter.stocks.ammoSalvos;
-  if (stock === null) return state;
-  if (stock <= 0) return state;
+  const shooter = state.units[shooterId]!;
+  const stock = shooter.stocks.ammoSalvos!;
 
   const side = state.modernWar!.sides[order.sideId];
   if (!side || side.pools[poolKey].ready <= 0) return state;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counterFireDue } from '../src/command';
+import { counterFireDue, offsetKm } from '../src/command';
 import { AT, constantRng, mwDecision, mwOperation, mwUnit, runSystem } from './helpers/modern-war-fixture';
 
 const sig = (over = {}) => ({ id: 'l1', kind: 'ARTILLERY' as const, sideId: 'blue', unitId: 'g1', position: [30.1, 50] as const, at: AT, expiresAt: '2030-01-01T07:00:00Z', answered: false, ...over });
@@ -38,5 +38,41 @@ describe('fires', () => {
     expect(state.units.g2!.stocks.ammoSalvos).toBe(9);
     expect(state.units.g1!.equipment.tank!.destroyed).toBe(5);
     expect(state.sky.launches!.some(l => l.kind === 'ARTILLERY' && l.unitId === 'g2')).toBe(true);
+  });
+
+  const square = (center: readonly [number, number], sideKm: number) =>
+    [(7 * Math.PI) / 4, Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4].map(bearing => offsetKm(center, bearing, (sideKm / 2) * Math.SQRT2));
+  const quiet = { sky: { areas: [], adZones: [], raids: [], launches: [], satellitePasses: [] }, knowledge: {} };
+  const fireOrder = (shooters: readonly string[], geometry: { kind: 'AREA' | 'POINT'; coordinates: readonly (readonly [number, number])[] }, extra: object = {}, actionTypeId = 'artillery-fire-area') => {
+    const s = battle(0, { ...quiet, ...extra });
+    return { ...s, decisions: { d1: mwDecision({ id: 'd1', sideId: 'red', unitIds: shooters, actionTypeId, status: 'EXECUTING', geometry: geometry as never, resourceAmount: 1 }) } };
+  };
+  it('район 5 км с центром на части противника: залп есть, пул −1 (бьёт по центру, не по первой вершине)', () => {
+    const { state } = runSystem(fireOrder(['g2'], { kind: 'AREA', coordinates: square([30.1, 50], 5) as never }), 'strikes', { rng: constantRng(0.999) });
+    expect(state.units.g1!.equipment.tank!.destroyed).toBe(5);
+    expect(state.modernWar!.sides.red!.pools.ARTILLERY.spent).toBe(1);
+    expect(state.units.g2!.stocks.ammoSalvos).toBe(9);
+  });
+  it('стрелок — первая артиллерия с боезапасом и в пределах дальности: пустая и дальняя пропускаются', () => {
+    const s = fireOrder(['e0', 'far', 'g2'], { kind: 'POINT', coordinates: [[30.1, 50]] }, {
+      units: {
+        ...battle(0).units,
+        e0: mwUnit({ id: 'e0', sideId: 'red', service: 'ARTILLERY', position: [30, 50], stocks: { fuelKm: 300, ammoSalvos: 0 } }),
+        far: mwUnit({ id: 'far', sideId: 'red', service: 'ARTILLERY', position: [31, 50] }),
+      },
+    });
+    const { state } = runSystem(s, 'strikes', { rng: constantRng(0.999) });
+    expect(state.units.g2!.stocks.ammoSalvos).toBe(9);
+    expect(state.units.e0!.stocks.ammoSalvos).toBe(0);
+    expect(state.units.far!.stocks.ammoSalvos).toBe(10);
+    expect(state.modernWar!.sides.red!.pools.ARTILLERY.spent).toBe(1);
+  });
+  it('нет подходящего стрелка (боезапас 0 или дальше дальности) — приказ не стреляет', () => {
+    const none = fireOrder(['far'], { kind: 'POINT', coordinates: [[30.1, 50]] }, {
+      units: { ...battle(0).units, far: mwUnit({ id: 'far', sideId: 'red', service: 'ARTILLERY', position: [31, 50] }) },
+    });
+    const { state } = runSystem(none, 'strikes', { rng: constantRng(0.999) });
+    expect(state.units.g1!.equipment.tank!.destroyed).toBe(0);
+    expect(state.modernWar!.sides.red!.pools.ARTILLERY.spent).toBe(0);
   });
 });

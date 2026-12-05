@@ -139,6 +139,17 @@ function resourceAmount(
   return Math.round(share * pool);
 }
 
+// Вершины по часовой, первая — северо-западная.
+function squareArea(center: LonLat, sideKm: number): Readonly<{ kind: 'AREA'; coordinates: LonLat[] }> {
+  const halfDiagonalKm = (sideKm / 2) * Math.SQRT2;
+  return {
+    kind: 'AREA',
+    coordinates: [(7 * Math.PI) / 4, Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4].map(bearing =>
+      offsetKm(center, bearing, halfDiagonalKm),
+    ),
+  };
+}
+
 export function assembleAgentCommand(
   view: SideProjection,
   input: Readonly<{
@@ -167,7 +178,9 @@ export function assembleAgentCommand(
             offsetKm(position, bearing, radiusKm * Math.SQRT2),
           ),
         }
-      : { kind: 'POINT' as const, coordinates: [position] };
+      : input.slot === 'ARTILLERY_FIRE' || input.slot === 'EW_SUPPRESS'
+        ? squareArea(position, COMMAND_AGENTS.choice.fireAreaKm)
+        : { kind: 'POINT' as const, coordinates: [position] };
 
   return {
     type: 'assemble',

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTION_TYPES,
   AGENT_TOOLS,
+  COMMAND_AGENTS,
+  distanceKm,
   TOOLS_BY_TARGET,
   applyDecisionCommand,
   assembleAgentCommand,
@@ -114,5 +116,32 @@ describe('средства агента', () => {
     });
     expect(next.decisions[command.draft.id!]!.status).not.toBe('DRAFT');
     expect(next.journal.some(f => f.type === 'decision.assembled' && f.sideId === 'red')).toBe(true);
+  }, 60_000);
+
+  it('огонь и РЭБ собираются районом: квадрат со стороной fireAreaKm вокруг цели, вершины по часовой от северо-запада', () => {
+    const state = agentOperation({
+      units: [testUnit({ id: 'r-art', sideId: 'red', service: 'ARTILLERY', position: [30.48, 50.48], stocks: { fuelKm: 300, ammoSalvos: 10 } })],
+    });
+    const view = projectSide(state, 'red');
+    const target = scored('CONCENTRATION');
+    const picked = pickTool(view, target, new Set())!;
+    expect(picked.slot).toBe('ARTILLERY_FIRE');
+    const command = assembleAgentCommand(view, { id: 'dec:red:agent-fire', slot: picked.slot, unitIds: picked.unitIds, target, boldness: 'BOLD', mainBlow: false })!;
+    expect(command.draft.geometry!.kind).toBe('AREA');
+    const ring = command.draft.geometry!.coordinates;
+    expect(ring).toHaveLength(4);
+    const side = COMMAND_AGENTS.choice.fireAreaKm;
+    expect(distanceKm(ring[0]!, ring[1]!)).toBeCloseTo(side, 1);
+    expect(distanceKm(ring[1]!, ring[2]!)).toBeCloseTo(side, 1);
+    expect(ring[0]![0]).toBeLessThan(targetPos[0]);
+    expect(ring[0]![1]).toBeGreaterThan(targetPos[1]);
+    expect(ring[2]![0]).toBeGreaterThan(targetPos[0]);
+    expect(ring[2]![1]).toBeLessThan(targetPos[1]);
+    const next = applyDecisionCommand(state, command, { userId: 'agent:red', role: 'AGENT', sideId: 'red', area: command.draft.assembledBy.area });
+    expect(next.decisions[command.draft.id!]!.status).toBe('ACCEPTED');
+
+    const ew = assembleAgentCommand(projectSide(agentOperation({ units: [testUnit({ id: 'r-ew', sideId: 'red', service: 'EW' })] }), 'red'),
+      { id: 'dec:red:agent-ew', slot: 'EW_SUPPRESS', unitIds: ['r-ew'], target: scored('COMMAND_POST'), boldness: 'BOLD', mainBlow: false })!;
+    expect(ew.draft.geometry!.kind).toBe('AREA');
   }, 60_000);
 });

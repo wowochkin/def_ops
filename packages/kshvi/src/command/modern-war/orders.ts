@@ -1,4 +1,4 @@
-import { geometryPoints } from '../decisions/geo';
+import { centroid, geometryPoints } from '../decisions/geo';
 import type { AssembledDecision } from '../decisions/types';
 import type { LonLat, OperationState } from '../operation/types';
 
@@ -41,12 +41,13 @@ export type ModernOrder = Readonly<{
 
 function orderFromDecision(decision: AssembledDecision, kind: ModernActionKind): ModernOrder {
   const points = geometryPoints(decision.geometry);
+  const byCentre = kind === 'ARTILLERY_FIRE' && decision.geometry?.kind === 'AREA';
   return {
     decisionId: decision.id,
     sideId: decision.sideId,
     kind,
     unitIds: decision.unitIds,
-    point: points[0] ?? null,
+    point: (byCentre ? centroid(points) : points[0]) ?? null,
     amount: decision.resourceAmount ?? 1,
   };
 }
