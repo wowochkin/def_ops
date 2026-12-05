@@ -1,4 +1,3 @@
-import { MODERN_ACTION_MAP } from '../modern-war/orders';
 import { decisionMoraleEffect, truncateRoute } from '../morale/effects';
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
@@ -7,6 +6,10 @@ import { deliveryDelayMinutes, executeNotBefore } from './delivery';
 import { centroid, geometryPoints } from './geo';
 import { DECISION_RULES } from './rules';
 import type { AssembledDecision, DecisionDispatch, DecisionGeometry, DecisionSection } from './types';
+
+const STRIKE_ACTION_IDS: ReadonlySet<string> = new Set([
+  'artillery-fire-area', 'mlrs-salvo', 'air-strike', 'drone-strike', 'loitering-strike', 'missile-strike-node',
+]);
 
 function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
@@ -247,8 +250,9 @@ function finishPreviousActive(
   if (!prev || prev.status === 'DONE' || prev.status === 'FAILED' || prev.status === 'REJECTED') {
     return { state, decisions };
   }
-  // Удар ещё не нанесён (огонь открывается шагом после начала исполнения): новое решение секции его не снимает.
-  if (state.modernWar && MODERN_ACTION_MAP[prev.actionTypeId] && !state.modernWar.firedDecisionIds.includes(prevId)) {
+  // Удар, начатый в этом же шаге, наносится следующим шагом (современная война идёт раньше исполнения):
+  // новое решение секции его не снимает. Не открывший огня удар позже снимается, как любое решение.
+  if (STRIKE_ACTION_IDS.has(prev.actionTypeId) && prev.dispatch?.executingSince === state.clock.now) {
     return { state, decisions };
   }
 

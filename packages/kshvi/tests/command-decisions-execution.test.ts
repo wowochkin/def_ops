@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyDecisionCommand, isIrreversible } from '../src/command';
-import type { CommandUnit } from '../src/command';
+import type { AssembledDecision, CommandUnit, OperationState } from '../src/command';
+import { ensureModernWar } from '../src/command/modern-war/seed';
 import { AT, commander, decisionOperation, dUnit, officer, stepMinutes, withAssignment } from './helpers/command-decisions-fixture';
+import { testDecision } from './helpers/command-morale-fixture';
 
 const area = { kind: 'AREA', coordinates: [[30, 50.2], [30.1, 50.2], [30.1, 50.3]] } as const;
 const north = 'sec:red:dir:dir-n';
@@ -150,6 +152,78 @@ describe('доведение и исполнение', () => {
     const state = stepMinutes(accepted(decisionOperation(), { startAt: '2030-01-01T09:00:00Z' }), 30);
     expect(state.decisions['dec:red:a']!.status).toBe('DELIVERED');
   });
+  describe('удар и новое решение той же секции', () => {
+    const FIRES = 'sec:red:area:FIRES';
+    const EARLY = '2030-01-01T05:00:00.000Z';
+    const square = (lon: number, lat: number) => ({ kind: 'AREA' as const, coordinates: [[lon - 0.01, lat + 0.01], [lon + 0.01, lat + 0.01], [lon + 0.01, lat - 0.01], [lon - 0.01, lat - 0.01]] as [number, number][] });
+    const delivered = (id: string, over: Partial<AssembledDecision> & Pick<AssembledDecision, 'unitIds'>): AssembledDecision => testDecision({
+      id, sideId: 'red', sectionId: FIRES, actionTypeId: 'artillery-fire-area', resourceAmount: 1, status: 'DELIVERED', startAt: EARLY,
+      assembledBy: { userId: 'o2', role: 'STAFF_OFFICER', area: 'FIRES' }, ...over,
+    });
+    // Артиллерия в (30; 50), цель — синяя часть в ~7 км; запас пула артиллерии стороны есть.
+    const fireOperation = (decisions: readonly AssembledDecision[]): OperationState => {
+      const base = decisionOperation([
+        dUnit({ id: 'r-g1', sideId: 'red', service: 'ARTILLERY', directionId: null }),
+        dUnit({ id: 'r-g2', sideId: 'red', service: 'ARTILLERY', directionId: null }),
+        dUnit({ id: 'r-n1', sideId: 'red', directionId: 'dir-n' }),
+        dUnit({ id: 'r-n2', sideId: 'red', directionId: 'dir-n' }),
+        dUnit({ id: 'b-1', sideId: 'blue', directionId: 'dir-b', position: [30.1, 50] }),
+      ]);
+      const seeded = ensureModernWar(base);
+      const red = seeded.modernWar.sides.red!;
+      const pools = { ...red.pools, ARTILLERY: { ...red.pools.ARTILLERY, total: 10, ready: 10 } };
+      return {
+        ...seeded,
+        modernWar: { ...seeded.modernWar, sides: { ...seeded.modernWar.sides, red: { ...red, pools } } },
+        decisions: { ...seeded.decisions, ...Object.fromEntries(decisions.map(row => [row.id, row])) },
+      };
+    };
+
+    it('два удара, начатые в одном шаге, оба наносятся', () => {
+      let state = fireOperation([
+        delivered('dec:red:f1', { unitIds: ['r-g1'], geometry: square(30.1, 50) }),
+        delivered('dec:red:f2', { unitIds: ['r-g2'], geometry: square(30.1, 50) }),
+      ]);
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:f1']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:f2']!.status).toBe('EXECUTING');
+      state = stepMinutes(state, 5);
+      expect(state.modernWar!.firedDecisionIds).toEqual(expect.arrayContaining(['dec:red:f1', 'dec:red:f2']));
+    });
+
+    it('удар, не открывший огня (стрелок вне досягаемости), завершается следующим решением секции, как прежде', () => {
+      let state = fireOperation([delivered('dec:red:far', { unitIds: ['r-g1'], geometry: square(30, 50.5) })]);
+      state = stepMinutes(state, 5);
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:far']!.status).toBe('EXECUTING');
+      expect(state.modernWar!.firedDecisionIds).not.toContain('dec:red:far');
+      state = { ...state, decisions: { ...state.decisions, 'dec:red:next': delivered('dec:red:next', { unitIds: ['r-g2'], geometry: square(30.1, 50) }) } };
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:next']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:far']!.status).toBe('DONE');
+    });
+
+    it('удар по пустому району завершается следующим решением секции, как прежде', () => {
+      let state = fireOperation([delivered('dec:red:empty', { unitIds: ['r-g1'], geometry: square(29.9, 50) })]);
+      state = stepMinutes(state, 5);
+      state = stepMinutes(state, 5);
+      expect(state.modernWar!.firedDecisionIds).toContain('dec:red:empty');
+      state = { ...state, decisions: { ...state.decisions, 'dec:red:next': delivered('dec:red:next', { unitIds: ['r-g2'], geometry: square(30.1, 50) }) } };
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:empty']!.status).toBe('DONE');
+    });
+
+    it('не удар (оборона), начатый в том же шаге, по-прежнему завершается новым решением секции', () => {
+      const defend = (id: string, unitId: string) => testDecision({
+        id, sideId: 'red', sectionId: north, actionTypeId: 'defend', unitIds: [unitId], status: 'DELIVERED', startAt: EARLY, geometry: area,
+      });
+      let state = fireOperation([defend('dec:red:d1', 'r-n1'), defend('dec:red:d2', 'r-n2')]);
+      state = stepMinutes(state, 5);
+      expect(state.decisions['dec:red:d2']!.status).toBe('EXECUTING');
+      expect(state.decisions['dec:red:d1']!.status).toBe('DONE');
+    });
+  });
+
   it('если до deadlineAt ничего не принято, действующее решение секции продолжает исполняться', () => {
     const event = { id: 'ev1', kind: 'DAM_BREACH', at: AT, sideIds: ['red'], payload: { affectedUnitIds: ['r-n1'] } };
     const state = stepMinutes({ ...decisionOperation(), events: [event as never] }, 200);

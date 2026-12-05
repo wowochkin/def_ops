@@ -105,8 +105,22 @@ function segmentCross(a: Plane, b: Plane, c: Plane, d: Plane): number | null {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
 }
 
+/** Точка стрелки в alongKm от начала; отрицательное — позади начала, за концом — продолжение последнего отрезка. */
+export function pointAlongArrow(arrow: StrikeArrow, alongKm: number): LonLat {
+  const pts = arrow.points;
+  if (pts.length < 2) return pts[0] ?? [0, 0];
+  if (alongKm <= 0) return offsetKm(pts[0]!, bearingRad(pts[0]!, pts[1]!) + Math.PI, -alongKm);
+  let left = alongKm;
+  for (let i = 1; i < pts.length; i++) {
+    const segKm = distanceKm(pts[i - 1]!, pts[i]!);
+    if (left <= segKm || i === pts.length - 1) return offsetKm(pts[i - 1]!, bearingRad(pts[i - 1]!, pts[i]!), left);
+    left -= segKm;
+  }
+  return pts[pts.length - 1]!;
+}
+
 /** Расстояние от начала стрелки до первого пересечения с линией; null — не пересекает. */
-function firstCrossKm(arrow: StrikeArrow, line: readonly LonLat[]): number | null {
+export function firstCrossKm(arrow: StrikeArrow, line: readonly LonLat[]): number | null {
   if (arrow.points.length < 2 || line.length < 2) return null;
   const { to } = projector([...arrow.points, ...line]);
   const arrowPlane = arrow.points.map(to);

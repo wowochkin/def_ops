@@ -160,8 +160,14 @@ describe('ведение плана удара: подготовка', () => {
     expect(air[0]!.command.draft.geometry).toEqual({ kind: 'POINT', coordinates: [C12.position] });
     expect(air[0]!.command.draft.resourceAmount).toBe(1);
 
+    // Итог выполненного — в причинах решений цикла, не в «пропущено».
+    const cyclePlan = cycle(state);
+    expect(cyclePlan.intent.skipped.join(' ')).not.toContain('Огневая подготовка');
+    const fireReasons = cyclePlan.intent.decisions.filter(row => row.slot === 'FIRE_PREP').flatMap(row => row.reasons);
+    expect(fireReasons).toContain('Огневая подготовка: 3 удара по позициям в полосе «Вариант 2»');
+
     // Все решения принимаются движком.
-    const applied = applyAgentPlan(state, cycle(state));
+    const applied = applyAgentPlan(state, cyclePlan);
     const ids = applied.strikePlan!.issuedDecisionIds;
     expect(ids.length).toBe(result.decisions.length);
     for (const id of ids) expect(applied.decisions[id]?.status).toBe('ACCEPTED');
@@ -355,6 +361,52 @@ describe('ведение плана удара: атака и развитие',
     const after = strike({ ...state, strikePlan: result.planAfter });
     expect(after.decisions).toEqual([]);
     expect(after.planAfter.phase).toBe('DONE');
+    const viaCycle = cycle(state);
+    expect(viaCycle.intent.summary).toContain('Рубеж задачи дня взят');
+    expect(viaCycle.intent.skipped.join(' ')).not.toContain('Рубеж задачи дня взят');
+  });
+
+  it('(з) передовая часть за цикл проскочила рубеж на 4 км — план завершён', () => {
+    const beyond = [ground('r-s1', NORTH, [lonAt(LINE_KM + 4), 50]), ground('r-s2', NORTH, [lonAt(20), 50.01])];
+    const state = running(setup({ units: [...beyond, ECHELON, ...GUNS], contacts: [], now: minutes(ASSAULT_AT, 180), plan: { phase: 'ASSAULT' } }));
+    const result = strike(state);
+    expect(result.planAfter.phase).toBe('DONE');
+    expect(result.decisions).toEqual([]);
+  });
+
+  it('ударная группировка потеряна — план завершён, причина записана', () => {
+    const lost = STRIKE.map(unit => ({ ...unit, personnel: { ...unit.personnel, strength: 0 } }));
+    const state = running(setup({ units: [...lost, ECHELON, ...GUNS], contacts: [C3, C7], now: minutes(ASSAULT_AT, 30), plan: { phase: 'ASSAULT' } }));
+    const result = strike(state);
+    expect(result.planAfter.phase).toBe('DONE');
+    expect(result.decisions).toEqual([]);
+    expect(result.reasons).toContain('Ударная группировка потеряна — план завершён');
+    const prep = strike(setup({ units: [...lost, ...GUNS] }));
+    expect(prep.planAfter.phase).toBe('DONE');
+  });
+
+  it('артиллерия идёт за наступлением: без целей глубины в досягаемости — выдвижение на 12 км позади передовой части', () => {
+    const deep = contact('b-27', [lonAt(27), 50.0]);
+    const lead = [ground('r-s1', NORTH, [lonAt(20), 50]), ground('r-s2', NORTH, [lonAt(15), 50.01])];
+    const state = running(setup({ units: [...lead, ECHELON, ...GUNS], contacts: [deep], now: minutes(ASSAULT_AT, 90), plan: { phase: 'ASSAULT' } }));
+    const result = strike(state);
+    expect(ofAction(result.decisions, 'artillery-fire-area')).toEqual([]);
+    const [move] = ofAction(result.decisions, 'regroup');
+    expect(move).toBeDefined();
+    expect([...move!.command.draft.unitIds].sort()).toEqual(['r-a1', 'r-a2', 'r-a3']);
+    const route = move!.command.draft.geometry!.coordinates;
+    expect(distanceKm(route[route.length - 1]!, [lonAt(20 - PLANNING.fires.artilleryStandoffKm), 50])).toBeLessThan(0.3);
+
+    // Цель глубины в досягаемости — артиллерия стреляет, а не выдвигается.
+    const near = contact('b-17', [lonAt(17), 50.0]);
+    const withTarget = running(setup({ units: [...lead.map(u => ({ ...u, position: [lonAt(u.id === 'r-s1' ? 11 : 8), 50] as [number, number] })), ECHELON, ...GUNS], contacts: [near], now: minutes(ASSAULT_AT, 90), plan: { phase: 'ASSAULT' } }));
+    const fired = strike(withTarget);
+    expect(ofAction(fired.decisions, 'regroup')).toEqual([]);
+    expect(ofAction(fired.decisions, 'artillery-fire-area').length).toBe(1);
+
+    // Уже идёт туда — повторного приказа нет.
+    const applied = applyAgentPlan(state, cycle(state));
+    expect(ofAction(strike(applied).decisions, 'regroup')).toEqual([]);
   });
 });
 

@@ -298,7 +298,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
   // Секции живых решений плана: решение позиции в них оборвало бы решение плана.
   const strikeSections = new Set<string>();
   if (strike) {
-    skipped.push(...strike.reasons.filter(reason => !strike.decisions.some(row => row.reasons.includes(reason))));
+    skipped.push(...strike.skipped);
     for (const id of strike.planAfter.issuedDecisionIds) {
       const row = state.decisions[id];
       if (row && HOLDING_STATUSES.has(row.status)) strikeSections.add(row.sectionId);
@@ -478,7 +478,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     considered,
     decisions: intentDecisions,
     skipped,
-    summary: summaryFor({ posture, decisions: intentDecisions, skipped }),
+    summary: [strike?.note, summaryFor({ posture, decisions: intentDecisions, skipped })].filter(Boolean).join('. '),
   };
 
   const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !STANDING_PLAN_PREFIXES.some(prefix => id.startsWith(prefix)))];
