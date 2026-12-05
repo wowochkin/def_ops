@@ -7,6 +7,7 @@ import { distanceKm } from '../operation/geo';
 import type { SideProjection } from '../operation/projection';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { PLANNING } from '../planning/coefficients';
+import { SHEET_TASK_PREFIX } from '../planning/formation';
 import {
   arrowLengthKm, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
 } from '../planning/geometry';
@@ -126,8 +127,9 @@ export function planStrikeCycle(
   for (const row of issued) {
     if (!TERMINAL.has(row.status) && DIRECTION_ACTIONS.has(row.actionTypeId)) planSections.set(row.sectionId, row.actionTypeId);
   }
+  // Приказ по листу план заменяет: в секции, где он нужен плану, его сменит решение плана.
   const foreignHolding = (sectionId: string): boolean => ownDecisions.some(row =>
-    row.sectionId === sectionId && HOLDING.has(row.status)
+    row.sectionId === sectionId && HOLDING.has(row.status) && !row.id.startsWith(SHEET_TASK_PREFIX)
     && row.assembledBy.userId !== STANDING_DECISION_USER && !issuedIds.has(row.id));
 
   const own = new Map(view.ownUnits.map(unit => [unit.id, unit]));

@@ -167,6 +167,24 @@ describe('ведение плана удара: подготовка', () => {
     expect(distanceKm(nextRoute[nextRoute.length - 1]!, stand)).toBeLessThan(0.3);
   });
 
+  it('(а) приказ по листу сковывающей части в секции выдвижение артиллерии не держит', () => {
+    const far = gun('r-a1', NORTH, [lonAt(-36), 50]);
+    const pin = ground('r-p1', NORTH, [lonAt(-5), 50.2]);
+    const task = testDecision({
+      id: `agent-task-red-${NORTH}-1`, sideId: 'red', unitIds: ['r-p1'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'EXECUTING', startAt: AT,
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const base = setup({
+      units: [...STRIKE, far, { ...pin, activeDecisionId: task.id }],
+      plan: { formation: formation({ artillery: ['r-a1'], secondEchelon: [], pinning: ['r-p1'] }) },
+    });
+    const state = { ...base, decisions: { ...base.decisions, [task.id]: task } };
+    const result = strike(state);
+    expect(ofAction(result.decisions, 'regroup').length).toBe(1);
+    expect(result.skipped.join(' ')).not.toContain('в секции идёт другое решение');
+  });
+
   it('(б) огонь только по контактам в полосе, ближние к началу стрелки первыми, не больше трёх за цикл; авиация — по следующей цели', () => {
     const state = setup({
       units: [...STRIKE, ECHELON, ...GUNS, plane('r-air')],
