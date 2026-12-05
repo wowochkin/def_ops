@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { IntentAssessment } from '@def-ops/kshvi/command';
 
 const POLL_MS = 10_000;
+const PROBE_MS = 15_000;
 
 const PHASE_LABELS: Readonly<Record<IntentAssessment['ours']['phase'], string>> = {
   PREPARATION: 'Подготовка',
@@ -17,42 +18,55 @@ const TONE_MARKS: Readonly<Record<IntentAssessment['notes'][number]['tone'], str
 };
 
 const ru = (value: number): string => value.toFixed(1).replace('.', ',');
-const clock = (iso: string): string => iso.slice(11, 16);
+const clock = (iso: string): string => {
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? iso : new Date(ms).toISOString().slice(11, 16);
+};
 const list = (items: readonly string[]): string => (items.length > 0 ? items.join(', ') : '—');
 
-/** `undefined` — ещё не спрашивали, `null` — принятого плана нет (лист не показывается). Опрос раз в 10 с, пока лист виден. */
+/**
+ * `undefined` — ещё не спрашивали, `null` — принятого плана нет (листа нет).
+ * Опрос идёт только при видимой странице, запросы не накладываются. Без замысла и на неактивном листе —
+ * раз в 15 с (лист появляется сам), на активном листе — раз в 10 с.
+ */
 export function useIntentAssessment(
   load: (signal: AbortSignal) => Promise<IntentAssessment | null>,
   active: boolean,
 ): IntentAssessment | null | undefined {
   const [state, setState] = useState<IntentAssessment | null | undefined>(undefined);
-  const controller = useRef<AbortController | null>(null);
-  const mounted = useRef(false);
+  const hasIntent = Boolean(state);
+  const inFlight = useRef(false);
+  const lastStart = useRef(Number.NEGATIVE_INFINITY);
+  const aborter = useRef(new AbortController());
+  const activeBefore = useRef(false);
 
-  const fetchOnce = (): void => {
-    controller.current?.abort();
-    const own = new AbortController();
-    controller.current = own;
+  const fetchOnce = useCallback((): void => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    lastStart.current = Date.now();
+    const own = aborter.current;
     load(own.signal).then(
       result => { if (!own.signal.aborted) setState(result); },
       () => undefined,
-    );
-  };
-
-  useEffect(() => {
-    fetchOnce();
-    return () => controller.current?.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    ).finally(() => { inFlight.current = false; });
   }, [load]);
 
   useEffect(() => {
-    if (!active) return;
-    if (mounted.current) fetchOnce();
-    mounted.current = true;
-    const timer = window.setInterval(fetchOnce, POLL_MS);
+    aborter.current = new AbortController();
+    const own = aborter.current;
+    fetchOnce();
+    return () => own.abort();
+  }, [fetchOnce]);
+
+  useEffect(() => {
+    const wasActive = activeBefore.current;
+    activeBefore.current = active;
+    if (active && !wasActive && Date.now() - lastStart.current >= POLL_MS && document.visibilityState === 'visible') fetchOnce();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchOnce();
+    }, active && hasIntent ? POLL_MS : PROBE_MS);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, active]);
+  }, [fetchOnce, active, hasIntent]);
 
   return state;
 }

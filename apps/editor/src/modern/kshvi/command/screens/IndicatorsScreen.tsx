@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { IndicatorHistory, IntentAssessment, SideProjection } from '@def-ops/kshvi/command';
+import type { CommandPotential } from '../../kshvi-api';
 import type { CommandBusMsg } from '../command-bus';
 import type { RoomSignals } from '../room-signals';
 import { BreakStrip } from '../indicators/BreakStrip';
@@ -25,6 +26,7 @@ export type IndicatorsScreenProps = CommandScreenProps & Readonly<{
   loadHistory?: (signal: AbortSignal) => Promise<IndicatorHistory>;
   /** Оценка замысла; `null` — принятого плана нет, листа «Замысел» нет. */
   loadIntent?: (signal: AbortSignal) => Promise<IntentAssessment | null>;
+  loadPotential?: (signal: AbortSignal) => Promise<CommandPotential | null>;
 }>;
 
 const JUST_BROKE_TTL_MS = 8_000;
@@ -69,6 +71,9 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
     () => (intent ? PAGES : PAGES.filter(page => page.id !== 'INTENT')),
     [intent],
   );
+  useEffect(() => {
+    if (intent === null && activePage === 'INTENT') setActivePage('OVERVIEW');
+  }, [intent, activePage]);
   const [openTile, setOpenTile] = useState<DashboardTileId | null>(null);
   const closeTile = useCallback(() => setOpenTile(null), []);
   const [flashBroke, setFlashBroke] = useState<ReadonlySet<string>>(() => new Set());
@@ -186,7 +191,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
         />
         <div className="indicators-screen__body">
           {activePage === 'OVERVIEW' && openTile === null && (
-            <Dashboard views={displayViews} history={history} onOpen={setOpenTile} />
+            <Dashboard views={displayViews} history={history} onOpen={setOpenTile} loadPotential={props.loadPotential} />
           )}
           {activePage === 'OVERVIEW' && openTile !== null && (
             <DashboardDetail

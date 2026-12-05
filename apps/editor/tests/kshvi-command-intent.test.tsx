@@ -2,8 +2,11 @@
 import { act, cleanup, render } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IntentAssessment } from '@def-ops/kshvi/command';
+import type { IntentAssessment, SideProjection } from '@def-ops/kshvi/command';
 import { IntentPage, useIntentAssessment } from '../src/modern/kshvi/command/indicators/IntentPage';
+import { initialRoomSignals } from '../src/modern/kshvi/command/room-signals';
+import { referenceFeed } from '../src/modern/kshvi/command/indicators/fixtures/reference-feed';
+import { IndicatorsScreen } from '../src/modern/kshvi/command/screens/IndicatorsScreen';
 import { PAGES } from '../src/modern/kshvi/command/indicators/PageTabs';
 
 const assessment: IntentAssessment = {
@@ -24,6 +27,17 @@ const assessment: IntentAssessment = {
 function Harness(props: Readonly<{ load(): Promise<IntentAssessment | null>; active: boolean }>): JSX.Element {
   const state = useIntentAssessment(props.load, props.active);
   return <p data-testid="h">{state === undefined ? 'wait' : state === null ? 'none' : state.ours.arrowLabel}</p>;
+}
+
+function Host(props: Readonly<{ load(): Promise<IntentAssessment | null> }>): JSX.Element {
+  return (
+    <IndicatorsScreen
+      projection={referenceFeed(15).projections.at(-1) as unknown as SideProjection}
+      signals={initialRoomSignals}
+      send={() => undefined}
+      loadIntent={props.load}
+    />
+  );
 }
 
 describe('лист «Замысел»', () => {
@@ -58,9 +72,10 @@ describe('лист «Замысел»', () => {
     expect(load).toHaveBeenCalledTimes(3);
     view.rerender(<Harness load={load} active={false} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-    expect(load).toHaveBeenCalledTimes(3);
+    expect(load).toHaveBeenCalledTimes(5);
     view.rerender(<Harness load={load} active />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(load).toHaveBeenCalledTimes(5);
     view.unmount();
     const n = load.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
@@ -72,5 +87,30 @@ describe('лист «Замысел»', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(view.getByTestId('h').textContent).toBe('none');
     expect(PAGES.map(page => page.id)).toContain('INTENT');
+  });
+
+  it('404, 404, затем 200 — вкладка появляется без перемонтирования; пропадает замысел на листе — возврат к сводке', async () => {
+    const answers: (IntentAssessment | null)[] = [null, null, assessment];
+    let next: IntentAssessment | null = null;
+    const load = vi.fn(async () => (answers.length > 0 ? answers.shift()! : next));
+    const view = render(<Host load={load} />);
+    const tab = () => view.container.querySelector('[data-page="INTENT"]');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(tab()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(tab()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(tab()).not.toBeNull();
+    await act(async () => { (tab() as HTMLElement).click(); });
+    expect(view.container.querySelector('[data-testid="intent-page"]')).not.toBeNull();
+    next = assessment;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(view.container.querySelector('[data-testid="intent-page"]')).not.toBeNull();
+    next = null;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(tab()).toBeNull();
+    expect(view.container.querySelector('[data-testid="intent-page"]')).toBeNull();
+    expect(view.container.querySelector('[data-page="OVERVIEW"]')?.getAttribute('aria-current')).toBe('page');
   });
 });
