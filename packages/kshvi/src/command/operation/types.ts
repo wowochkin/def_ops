@@ -1,3 +1,4 @@
+import type { WeaponCatalog } from '../potential/catalog';
 import type { AgentSideMemory, ContactClass, SideController } from '../agents/types';
 import type { CommandMode, CommandScenario, StaffAreaId } from '../command-scenario';
 import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
@@ -110,6 +111,8 @@ export type OperationState = Readonly<{
     bounds: Bounds | null;
   }> | null;
   initialMap?: InitialSituationMap | null;
+  /** Образцы техники операции: typeId → название, класс, коэффициент боевого потенциала. */
+  weaponCatalog?: WeaponCatalog;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;

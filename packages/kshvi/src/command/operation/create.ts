@@ -7,6 +7,7 @@ import { COMMAND_MODE_LABELS } from '../command-scenario';
 import type { MapGeometry } from '../../scenario/initial-map';
 import type { PreparationDraft } from '../../scenario/preparation-draft';
 import { reconcileSectionsInner } from '../decisions/sections-system';
+import { buildWeaponCatalog } from '../potential/catalog';
 import { seedOperationFlow } from '../time/flow-state';
 import { buildFirstFrame } from './first-frame';
 import type { CommandUnit, Contact, LonLat, OperationState, OperationWeather, TerrainZone } from './types';
@@ -181,6 +182,7 @@ export function createOperation(input: Readonly<{
     },
     initialMap: draft.initialMap ?? null,
     supplyCaps: frame.supplyCaps,
+    weaponCatalog: buildWeaponCatalog(draft.equipment),
     commsJam: {},
   };
   const withFlow = reconcileSectionsInner(seedOperationFlow(state, draft));
