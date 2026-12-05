@@ -11,5 +11,7 @@ export type DefenseState = Readonly<{
   suppression: Readonly<Record<string, number>>;
   /** unitId → минуты подряд под давлением превосходящих сил; ключа нет, если давления нет */
   pressure?: Readonly<Record<string, number>>;
+  /** unitId → конец маршрута отхода под давлением; ключ снимается, когда часть пришла или пошла другим маршрутом */
+  withdrawing?: Readonly<Record<string, LonLat>>;
   nextPositionN: number;
 }>;

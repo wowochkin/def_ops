@@ -26,6 +26,11 @@ function heldPosition(unit: CommandUnit, state: OperationState): DefensePosition
   return index.get(unit.id);
 }
 
+/** Множитель силы части, которая маневрирует: подавление есть, позиции нет. */
+export function maneuverMultiplier(unit: CommandUnit, state: OperationState): number {
+  return 1 - S.powerLossAtFull * suppressionOf(unit, state);
+}
+
 export function defenseMultiplier(unit: CommandUnit, state: OperationState): number {
   const s = suppressionOf(unit, state);
   const position = heldPosition(unit, state);

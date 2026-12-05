@@ -16,6 +16,7 @@ export const OPERATION_COEFFICIENTS = {
     precipitation: { moderateMmH: 0.5, moderateFactor: 0.85, heavyMmH: 4, heavyFactor: 0.65 },
     visibility: { lowKm: 1, lowFactor: 0.8, veryLowKm: 0.2, veryLowFactor: 0.6 },
     fuelKmPerKm: 1,
+    contact: { stopBelowRatio: 1, fullAtRatio: 3, maxFactor: 0.5 },
   },
   combat: {
     directFireRangeKm: 10,

@@ -288,6 +288,7 @@ export {
   OPERATION_SYSTEMS,
   advanceOperation,
   movementSpeedKmh,
+  contactSpeedFactor,
   commsDeliveryDelayMinutes,
   replayOperation,
   stopOperation,

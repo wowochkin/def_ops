@@ -3853,7 +3853,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/movement.ts",
       "title": "Скорость марша частей в операции проведения (учебное допущение)",
-      "description": "Км за шаг = v_базовая(род) × k_уровень × k_местность × k_погода × k_состояние × часы; форма как у advanceMovement; топливо списывается 1:1 с путём.",
+      "description": "Км за шаг = v_базовая(род) × k_уровень × k_местность × k_погода × k_состояние × k_соприкосновение × часы; форма как у advanceMovement; топливо списывается 1:1 с путём. k_соприкосновение: часть с маршрутом, до которой достаёт прямой огонь противника, при соотношении сил ниже stopBelowRatio стоит, с fullAtRatio идёт со скоростью maxFactor, между ними — линейно; отходящая часть и часть без противника рядом — без изменения.",
       "source": "Учебное допущение OP-COMMAND-V1",
       "parameters": {
         "baseSpeedKmh": {
@@ -3890,7 +3890,12 @@
           "veryLowKm": 0.2,
           "veryLowFactor": 0.6
         },
-        "fuelKmPerKm": 1
+        "fuelKmPerKm": 1,
+        "contact": {
+          "stopBelowRatio": 1,
+          "fullAtRatio": 3,
+          "maxFactor": 0.5
+        }
       },
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
     },

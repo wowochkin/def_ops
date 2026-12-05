@@ -45,6 +45,7 @@ function withdrawPressed(input: OperationState, ctx: StepContext): OperationStat
     if (!centre) continue;
     const point = offsetKm(unit.position, bearingRad(centre, unit.position), W.withdrawKm);
     state = { ...state, units: { ...state.units, [unitId]: { ...unit, route: [unit.position, point] } } };
+    state = { ...state, defense: { ...state.defense!, withdrawing: { ...state.defense!.withdrawing, [unitId]: point } } };
     const positions = Object.fromEntries(Object.entries(state.defense!.positions).map(([id, position]) => (
       [id, position.occupiedBy === unitId ? { ...position, occupiedBy: null } : position]
     )));
@@ -62,6 +63,20 @@ function withdrawPressed(input: OperationState, ctx: StepContext): OperationStat
     });
   }
   return { ...state, defense: { ...state.defense!, pressure: rest } };
+}
+
+/** Отход закончен, когда часть пришла (маршрута нет) или получила другой маршрут. */
+function stillWithdrawing(state: OperationState): Record<string, LonLat> | null {
+  const marks = state.defense!.withdrawing;
+  if (!marks) return null;
+  const kept: Record<string, LonLat> = {};
+  for (const unitId of Object.keys(marks).sort()) {
+    const route = state.units[unitId]?.route;
+    const end = route?.[route.length - 1];
+    const point = marks[unitId]!;
+    if (end && end[0] === point[0] && end[1] === point[1]) kept[unitId] = point;
+  }
+  return Object.keys(kept).length === 0 ? null : kept;
 }
 
 function hasEngineers(state: OperationState, position: DefensePosition, unitIds: readonly string[]): boolean {
@@ -142,7 +157,10 @@ export const DEFENSE_SYSTEM: OperationSystem = {
       if (value >= SUPPRESSION_EPS) suppression[unitId] = value;
     }
 
-    const defense: DefenseState = { positions, suppression, nextPositionN: nextN };
+    const withdrawing = stillWithdrawing(state);
+    const defense: DefenseState = {
+      positions, suppression, nextPositionN: nextN, ...(withdrawing ? { withdrawing } : {}),
+    };
     return { ...state, defense: state.defense!.pressure ? { ...defense, pressure: state.defense!.pressure } : defense };
   },
 };
