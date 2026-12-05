@@ -35,6 +35,11 @@ export function deliveryDelayMinutes(state: OperationState, decision: Pick<Assem
   return any ? max : connectedMinutes;
 }
 
+/** Ожидаемое время от выдачи приказа частям до начала исполнения: доставка по связи и задержка по моральному состоянию. */
+export function expectedLeadMinutes(state: OperationState, unitIds: readonly string[]): number {
+  return deliveryDelayMinutes(state, { unitIds }) + decisionMoraleEffect(state, { unitIds }).delayMinutes;
+}
+
 export function executeNotBefore(state: OperationState, decision: AssembledDecision): string {
   const startMs = Date.parse(decision.startAt);
   const deliveredAt = decision.dispatch?.deliveredAt;

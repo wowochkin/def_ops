@@ -7,6 +7,7 @@ import {
   distanceKm,
   executeNotBefore,
   planAgentCycle,
+  expectedLeadMinutes,
   planStrikeCycle,
   projectSide,
   replayOperation,
@@ -139,6 +140,17 @@ describe('ведение плана удара: подготовка', () => {
     expect(ofAction(strike(arrived).decisions, 'regroup')).toEqual([]);
   });
 
+  it('(а) орудие у дальнего конца стрелки и орудие сбоку без цели в досягаемости тоже выдвигаются за начало стрелки', () => {
+    const atEnd = gun('r-a1', EAST, [lonAt(34), 50]);
+    const aside = gun('r-a2', EAST, [lonAt(10), 50.35]);
+    const state = setup({ units: [...STRIKE, atEnd, aside], plan: { formation: formation({ artillery: ['r-a1', 'r-a2'], secondEchelon: [] }) } });
+    const [move] = ofAction(strike(state).decisions, 'regroup');
+    expect(move).toBeDefined();
+    expect([...move!.command.draft.unitIds].sort()).toEqual(['r-a1', 'r-a2']);
+    const route = move!.command.draft.geometry!.coordinates;
+    expect(distanceKm(route[route.length - 1]!, [lonAt(-PLANNING.fires.artilleryStandoffKm), 50])).toBeLessThan(0.3);
+  });
+
   it('(б) огонь только по контактам в полосе, ближние к началу стрелки первыми, не больше трёх за цикл; авиация — по следующей цели', () => {
     const state = setup({
       units: [...STRIKE, ECHELON, ...GUNS, plane('r-air')],
@@ -220,19 +232,28 @@ describe('ведение плана удара: подготовка', () => {
     expect(ofAction(strike(setup({ contacts: [double] })).decisions, 'artillery-fire-area')).toEqual([]);
   });
 
-  it('(г) атака ударной группировки выдаётся сразу с началом в assaultAt и исполняется не раньше него', () => {
-    const state = setup();
+  it('(г) атака выдаётся за ожидаемую задержку доставки и исполнения до assaultAt и начинается около него', () => {
+    const lead = expectedLeadMinutes(setup(), ['r-s1', 'r-s2']);
+    expect(lead).toBeGreaterThan(0);
+    const dueAt = minutes(ASSAULT_AT, -lead);
+
+    // Раньше срока выдачи атаки нет, причина — время выдачи.
+    const early = strike(setup({ now: minutes(dueAt, -10) }));
+    expect(ofAction(early.decisions, 'attack')).toEqual([]);
+    expect(early.reasons.join(' ')).toContain(`Атака будет выдана в ${dueAt.slice(11, 16)}`);
+    expect(early.skipped.join(' ')).not.toContain('Атака');
+
+    const state = setup({ now: dueAt });
     const result = strike(state);
     const [attack] = ofAction(result.decisions, 'attack');
     expect(attack).toBeDefined();
     expect(attack!.slot).toBe('STRIKE_ADVANCE');
     expect(attack!.cost).toBe(0);
-    expect(attack!.command.draft.startAt).toBe(ASSAULT_AT);
+    expect(attack!.command.draft.startAt).toBe(dueAt);
     expect([...attack!.command.draft.unitIds].sort()).toEqual(['r-s1', 'r-s2']);
     expect(attack!.command.draft.sectionId).toBe(`sec:red:dir:${NORTH}`);
     expect(attack!.command.draft.geometry?.kind).toBe('AREA');
-    expect(distanceKm(firePoint(attack!), ARROW.points[1]!)).toBeLessThan(0.05);
-    expect(result.reasons).toContain('Ударная группировка (2 части) выходит в атаку в 07:00');
+    expect(result.reasons).toContain(`Ударная группировка (2 части) выходит в атаку в ${ASSAULT_AT.slice(11, 16)}`);
     expect(result.planAfter.phase).toBe('PREPARATION');
 
     const cyclePlan = cycle(state);
@@ -241,15 +262,22 @@ describe('ведение плана удара: подготовка', () => {
     let now = applyAgentPlan(state, cyclePlan);
     expect(now.decisions[attackId]?.status).toBe('ACCEPTED');
     expect(ofAction(strike(now).decisions, 'attack')).toEqual([]);
-    now = advanceOperation(now, minutes(ASSAULT_AT, -10), 5);
-    expect(now.decisions[attackId]?.status).toBe('DELIVERED');
-    // Исполнение — не раньше начала атаки; задержка по моральному состоянию прибавляется к нему.
-    const notBefore = executeNotBefore(now, now.decisions[attackId]!);
-    expect(Date.parse(notBefore)).toBeGreaterThanOrEqual(Date.parse(ASSAULT_AT));
-    now = advanceOperation(now, minutes(notBefore, -5), 5);
-    expect(now.decisions[attackId]?.status).toBe('DELIVERED');
-    now = advanceOperation(now, minutes(notBefore, 5), 5);
+    // Доставка и задержка по моральному состоянию укладываются в оценку: атака начинается около assaultAt.
+    now = advanceOperation(now, minutes(ASSAULT_AT, -15), 5);
+    expect(now.decisions[attackId]?.status).not.toBe('EXECUTING');
+    now = advanceOperation(now, minutes(ASSAULT_AT, 10), 5);
     expect(now.decisions[attackId]?.status).toBe('EXECUTING');
+    expect(Date.parse(executeNotBefore(now, now.decisions[attackId]!))).toBeLessThanOrEqual(Date.parse(minutes(ASSAULT_AT, 10)));
+  });
+
+  it('(г) огонь подготовки — по центру группы позиций ближе 2 км друг к другу, одним ударом', () => {
+    const a = contact('b-g1', [lonAt(5), 50.0]);
+    const b = contact('b-g2', [lonAt(6.2), 50.005]);
+    const result = strike(setup({ contacts: [a, b] }));
+    const fires = ofAction(result.decisions, 'artillery-fire-area');
+    expect(fires.length).toBe(1);
+    const centre: [number, number] = [(a.position[0] + b.position[0]) / 2, (a.position[1] + b.position[1]) / 2];
+    expect(distanceKm(firePoint(fires[0]!), centre)).toBeLessThan(0.05);
   });
 });
 
@@ -272,6 +300,20 @@ describe('ведение плана удара: атака и развитие',
       strikePlan: { ...state.strikePlan!, issuedDecisionIds: [attack.id] },
     };
   };
+
+  it('(д) атака ещё не исполняется — подготовка продолжается и после assaultAt, огонь по всей полосе', () => {
+    const accepted = running(setup({ units: [...ADVANCED, ECHELON, ...GUNS], contacts: [C3, C7, C10, C12], now: minutes(ASSAULT_AT, 30) }));
+    const pending = {
+      ...accepted,
+      units: { ...accepted.units, 'r-s1': { ...accepted.units['r-s1']!, activeDecisionId: null }, 'r-s2': { ...accepted.units['r-s2']!, activeDecisionId: null } },
+      decisions: { ...accepted.decisions, 'agent-strike-red-0-0': { ...accepted.decisions['agent-strike-red-0-0']!, status: 'DELIVERED' as const } },
+    };
+    const result = strike(pending);
+    expect(result.planAfter.phase).toBe('PREPARATION');
+    const targets = ofAction(result.decisions, 'artillery-fire-area')
+      .map(row => [C3, C7, C10, C12].find(c => distanceKm(firePoint(row), c.position) < 0.05)?.id);
+    expect(targets).toEqual(['c-b-3', 'c-b-7', 'c-b-10']);
+  });
 
   it('(д) после начала атаки огонь переносится в глубину: только цели дальше передовой части на шаг полосы', () => {
     const state = running(setup({ units: [...ADVANCED, ECHELON, ...GUNS], contacts: [C3, C7, C10, C12], now: minutes(ASSAULT_AT, 5) }));
@@ -312,14 +354,31 @@ describe('ведение плана удара: атака и развитие',
     expect(ofAction(result.decisions, 'commit-second-echelon').length).toBe(1);
   });
 
-  it('(ж) ведение плана не обрывает собственную атаку: в её секцию не выдаётся ни выдвижение артиллерии, ни второй эшелон', () => {
+  it('(ж) артиллерия того же направления выдвигается первой, атака выдаётся после её прибытия и не обрывается планом', () => {
     const farGun = gun('r-a1', NORTH, [lonAt(-36), 50]);
     const echelonNorth = ground('r-e1', NORTH, [29.85, 50]);
-    const state = setup({ units: [...STRIKE, echelonNorth, farGun], plan: { formation: formation({ artillery: ['r-a1'] }) } });
+    const plan = { formation: formation({ artillery: ['r-a1'] }) };
+    const dueAt = minutes(ASSAULT_AT, -expectedLeadMinutes(setup(), ['r-s1', 'r-s2']));
+    const state = setup({ units: [...STRIKE, echelonNorth, farGun], plan, now: dueAt });
     const first = cycle(state);
-    expect(ofAction(first.decisions, 'regroup')).toEqual([]);
-    expect(first.intent.skipped.join(' ')).toContain('Артиллерия не выдвинута: секция занята атакой');
+    expect(ofAction(first.decisions, 'regroup').length).toBe(1);
+    expect(ofAction(first.decisions, 'attack')).toEqual([]);
+    expect(first.intent.skipped.join(' ')).toContain('Атака ждёт: в секции выдвигается артиллерия');
     let now = applyAgentPlan(state, first);
+    const moveId = now.strikePlan!.issuedDecisionIds.find(id => now.decisions[id]?.actionTypeId === 'regroup')!;
+    now = { ...now, clock: { ...now.clock, now: now.agents!.red!.nextCycleAt } };
+    const held = cycle(now);
+    expect(ofAction(held.decisions, 'attack')).toEqual([]);
+    expect(ofAction(held.decisions, 'regroup')).toEqual([]);
+    now = applyAgentPlan(now, held);
+
+    const route = now.decisions[moveId]!.geometry!.coordinates;
+    now = finish(now, moveId, { 'r-a1': [route[route.length - 1]![0], route[route.length - 1]![1]] });
+    now = { ...now, clock: { ...now.clock, now: now.agents!.red!.nextCycleAt } };
+    const issue = cycle(now);
+    expect(ofAction(issue.decisions, 'attack').length).toBe(1);
+    expect(ofAction(issue.decisions, 'artillery-fire-area').length).toBe(1);
+    now = applyAgentPlan(now, issue);
     const attackId = now.strikePlan!.issuedDecisionIds.find(id => now.decisions[id]?.actionTypeId === 'attack')!;
     expect(now.decisions[attackId]?.status).toBe('ACCEPTED');
     now = { ...now, clock: { ...now.clock, now: now.agents!.red!.nextCycleAt } };

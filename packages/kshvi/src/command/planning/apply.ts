@@ -1,5 +1,6 @@
 import { applyAgentPlan, planAgentCycle } from '../agents/agent-cycle';
 import type { AgentPosture } from '../agents/types';
+import { expectedLeadMinutes } from '../decisions/delivery';
 import { appendOperationFact } from '../operation/facts';
 import type { OperationState } from '../operation/types';
 import { PLANNING } from './coefficients';
@@ -38,9 +39,11 @@ export function applyStrikePlan(
   const sideRoles: Record<string, 'ATTACK' | 'DEFEND'> = {};
   for (const side of state.scenario.sides) sideRoles[side.sideId] = 'DEFEND';
   sideRoles[sideId] = 'ATTACK';
+  // Подготовка идёт полный срок после того, как приказы дошли до частей и начали исполняться.
+  const leadMinutes = expectedLeadMinutes(state, [...formation.strikeGroup, ...formation.artillery]);
   const strikePlan: StrikePlan = {
     sideId, arrow, formation, acceptedAt: now,
-    assaultAt: new Date(Date.parse(now) + PLANNING.fires.prepMinutes * 60_000).toISOString(),
+    assaultAt: new Date(Date.parse(now) + (leadMinutes + PLANNING.fires.prepMinutes) * 60_000).toISOString(),
     phase: 'PREPARATION', issuedDecisionIds: [],
   };
 

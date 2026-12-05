@@ -7,7 +7,7 @@ export const PLANNING = {
   },
   fires: {
     stripHalfWidthKm: 3, prepMinutes: 60, depthStepKm: 5, firesPerCycle: 3, airPerCycle: 1,
-    artilleryStandoffKm: 12,
+    artilleryStandoffKm: 12, groupKm: 2,
   },
 } as const;
 

@@ -5,6 +5,7 @@ import {
   applyAgentPlan,
   applyStrikePlan,
   distanceAlongArrowKm,
+  expectedLeadMinutes,
   planAgentCycle,
   planningPosture,
   pointInStrip,
@@ -70,13 +71,17 @@ describe('принятие плана по стрелке', () => {
     expect(result.formation.strikeGroup).toEqual([]);
   });
 
-  it('роли сторон, план в подготовке, срок атаки; факт принятия идёт в журнале перед циклом командира', () => {
+  it('роли сторон, план в подготовке, срок атаки с доставкой; факт принятия идёт в журнале перед циклом командира', () => {
     const state = base();
     const result = applyStrikePlan(state, 'red', ARROW);
     const after = result.state;
     expect(after.sideRoles).toEqual({ red: 'ATTACK', blue: 'DEFEND' });
     expect(after.strikePlan).toMatchObject({ sideId: 'red', phase: 'PREPARATION', acceptedAt: AT });
-    expect(after.strikePlan!.assaultAt).toBe(minutes(AT, PLANNING.fires.prepMinutes));
+    const f = after.strikePlan!.formation;
+    const lead = expectedLeadMinutes(state, [...f.strikeGroup, ...f.artillery]);
+    expect(lead).toBeGreaterThan(0);
+    const assaultAt = minutes(AT, lead + PLANNING.fires.prepMinutes);
+    expect(after.strikePlan!.assaultAt).toBe(assaultAt);
     expect(after.strikePlan!.formation.strikeGroup.length).toBeGreaterThan(0);
     const types = after.journal.slice(state.journal.length).map(fact => fact.type);
     expect(types[0]).toBe('plan.accepted');
@@ -84,10 +89,12 @@ describe('принятие плана по стрелке', () => {
     expect(types.indexOf('plan.accepted')).toBeLessThan(types.indexOf('agent.intent'));
     const intent = after.journal.filter(fact => fact.type === 'agent.intent').at(-1)!;
     expect((intent.payload as { summary: string }).summary).toMatch(
-      /^Принят вариант 2: ударная группировка \d+ (часть|части|частей), атака в 07:00/,
+      new RegExp(`^Принят вариант 2: ударная группировка \\d+ (часть|части|частей), атака в ${assaultAt.slice(11, 16)}`),
     );
-    // Цикл ведения уже выдал решения плана: части получили приказы сразу.
-    expect(after.strikePlan!.issuedDecisionIds.length).toBeGreaterThan(0);
+    // Огонь подготовки выдан в цикле принятия, атака — позже, к сроку.
+    const issued = after.strikePlan!.issuedDecisionIds.map(id => after.decisions[id]!.actionTypeId);
+    expect(issued).toContain('artillery-fire-area');
+    expect(issued).not.toContain('attack');
   });
 
   it('без командира-компьютера у стороны: план записан, причина — приказы не выдаются', () => {

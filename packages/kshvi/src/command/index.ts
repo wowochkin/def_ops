@@ -426,6 +426,7 @@ export {
   sectionUrgency,
   deliveryDelayMinutes,
   executeNotBefore,
+  expectedLeadMinutes,
   unitDeliveryDelayMinutes,
   DECISION_EXECUTION_SYSTEM,
   isIrreversible,
