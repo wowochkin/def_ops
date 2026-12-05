@@ -6,7 +6,8 @@ import type { OperationFact, OperationState } from '../operation/types';
 import { PLANNING } from './coefficients';
 import { applyStrikePlan } from './apply';
 import { createPlanningFork } from './fork';
-import { pointInStrip } from './geometry';
+import { frontKmOf } from '../agents/strike-plan';
+import { arrowLengthKm, firstCrossKm, pointInStrip } from './geometry';
 import type { Formation, StrikeArrow, StrikePlan } from './types';
 
 export type PostureSource = (state: OperationState, sideId: string) => Promise<AgentPosture>;
@@ -27,6 +28,10 @@ export type VariantRun = Readonly<{
   formation: Formation;
   issues: readonly string[];
   timeline: readonly TimelineRow[];
+  /** Подавление частей противника в момент, когда план перешёл к атаке; нет — атака не началась. */
+  assaultSnapshot?: Readonly<{ at: string; suppression: Readonly<Record<string, number>> }>;
+  /** Когда передовая ударной группировки вышла на рубеж задачи дня. */
+  lineTakenAt?: string;
 }>;
 
 const DEFAULT_STEP_MINUTES = 10;
@@ -147,6 +152,10 @@ export async function runVariant(
   const collector = new TimelineCollector(sideId, arrow, fork);
   collector.collect(start);
 
+  const alongLine = firstCrossKm(arrow, accepted.formation.dayTaskLine, PLANNING.arrow.minLineDistanceKm) ?? arrowLengthKm(arrow);
+  let assaultSnapshot: VariantRun['assaultSnapshot'];
+  let lineTakenAt: string | undefined;
+
   let state = start;
   while (Date.parse(state.clock.now) < untilMs) {
     const before = Date.parse(state.clock.now);
@@ -156,6 +165,20 @@ export async function runVariant(
     for (const side of agentSides(state)) {
       if (!agentCycleDue(state, side)) continue;
       state = applyAgentPlan(state, planAgentCycle(state, side, await options.posture(state, side)));
+    }
+    const phase = state.strikePlan?.phase;
+    if (phase && phase !== 'PREPARATION') {
+      if (!assaultSnapshot) {
+        const suppression: Record<string, number> = {};
+        for (const [unitId, value] of Object.entries(state.defense?.suppression ?? {})) {
+          if (state.units[unitId]?.sideId !== sideId) suppression[unitId] = value;
+        }
+        assaultSnapshot = { at: state.clock.now, suppression };
+      }
+      if (!lineTakenAt) {
+        const lead = accepted.formation.strikeGroup.map(id => state.units[id]).filter(unit => unit !== undefined && unit.personnel.strength > 0);
+        if (lead.length > 0 && frontKmOf(arrow, lead) >= alongLine - PLANNING.formation.dayTaskReachedKm) lineTakenAt = state.clock.now;
+      }
     }
     const note = collector.collect(state);
     options.onProgress?.({
@@ -167,5 +190,8 @@ export async function runVariant(
     });
   }
 
-  return { start, end: state, formation: accepted.formation, issues: accepted.issues, timeline: collector.rows };
+  return {
+    start, end: state, formation: accepted.formation, issues: accepted.issues, timeline: collector.rows,
+    ...(assaultSnapshot ? { assaultSnapshot } : {}), ...(lineTakenAt ? { lineTakenAt } : {}),
+  };
 }

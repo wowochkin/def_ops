@@ -9,4 +9,6 @@ export { buildFormation } from './formation';
 export type { ArrowIssue, Formation, StrikeArrow, StrikePlan } from './types';
 export { validateArrows } from './validate';
 
-export { runVariant, type PostureSource, type VariantProgress } from './run-variant';
+export { runVariant, type PostureSource, type TimelineRow, type VariantProgress, type VariantRun } from './run-variant';
+export { VARIANT_ROWS, type VariantRow, type VariantRowGroup } from './variant-rows';
+export { computeVariantResult, type VariantResult } from './variant-result';

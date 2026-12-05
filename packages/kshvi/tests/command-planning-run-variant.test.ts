@@ -74,6 +74,8 @@ describe('прогон варианта в памяти', () => {
     expect(result.end.strikePlan!.phase).not.toBe('PREPARATION');
     expect(result.end.journal.some(fact => fact.type === 'agent.intent')).toBe(true);
     expect(result.timeline.length).toBeGreaterThan(0);
+    expect(result.assaultSnapshot).toMatchObject({ suppression: expect.any(Object) });
+    expect(Date.parse(result.assaultSnapshot!.at)).toBeGreaterThan(Date.parse(AT));
     for (const row of result.timeline) {
       expect(row.text.length).toBeGreaterThan(0);
       expect(Date.parse(row.at)).toBeLessThanOrEqual(Date.parse(result.end.clock.now));

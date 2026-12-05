@@ -105,7 +105,7 @@ function overlapsArea(centre: LonLat, sideKm: number, points: readonly LonLat[],
 }
 
 /** Передовая — дальняя по стрелке из частей группы у оси (в двух полуширинах полосы); у оси никого — медиана группы. */
-function frontKmOf(arrow: StrikePlan['arrow'], units: readonly CommandUnit[]): number {
+export function frontKmOf(arrow: StrikePlan['arrow'], units: readonly CommandUnit[]): number {
   const rows = units.map(unit => ({ along: distanceAlongArrowKm(arrow, unit.position), off: distanceFromArrowKm(arrow, unit.position) }));
   const onAxis = rows.filter(row => row.off <= 2 * FIRES.stripHalfWidthKm).map(row => row.along);
   if (onAxis.length > 0) return Math.max(...onAxis);
