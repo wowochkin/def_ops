@@ -5,6 +5,7 @@ import {
   validateArrows,
   validateCommandScenario,
   type ArrowIssue,
+  type CommandMode,
   type StrikeArrow,
 } from '@def-ops/kshvi/command';
 import type { ExerciseActor, ExerciseStore } from '../../store/exercise-store';
@@ -31,7 +32,7 @@ export type PlanningView = Readonly<{
 }>;
 
 export type PlanningServiceOptions = Readonly<{
-  exercises: Pick<ExerciseStore, 'get' | 'createSession'>;
+  exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession'>;
   command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation'>;
   lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession'>;
   store: PlanningStore;
@@ -84,9 +85,15 @@ export class PlanningService {
     if (!side) throw new HttpError(422, 'invalid_side', 'Такой стороны нет в сценарии');
     if (!side.playable) throw new HttpError(422, 'side_not_playable', 'За эту сторону играть нельзя');
 
-    const existing = (await this.options.store.listByExercise(organizationId, exerciseId))
-      .find(record => record.sideId === sideId && record.phase !== 'CONDUCT');
-    if (existing) return { exerciseId, sessionId: existing.sessionId };
+    const candidates = (await this.options.store.listByExercise(organizationId, exerciseId))
+      .filter(record => record.sideId === sideId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    for (const record of candidates) {
+      const session = await this.options.exercises.getSession(organizationId, exerciseId, record.sessionId);
+      if (!session || session.state === 'COMPLETED' || session.state === 'ABORTED' || session.state === 'ARCHIVED') continue;
+      await this.reattach(record, session.commandMode);
+      return { exerciseId, sessionId: record.sessionId };
+    }
 
     let session;
     try {
@@ -97,15 +104,26 @@ export class PlanningService {
       }
       throw error;
     }
+    // Запись пишется сразу после сеанса: сбой ниже не оставит сеанс сиротой, повтор переиспользует его.
+    const created: PlanningRecord = {
+      organizationId, sessionId: session.id, exerciseId, sideId, phase: 'PLANNING', dayIndex: 1,
+      dayStartAt: scenario.time.startAt, arrows: [], results: null, summary: null, best: null, acceptedArrowId: null,
+      updatedAt: this.now().toISOString(),
+    };
+    await this.options.store.put(created);
     this.options.lifecycle.registerSession({ id: session.id, commandMode: session.commandMode, exerciseId, organizationId });
     const operation = await this.options.command.ensureOperation(organizationId, exerciseId, session.id, sideId);
     await this.options.lifecycle.start(session.id, { paused: true });
-    const at = this.now().toISOString();
-    await this.options.store.put({
-      organizationId, sessionId: session.id, exerciseId, sideId, phase: 'PLANNING', dayIndex: 1,
-      dayStartAt: operation.clock.now, arrows: [], results: null, summary: null, best: null, acceptedArrowId: null, updatedAt: at,
-    });
+    if (operation.clock.now !== created.dayStartAt) await this.options.store.put({ ...created, dayStartAt: operation.clock.now });
     return { exerciseId, sessionId: session.id };
+  }
+
+  /** После перезапуска сервера жизненный цикл не знает сеанса: возвращаем его контекст; идущее проведение не трогаем. */
+  private async reattach(record: PlanningRecord, commandMode: CommandMode | null): Promise<void> {
+    const { organizationId, exerciseId, sessionId, sideId } = record;
+    this.options.lifecycle.registerSession({ id: sessionId, commandMode: commandMode ?? 'TEAM_VS_COMPUTER', exerciseId, organizationId });
+    await this.options.command.ensureOperation(organizationId, exerciseId, sessionId, sideId);
+    if (record.phase !== 'CONDUCT') await this.options.lifecycle.start(sessionId, { paused: true });
   }
 
   async get(organizationId: string, sessionId: string): Promise<PlanningView> {

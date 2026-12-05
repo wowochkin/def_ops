@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { FilePlanningStore, InMemoryPlanningStore, type PlanningRecord, type PlanningStore } from '../src/command/planning/planning-store';
 
 const dirs: string[] = [];
@@ -62,4 +62,15 @@ it('запись переживает перезапуск: новый экзе�
   const reopened = new FilePlanningStore(path);
   expect(await reopened.get('org', 's1')).toEqual(saved);
   expect((await reopened.listByExercise('org', 'ex1')).map(item => item.sessionId)).toEqual(['s1']);
+});
+
+it('повреждённый файл пропускается с предупреждением, остальные записи читаются', async () => {
+  const path = dir();
+  const store = new FilePlanningStore(path);
+  await store.put(record());
+  writeFileSync(join(path, 'broken.planning.json'), '{не json', 'utf8');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect((await store.listByExercise('org', 'ex1')).map(item => item.sessionId)).toEqual(['s1']);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });

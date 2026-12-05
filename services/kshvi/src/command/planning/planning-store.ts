@@ -51,10 +51,14 @@ export class InMemoryPlanningStore implements PlanningStore {
 
 const SUFFIX = '.planning.json';
 
-function readRecord(file: string): PlanningRecord | null {
+function readRecord(file: string, tolerant = false): PlanningRecord | null {
   try { return JSON.parse(readFileSync(file, 'utf8')) as PlanningRecord; }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if (tolerant && error instanceof SyntaxError) {
+      console.warn(`Запись планирования повреждена и пропущена: ${file}`);
+      return null;
+    }
     throw error;
   }
 }
@@ -88,7 +92,7 @@ export class FilePlanningStore implements PlanningStore {
   async listByExercise(organizationId: string, exerciseId: string): Promise<readonly PlanningRecord[]> {
     return readdirSync(this.dir)
       .filter(name => name.endsWith(SUFFIX))
-      .map(name => readRecord(join(this.dir, name)))
+      .map(name => readRecord(join(this.dir, name), true))
       .filter((row): row is PlanningRecord => row !== null && row.organizationId === organizationId && row.exerciseId === exerciseId);
   }
 }

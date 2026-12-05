@@ -39,23 +39,28 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
     async listSessions(_org: string, _exercise: string) { return [...sessions.values()]; },
   };
   const operations = new InMemoryCommandOperationStore();
-  const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
+  const store = new InMemoryPlanningStore();
   const clock = {
     attachPaused: () => {}, start: () => {}, stop: async () => {}, pause: async () => {}, resume: () => {},
     tickOnce: async () => {}, isRunning: () => true, state: () => ({ clock: { now: '' } }),
   };
-  const lifecycle = new CommandSessionLifecycle({
-    loadOperation: async sessionId => {
-      const meta = lifecycle.sessionContext(sessionId);
-      return meta ? command.loadOperation(meta.organizationId, sessionId) : null;
-    },
-    createPort: () => ({ commit: async () => {} }),
-    completeSession: async () => {},
-    clockFactory: () => clock as never,
-  });
-  const store = new InMemoryPlanningStore();
-  const service = new PlanningService({ exercises, command, lifecycle, store, now: () => new Date('2030-01-01T12:00:00Z') });
-  return { exercises, command, lifecycle, store, service, exerciseId: card.id, operations };
+  // «Перезапуск сервера»: новые сервисы и жизненный цикл поверх тех же хранилищ.
+  const boot = (ex: typeof exercises = exercises) => {
+    const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });
+    const lifecycle = new CommandSessionLifecycle({
+      loadOperation: async sessionId => {
+        const meta = lifecycle.sessionContext(sessionId);
+        return meta ? command.loadOperation(meta.organizationId, sessionId) : null;
+      },
+      createPort: () => ({ commit: async () => {} }),
+      completeSession: async () => {},
+      clockFactory: () => clock as never,
+    });
+    const service = new PlanningService({ exercises: ex, command, lifecycle, store, now: () => new Date('2030-01-01T12:00:00Z') });
+    return { command, lifecycle, service };
+  };
+  const first = boot();
+  return { exercises, sessions, boot, store, exerciseId: card.id, operations, ...first };
 }
 
 const GOOD = [{ id: 'a1', label: 'Вариант 1', points: [[30.0, 50.0], [30.5, 50.0]] as [number, number][] }];
@@ -139,5 +144,91 @@ describe('сервис планирования: открыть и стрелк�
     expect(view.enemy.confidence).toBeLessThanOrEqual(1);
     await expect(service.get('org', 'нет')).rejects.toMatchObject({ status: 404 });
     await expect(service.get('other', sessionId)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('после перезапуска повторное открытие возвращает тот же сеанс, а жизненный цикл снова знает операцию', async () => {
+    const { service, boot, exerciseId } = await setup();
+    const opened = await service.start(actor, exerciseId, 'blue');
+    const restarted = boot();
+    expect(restarted.lifecycle.sessionContext(opened.sessionId)).toBeUndefined();
+    expect(await restarted.service.start(actor, exerciseId, 'blue')).toEqual(opened);
+    expect(restarted.lifecycle.sessionContext(opened.sessionId)).toEqual({ organizationId: 'org', exerciseId });
+    expect(await restarted.lifecycle.start(opened.sessionId, { paused: true })).toMatchObject({ started: false });
+  });
+
+  it('фаза CONDUCT — тоже незавершённая: сеанс возвращается и часы не ставятся на паузу', async () => {
+    const { service, store, boot, exerciseId } = await setup();
+    const opened = await service.start(actor, exerciseId, 'blue');
+    await store.put({ ...(await store.get('org', opened.sessionId))!, phase: 'CONDUCT', acceptedArrowId: 'a1' });
+    const restarted = boot();
+    expect(await restarted.service.start(actor, exerciseId, 'blue')).toEqual(opened);
+    expect(restarted.lifecycle.sessionContext(opened.sessionId)).toBeDefined();
+    expect(restarted.lifecycle.pace(opened.sessionId)).toBeNull();
+  });
+
+  it('завершённый сеанс игнорируется: открывается новый', async () => {
+    const { service, sessions, exerciseId } = await setup();
+    const opened = await service.start(actor, exerciseId, 'blue');
+    sessions.set(opened.sessionId, { ...sessions.get(opened.sessionId)!, state: 'COMPLETED' });
+    const again = await service.start(actor, exerciseId, 'blue');
+    expect(again.sessionId).not.toBe(opened.sessionId);
+  });
+
+  it('при нескольких записях берётся самая свежая', async () => {
+    const { service, store, boot, exerciseId } = await setup();
+    const a = await service.start(actor, exerciseId, 'blue');
+    const second = boot();
+    const aRecord = (await store.get('org', a.sessionId))!;
+    const { sessionId: b } = await second.service.start(actor, exerciseId, 'red');
+    await store.put({ ...(await store.get('org', b))!, sideId: 'blue', updatedAt: '2031-01-01T00:00:00.000Z' });
+    await store.put({ ...aRecord, updatedAt: '2030-06-01T00:00:00.000Z' });
+    expect((await boot().service.start(actor, exerciseId, 'blue')).sessionId).toBe(b);
+  });
+
+  it('сбой после создания сеанса не оставляет сироту: запись есть, повтор использует тот же сеанс', async () => {
+    const { exercises, sessions, store, boot, exerciseId, command, lifecycle } = await setup();
+    let fail = true;
+    const flaky = {
+      ...command,
+      loadOperation: command.loadOperation.bind(command),
+      ensureOperation: async (...args: Parameters<typeof command.ensureOperation>) => {
+        if (fail) throw new Error('сбой хранилища операций');
+        return command.ensureOperation(...args);
+      },
+    };
+    const broken = new PlanningService({ exercises, command: flaky, lifecycle, store });
+    await expect(broken.start(actor, exerciseId, 'blue')).rejects.toThrow('сбой хранилища операций');
+    expect(sessions.size).toBe(1);
+    const [record] = await store.listByExercise('org', exerciseId);
+    expect(record).toMatchObject({ phase: 'PLANNING', sideId: 'blue', sessionId: [...sessions.keys()][0] });
+    fail = false;
+    expect((await broken.start(actor, exerciseId, 'blue')).sessionId).toBe(record!.sessionId);
+    expect(sessions.size).toBe(1);
+    expect(boot().service).toBeDefined();
+  });
+
+  it('оценка противника: невидимые силы не дают потенциала, увиденный контакт — даёт, с достоверностью', async () => {
+    const { service, operations, exerciseId } = await setup();
+    const { sessionId } = await service.start(actor, exerciseId, 'blue');
+    const unseen = await service.get('org', sessionId);
+    expect(unseen.enemy.potential.mid).toBe(0);
+    expect(unseen.enemy.confidence).toBe(0);
+
+    const state = (await operations.load('org', sessionId))!;
+    const red = Object.values(state.units).filter(unit => unit.sideId === 'red');
+    expect(red.length).toBeGreaterThan(0);
+    const target = red[0]!;
+    const bigger = { ...state, units: { ...state.units, [target.id]: { ...target, personnel: { ...target.personnel, strength: target.personnel.strength * 2 } } } };
+    await operations.save('org', sessionId, bigger, state.journal.length);
+    expect((await service.get('org', sessionId)).enemy.potential.mid).toBe(0);
+
+    const seen = { ...bigger, knowledge: { ...bigger.knowledge, blue: [{
+      id: 'c1', observerSideId: 'blue', unitId: target.id, position: target.position, observedAt: state.clock.now,
+      confidence: 0.8, source: 'RECON' as const, isFalse: false,
+    }] } };
+    await operations.save('org', sessionId, seen, state.journal.length);
+    const view = await service.get('org', sessionId);
+    expect(view.enemy.potential.mid).toBeGreaterThan(0);
+    expect(view.enemy.confidence).toBe(0.8);
   });
 });
