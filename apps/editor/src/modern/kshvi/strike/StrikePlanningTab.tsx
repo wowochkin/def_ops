@@ -17,6 +17,7 @@ export type StrikeScenarioInfo = Readonly<{
 
 type Open = Readonly<{ exerciseId: string; sessionId: string; sideId: string; title: string; isBlue: boolean }>;
 
+const POPUP_BLOCKED = 'Окно не открылось — разрешите всплывающие окна или пользуйтесь встроенными панелями';
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Не удалось выполнить действие');
 
 /** Шина, в которую пишет и из которой читает пара шин сразу: отдельные окна и встроенные панели. */
@@ -118,7 +119,13 @@ function StrikeWorkspace(props: Readonly<{
   const [shown, setShown] = useState<ScreenNumber>(1);
   const [visited, setVisited] = useState<ReadonlySet<ScreenNumber>>(new Set([1]));
   const computingRef = useRef(false);
-  const arrowsRef = useRef<readonly StrikeArrow[]>([]);
+  const mounted = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+  const latestRef = useRef<readonly StrikeArrow[]>([]);
+  const confirmedRef = useRef<readonly StrikeArrow[]>([]);
+  const pendingRef = useRef(0);
+  const [pending, setPending] = useState(0);
+  const [drawBlocked, setDrawBlocked] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const ownBus = useMemo(() => props.bus ?? commandBus(), [props.bus]);
@@ -131,14 +138,18 @@ function StrikeWorkspace(props: Readonly<{
   const state: StrikeState = useMemo(() => ({ sessionId, sideId, stage, view, selectedArrowId, progress, notes }), [sessionId, sideId, stage, view, selectedArrowId, progress, notes]);
   const stateRef = useRef(state);
   stateRef.current = state;
-  arrowsRef.current = view?.record.arrows ?? [];
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; abortRef.current?.abort(); };
+  }, []);
 
   useEffect(() => {
     let current = true;
     void (async () => {
       try {
         const got = await client.planningGet?.(exerciseId, sessionId);
-        if (current && got) setView(got);
+        if (current && got) { latestRef.current = got.record.arrows; confirmedRef.current = got.record.arrows; setView(got); }
       } catch (cause) {
         if (current) setError(errorText(cause));
       }
@@ -146,20 +157,38 @@ function StrikeWorkspace(props: Readonly<{
     return () => { current = false; };
   }, [client, exerciseId, sessionId]);
 
-  const saveArrows = useCallback((arrows: readonly StrikeArrow[]): void => {
-    if (computingRef.current || !client.planningSaveArrows) return;
-    // Правки идут по очереди: ответ сервера на более раннюю не должен затереть более позднюю.
+  /** Правка применяется к последнему набору стрелок с учётом ещё не сохранённых: очередь не теряет ни одну. */
+  const edit = useCallback((change: (arrows: readonly StrikeArrow[]) => readonly StrikeArrow[]): void => {
+    if (!client.planningSaveArrows) return;
+    if (computingRef.current) {
+      setDrawBlocked(true);
+      bus.send(strikeStateMsg(stateRef.current));
+      return;
+    }
+    const arrows = change(latestRef.current);
+    latestRef.current = arrows;
+    setPending((n) => n + 1);
+    pendingRef.current += 1;
     queue.current = queue.current.then(async () => {
       try {
         const next = await client.planningSaveArrows!(exerciseId, sessionId, arrows);
+        if (!mounted.current) return;
+        confirmedRef.current = next.record.arrows;
+        if (pendingRef.current === 1) latestRef.current = next.record.arrows;
         setView(next);
         setSelectedArrowId((id) => (id && next.record.arrows.some((a) => a.id === id) ? id : null));
         setError(null);
       } catch (cause) {
+        if (!mounted.current) return;
+        latestRef.current = confirmedRef.current;
         setError(errorText(cause));
+      } finally {
+        pendingRef.current -= 1;
+        if (mounted.current) setPending((n) => n - 1);
       }
     });
-  }, [client, exerciseId, sessionId]);
+  }, [client, exerciseId, sessionId, bus]);
+  const saveArrows = useCallback((arrows: readonly StrikeArrow[]) => edit(() => arrows), [edit]);
 
   const select = useCallback((arrowId: string | null, announce: boolean) => {
     setSelectedArrowId(arrowId);
@@ -177,11 +206,15 @@ function StrikeWorkspace(props: Readonly<{
   async function compute(): Promise<void> {
     if (computingRef.current || !client.planningCompute) return;
     computingRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setComputing(true);
+    setDrawBlocked(false);
     setError(null);
     setProgress({});
     setNotes([]);
     const onEvent = (event: PlanningEvent) => {
+      if (!mounted.current) return;
       if (event.event === 'progress' && isProgress(event.data)) {
         const p = event.data;
         setProgress((all) => ({ ...all, [p.arrowId]: p }));
@@ -197,13 +230,17 @@ function StrikeWorkspace(props: Readonly<{
       }
     };
     try {
-      const done = await client.planningCompute(exerciseId, sessionId, onEvent);
-      setView(done);
+      await queue.current;
+      if (controller.signal.aborted) return;
+      const done = await client.planningCompute(exerciseId, sessionId, onEvent, controller.signal);
+      if (mounted.current) setView(done);
     } catch (cause) {
-      setError(errorText(cause));
+      const aborted = controller.signal.aborted || (cause instanceof Error && cause.name === 'AbortError');
+      if (!aborted && mounted.current) setError(errorText(cause));
     } finally {
       computingRef.current = false;
-      setComputing(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (mounted.current) setComputing(false);
     }
   }
 
@@ -212,7 +249,10 @@ function StrikeWorkspace(props: Readonly<{
   const openScreens = () => {
     setWindowsNotice(null);
     const ref: Omit<CommandWindowRef, 'screen'> = { exerciseId, sessionId, sideId, mode: 'strike' };
-    Promise.resolve(windows.open([2, 3], ref)).catch((cause: unknown) => setWindowsNotice(errorText(cause)));
+    Promise.resolve(windows.open([2, 3], ref)).then(() => {
+      // Браузер при заблокированном всплывающем окне молчит: об этом говорит только isOpen.
+      if (mounted.current && !(windows.isOpen(2) && windows.isOpen(3))) setWindowsNotice(POPUP_BLOCKED);
+    }).catch((cause: unknown) => { if (mounted.current) setWindowsNotice(errorText(cause)); });
   };
   const show = (screen: ScreenNumber) => { setShown(screen); setVisited((all) => new Set([...all, screen])); };
   const refOf = (screen: 2 | 3): CommandWindowRef => ({ screen, exerciseId, sessionId, sideId, mode: 'strike' });
@@ -231,9 +271,10 @@ function StrikeWorkspace(props: Readonly<{
       {view
         ? <StrikeDrawPanel
           view={view} stage={stage} isBlue={open.isBlue} selectedArrowId={selectedArrowId}
-          progress={progress} notes={notes} error={error}
+          progress={progress} notes={notes} error={error} saving={pending > 0}
+          notice={drawBlocked && stage === 'COMPUTING' ? 'Нанесение недоступно во время расчёта' : null}
           onSelect={(id) => select(id, true)}
-          onDelete={(id) => saveArrows(view.record.arrows.filter((a) => a.id !== id))}
+          onDelete={(id) => edit((arrows) => arrows.filter((a) => a.id !== id))}
           onCompute={() => void compute()}
           onBreakdown={() => bus.send({ type: 'strikeBreakdown', arrowId: selectedArrowId ?? view.record.arrows[0]?.id ?? '', open: true })}
         />

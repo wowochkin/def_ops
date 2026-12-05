@@ -30,7 +30,7 @@ const info: StrikeScenarioInfo = {
   isBlue: (s) => s === 'blue',
 };
 
-function setup(over: Partial<Record<string, unknown>> = {}) {
+function setup(over: Partial<Record<string, unknown>> = {}, windows?: unknown) {
   const card = { id: 'e1', title: 'Белгород', state: 'SEALED' } as unknown as ExerciseCard;
   const client = {
     list: vi.fn().mockResolvedValue([card]),
@@ -45,8 +45,8 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
   const [host, win] = memoryCommandBus();
   const seen: CommandBusMsg[] = [];
   win.on((m) => seen.push(m));
-  render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => info} bus={host} />);
-  return { client, win, seen };
+  const view = render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => info} bus={host} windows={windows as never} />);
+  return { client, win, seen, view };
 }
 
 async function openPlanning() {
@@ -117,4 +117,101 @@ it('strikeDraw сохраняет стрелки через API, strikeSelect в
   await waitFor(() => expect(client.planningSaveArrows).toHaveBeenCalledWith('e1', 's1', [arrow('a1')]));
   act(() => win.send({ type: 'strikeSelect', arrowId: 'a1' }));
   await waitFor(() => expect(seen.some((m) => m.type === 'strikeState' && m.selectedArrowId === 'a1')).toBe(true));
+});
+
+const two = () => vi.fn().mockResolvedValue(viewOf(['a1', 'a2']));
+const compute = () => screen.getByRole('button', { name: 'Просчитать' }) as HTMLButtonElement;
+
+it.each([
+  ['409', 'Планирование уже считается (409)'],
+  ['422', 'Стрелки не прошли проверку (422)'],
+])('ошибка расчёта %s: текст показан, этап выходит из расчёта', async (_code, text) => {
+  const planningCompute = vi.fn().mockRejectedValue(new Error(text));
+  const { seen } = setup({ planningGet: two(), planningCompute });
+  await openPlanning();
+  fireEvent.click(compute());
+  await screen.findByText(text);
+  expect(compute().disabled).toBe(false);
+  expect(seen.filter((m) => m.type === 'strikeState').at(-1)).toMatchObject({ stage: 'DRAW' });
+});
+
+it('ошибка потока: текст показан, этап выходит из расчёта', async () => {
+  const planningCompute = vi.fn().mockImplementation(async (_e, _s, onEvent) => {
+    onEvent({ event: 'error', data: { code: 'STREAM', message: 'Поток расчёта оборвался' } });
+    throw new Error('Поток расчёта оборвался');
+  });
+  setup({ planningGet: two(), planningCompute });
+  await openPlanning();
+  fireEvent.click(compute());
+  await screen.findByText('Поток расчёта оборвался');
+  expect(compute().disabled).toBe(false);
+});
+
+it('пять стрелок — «Просчитать» неактивна', async () => {
+  setup({ planningGet: vi.fn().mockResolvedValue(viewOf(['a1', 'a2', 'a3', 'a4', 'a5'])) });
+  await openPlanning();
+  expect(compute().disabled).toBe(true);
+});
+
+it('две быстрые правки strikeDraw сохраняются обе, по порядку', async () => {
+  const { client, win } = setup({ planningGet: vi.fn().mockResolvedValue(viewOf([])) });
+  await openPlanning().catch(() => undefined);
+  act(() => {
+    win.send({ type: 'strikeDraw', arrows: [arrow('a1')] });
+    win.send({ type: 'strikeDraw', arrows: [arrow('a1'), arrow('a2')] });
+  });
+  await waitFor(() => expect(client.planningSaveArrows).toHaveBeenCalledTimes(2));
+  expect(client.planningSaveArrows.mock.calls[1]![2]).toEqual([arrow('a1'), arrow('a2')]);
+});
+
+it('удаление применяется к последнему набору, а не к устаревшему', async () => {
+  const { client } = setup({ planningGet: vi.fn().mockResolvedValue(viewOf(['a1', 'a2', 'a3'])) });
+  await openPlanning();
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить Вар. 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить Вар. 2' }));
+  await waitFor(() => expect(client.planningSaveArrows).toHaveBeenCalledTimes(2));
+  expect(client.planningSaveArrows.mock.calls[1]![2].map((a: { id: string }) => a.id)).toEqual(['a3']);
+});
+
+it('двойное нажатие «Просчитать» вызывает planningCompute один раз', async () => {
+  const planningCompute = vi.fn().mockReturnValue(new Promise(() => undefined));
+  setup({ planningGet: two(), planningCompute });
+  await openPlanning();
+  fireEvent.click(compute());
+  fireEvent.click(compute());
+  await waitFor(() => expect(planningCompute).toHaveBeenCalledTimes(1));
+  expect(planningCompute).toHaveBeenCalledTimes(1);
+});
+
+it('размонтирование во время расчёта прерывает запрос', async () => {
+  const planningCompute = vi.fn().mockReturnValue(new Promise(() => undefined));
+  const { view } = setup({ planningGet: two(), planningCompute });
+  await openPlanning();
+  fireEvent.click(compute());
+  await waitFor(() => expect(planningCompute).toHaveBeenCalled());
+  const signal = planningCompute.mock.calls[0]![3] as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+});
+
+it('strikeDraw во время расчёта отклонён: текст и повторная рассылка состояния', async () => {
+  const planningCompute = vi.fn().mockReturnValue(new Promise(() => undefined));
+  const { client, win, seen } = setup({ planningGet: two(), planningCompute });
+  await openPlanning();
+  fireEvent.click(compute());
+  await waitFor(() => expect(planningCompute).toHaveBeenCalled());
+  const before = seen.length;
+  act(() => win.send({ type: 'strikeDraw', arrows: [arrow('a1')] }));
+  await screen.findByText('Нанесение недоступно во время расчёта');
+  expect(client.planningSaveArrows).not.toHaveBeenCalled();
+  expect(seen.slice(before).some((m) => m.type === 'strikeState' && m.stage === 'COMPUTING')).toBe(true);
+});
+
+it('заблокированное окно: подсказка про всплывающие окна', async () => {
+  const windows = { open: vi.fn().mockResolvedValue(undefined), isOpen: () => false, focus: vi.fn(), closeAll: vi.fn() };
+  setup({}, windows);
+  await openPlanning();
+  fireEvent.click(screen.getByRole('button', { name: 'Раскрыть экраны 2 и 3' }));
+  await screen.findByText(/Окно не открылось — разрешите всплывающие окна/);
 });

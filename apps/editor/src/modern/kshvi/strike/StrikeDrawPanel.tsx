@@ -30,6 +30,8 @@ export function StrikeDrawPanel(props: Readonly<{
   progress: Readonly<Record<string, VariantProgress>>;
   notes: readonly StrikeNote[];
   error: string | null;
+  saving?: boolean;
+  notice?: string | null;
   onSelect(arrowId: string): void;
   onDelete(arrowId: string): void;
   onCompute(): void;
@@ -39,7 +41,7 @@ export function StrikeDrawPanel(props: Readonly<{
   const arrows = view.record.arrows;
   const color = sideColor(props.isBlue);
   const computing = stage === 'COMPUTING';
-  const canCompute = stage === 'DRAW' && arrows.length >= MIN_STRIKE_ARROWS && arrows.length <= MAX_STRIKE_ARROWS && view.issues.length === 0;
+  const canCompute = stage === 'DRAW' && !props.saving && arrows.length >= MIN_STRIKE_ARROWS && arrows.length <= MAX_STRIKE_ARROWS && view.issues.length === 0;
   const enemy = view.enemy;
   const own = view.own;
 
@@ -97,6 +99,7 @@ export function StrikeDrawPanel(props: Readonly<{
       </ul>}
     </div>
 
+    {props.notice && <p role="status" className="strike-draw__notice">{props.notice}</p>}
     {props.error && <p role="alert" className="strike-draw__error">{props.error}</p>}
     {stage === 'RESULTS'
       ? <p role="status" className="strike-draw__done">Расчёт завершён — результаты на экране 3.</p>
