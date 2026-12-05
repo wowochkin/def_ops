@@ -1,4 +1,4 @@
-import { COMMAND_MODE_LABELS } from '@def-ops/kshvi/command';
+import { COMMAND_MODE_LABELS, type IntentAssessment } from '@def-ops/kshvi/command';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { KshviHttpError, type ExerciseSession } from '../kshvi-api';
 import type { KshviClient } from '../kshvi-api';
@@ -359,6 +359,17 @@ export function CommandRoom(
     [props.client, props.exerciseId, props.session.id, props.sideId],
   );
 
+  const loadIntent = useCallback(async (): Promise<IntentAssessment | null> => {
+    const read = props.client.planningIntent?.bind(props.client);
+    if (!read) return null;
+    try {
+      return await read(props.exerciseId, props.session.id);
+    } catch (cause) {
+      if (cause instanceof KshviHttpError && cause.status === 404) return null;
+      throw cause;
+    }
+  }, [props.client, props.exerciseId, props.session.id]);
+
   /** Темп, пауза и идущий интервал: как сервер ответил в последний раз; `null` — ещё не спрашивали. */
   const [pace, setPace] = useState<CommandPace | null>(null);
   const [paceError, setPaceError] = useState<string | null>(null);
@@ -436,7 +447,7 @@ export function CommandRoom(
   };
 
   const screenProps = projection
-    ? { projection, signals, send, loadHistory }
+    ? { projection, signals, send, loadHistory, loadIntent }
     : null;
   const inline = (screen: 2 | 3) => visited.has(screen) && !detached(screen);
   const registerInlineMap = useCallback((map: { resize?: () => void }) => {

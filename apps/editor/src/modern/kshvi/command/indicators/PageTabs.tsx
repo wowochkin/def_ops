@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { COMMAND_INDICATORS, type CommandIndicatorGroup } from '@def-ops/kshvi/command';
 import { Quantity } from '../Quantity';
 
-export type PageId = 'OVERVIEW' | 'SITUATION' | 'TASKS';
+export type PageId = 'OVERVIEW' | 'SITUATION' | 'TASKS' | 'INTENT';
 
 const overviewGroups: readonly CommandIndicatorGroup[] = [...new Set(COMMAND_INDICATORS.map(item => item.group))];
 
@@ -10,6 +10,7 @@ export const PAGES: readonly Readonly<{ id: PageId; label: string; groups: reado
   { id: 'OVERVIEW', label: 'Сводка', groups: overviewGroups },
   { id: 'SITUATION', label: 'Обстановка', groups: [] },
   { id: 'TASKS', label: 'Боевые задачи', groups: [] },
+  { id: 'INTENT', label: 'Замысел', groups: [] },
 ];
 
 export function PageTabs(props: Readonly<{
