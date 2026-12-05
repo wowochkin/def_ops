@@ -1,6 +1,7 @@
 import { moraleAdjustedLosses } from '../../morale/effects';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
+import { unitPotential } from '../../potential/potential';
 import type { CommandUnit, OperationSystem, StepContext } from '../types';
 
 const coeffs = OPERATION_COEFFICIENTS.combat;
@@ -8,24 +9,6 @@ const EPS = 1e-9;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-
-function readyShare(unit: CommandUnit): number {
-  let ready = 0;
-  let total = 0;
-  for (const bucket of Object.values(unit.equipment)) {
-    ready += bucket.ready;
-    total += bucket.ready + bucket.damaged + bucket.destroyed;
-  }
-  return total > 0 ? ready / total : 1;
-}
-
-export function combatPower(unit: CommandUnit): number {
-  const { strength } = unit.personnel;
-  const weight = coeffs.serviceWeight[unit.service];
-  const readiness = coeffs.readinessFloor + (1 - coeffs.readinessFloor) * readyShare(unit);
-  const ammoFactor = unit.stocks.ammoSalvos === 0 ? coeffs.noAmmoPowerFactor : 1;
-  return strength * weight * readiness * ammoFactor;
 }
 
 function opponents(unit: CommandUnit, units: Readonly<Record<string, CommandUnit>>): CommandUnit[] {
@@ -105,8 +88,8 @@ export const combatSystem: OperationSystem = {
       const enemyUnits = opponents(unit, snapshot);
       if (enemyUnits.length === 0) continue;
 
-      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + combatPower(enemy), 0);
-      const power = combatPower(unit);
+      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + unitPotential(enemy, state), 0);
+      const power = unitPotential(unit, state);
       const ratio = clamp(enemyPower / Math.max(power, EPS), coeffs.ratioMin, coeffs.ratioMax);
       const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, id);
       const f = Math.min(1, coeffs.lossPerHourAtParity * hours * ratio * luck);

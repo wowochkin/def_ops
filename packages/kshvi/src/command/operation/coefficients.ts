@@ -19,9 +19,8 @@ export const OPERATION_COEFFICIENTS = {
   },
   combat: {
     engagementRangeKm: { GROUND: 5, ARTILLERY: 25, AIR_DEFENSE: 10, SPECIAL: 5, DRONES: 10, ENGINEERS: 3, LOGISTICS: 3, SIGNALS: 3, EW: 3, PROTECTION: 3, MISSILE: 0, AIR: 0, NAVY: 0 },
-    serviceWeight: { GROUND: 1, ARTILLERY: 1.5, AIR_DEFENSE: 0.6, SPECIAL: 1.2, DRONES: 0.5, ENGINEERS: 0.3, LOGISTICS: 0.1, SIGNALS: 0.1, EW: 0.2, PROTECTION: 0.1, MISSILE: 0, AIR: 0, NAVY: 0 },
     lossPerHourAtParity: 0.002, ratioMin: 0.25, ratioMax: 4, luckMin: 0.5, luckSpan: 1,
-    killedShare: 0.25, equipmentDamagedShare: 0.6667, readinessFloor: 0.5, noAmmoPowerFactor: 0.3, ammoSalvosPerHourInContact: 0.5,
+    killedShare: 0.25, equipmentDamagedShare: 0.6667, ammoSalvosPerHourInContact: 0.5,
   },
   supply: { radiusKm: 80, fuelKmPerHour: 20, ammoSalvosPerHour: 0.25 },
   comms: { rangeKm: 60, lostRangeKm: 120, hopDelayMinutes: { CONNECTED: 3, DEGRADED: 20 } },
