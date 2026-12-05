@@ -7,7 +7,9 @@ import { distanceKm } from '../operation/geo';
 import type { SideProjection } from '../operation/projection';
 import type { CommandUnit, LonLat, OperationState } from '../operation/types';
 import { PLANNING } from '../planning/coefficients';
-import { arrowLengthKm, distanceAlongArrowKm, firstCrossKm, pointAlongArrow, pointInStrip } from '../planning/geometry';
+import {
+  arrowLengthKm, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
+} from '../planning/geometry';
 import type { StrikePlan } from '../planning/types';
 import { assembleAgentCommand, openSectionForArea, squareArea, type AgentToolSlot } from './agent-tools';
 import { clusterContacts } from './clusters';
@@ -135,20 +137,37 @@ export function planStrikeCycle(
   const unitsOf = (ids: readonly string[]): CommandUnit[] => ids
     .map(id => own.get(id))
     .filter((unit): unit is CommandUnit => unit !== undefined && unit.personnel.strength > 0);
-  const free = (unit: CommandUnit): boolean =>
-    !busy.has(unit.id) && !held.has(unit.id) && unit.comms !== 'LOST'
-    && (unit.activeDecisionId === null || state.decisions[unit.activeDecisionId]?.assembledBy.userId === STANDING_DECISION_USER);
+  // Часть свободна, если её решение постоянное или уже не держит её (отменено, завершено).
+  const free = (unit: CommandUnit): boolean => {
+    if (busy.has(unit.id) || held.has(unit.id) || unit.comms === 'LOST') return false;
+    const active = unit.activeDecisionId === null ? undefined : state.decisions[unit.activeDecisionId];
+    return active === undefined || active.assembledBy.userId === STANDING_DECISION_USER || !HOLDING.has(active.status);
+  };
 
   const finished = (text: string): StrikeCycle =>
     ({ decisions: [], planAfter: { ...plan, phase: 'DONE' }, reasons: [text], skipped: [], note: text });
 
   const strikeUnits = unitsOf(formation.strikeGroup);
   if (strikeUnits.length === 0) return finished('Ударная группировка потеряна — план завершён');
-  const lead = strikeUnits
-    .map(unit => ({ unit, along: distanceAlongArrowKm(arrow, unit.position) }))
-    .sort((a, b) => b.along - a.along || byId(a.unit, b.unit))[0]!;
+  if (nowMs >= Date.parse(plan.acceptedAt) + FORMATION.dayTaskHours * 3_600_000) {
+    return finished('Сутки плана истекли — план удара завершён');
+  }
+  // Передовая — дальняя по стрелке из частей группы у оси (в двух полуширинах полосы); у оси никого — медиана группы.
+  const frontKm = (units: readonly CommandUnit[]): number => {
+    const rows = units.map(unit => ({ along: distanceAlongArrowKm(arrow, unit.position), off: distanceFromArrowKm(arrow, unit.position) }));
+    const onAxis = rows.filter(row => row.off <= 2 * FIRES.stripHalfWidthKm).map(row => row.along);
+    if (onAxis.length > 0) return Math.max(...onAxis);
+    const sorted = rows.map(row => row.along).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  };
+  const leadKm = frontKm(strikeUnits);
+  const lengthKm = arrowLengthKm(arrow);
   // Рубеж задачи дня — по стрелке: место первого пересечения; запасной рубеж проходит через конец стрелки.
-  const alongLine = firstCrossKm(arrow, formation.dayTaskLine) ?? arrowLengthKm(arrow);
+  const alongLine = firstCrossKm(arrow, formation.dayTaskLine, PLANNING.arrow.minLineDistanceKm) ?? lengthKm;
+  const linePoint = pointAlongArrow(arrow, alongLine);
+  const echelonOrder = lastOf('commit-second-echelon');
+  const echelonUnits = unitsOf(formation.secondEchelon);
 
   const reasons: string[] = [];
   const skipped: string[] = [];
@@ -169,11 +188,21 @@ export function planStrikeCycle(
   let echelonCause = 'атака развивается';
   // Атака началась, когда её решение исполняется: до того идёт подготовка и огонь по всей полосе.
   if (phase === 'PREPARATION' && attack && STARTED.has(attack.status)) phase = 'ASSAULT';
-  if (phase !== 'PREPARATION' && lead.along >= alongLine - FORMATION.dayTaskReachedKm) {
+  const lineTaken = phase !== 'PREPARATION' && leadKm >= alongLine - FORMATION.dayTaskReachedKm;
+  // Рубеж взят — дальше развивает успех второй эшелон; план выполнен, когда его приказ исполнен — эшелон
+  // вышел в район конца стрелки (положение частей не годится: часть эшелона могла стоять там с начала).
+  if (echelonOrder) {
+    if (echelonOrder.status === 'FAILED') return finished('Ввод второго эшелона сорван — план удара завершён');
+    if (echelonOrder.status === 'DONE') return finished('Второй эшелон вышел к концу стрелки: план удара выполнен');
+    if (echelonUnits.length === 0) return finished('Второй эшелон потерян — план удара завершён');
+  } else if (lineTaken && echelonUnits.length === 0) {
     return finished('Рубеж задачи дня взят: план удара выполнен');
   }
   if (phase === 'ASSAULT') {
-    if (lead.along >= alongLine - FORMATION.echelonTriggerKm) {
+    if (lineTaken) {
+      phase = 'EXPLOITATION';
+      echelonCause = 'рубеж задачи дня взят';
+    } else if (leadKm >= alongLine - FORMATION.echelonTriggerKm) {
       phase = 'EXPLOITATION';
       echelonCause = `передовая часть ближе ${FORMATION.echelonTriggerKm} км к рубежу задачи дня`;
     } else if (attack && (attack.status === 'DONE' || attack.status === 'FAILED')) {
@@ -190,10 +219,10 @@ export function planStrikeCycle(
 
   const end = arrow.points[arrow.points.length - 1]!;
 
-  // Второй эшелон — в район конца стрелки, когда секция свободна от атаки ударной группировки;
+  // Второй эшелон — за рубеж, в район конца стрелки, когда секция свободна от атаки ударной группировки;
   // его секция идёт раньше выдвижения артиллерии.
-  if (phase === 'EXPLOITATION' && !lastOf('commit-second-echelon') && formation.secondEchelon.length > 0) {
-    const units = unitsOf(formation.secondEchelon).filter(free);
+  if (phase === 'EXPLOITATION' && !echelonOrder && echelonUnits.length > 0) {
+    const units = echelonUnits.filter(free);
     const sectionId = units.length > 0 ? openSectionForArea(view, 'DIRECTIONS', units[0]!.directionId) : null;
     if (units.length === 0) skip('Второй эшелон не введён: нет свободных частей со связью');
     else if (!sectionId) skip('Второй эшелон не введён: нет открытой секции');
@@ -233,18 +262,26 @@ export function planStrikeCycle(
     })
     .sort((a, b) => a.along - b.along || byId(a, b));
   // В подготовке цели — вся полоса; после начала атаки — от передовой части на шаг полосы и дальше.
-  const depthFrom = phase === 'PREPARATION' ? null : lead.along + FIRES.depthStepKm;
+  const forwardKm = echelonOrder && echelonUnits.length > 0 ? Math.max(leadKm, frontKm(echelonUnits)) : leadKm;
+  const depthFrom = phase === 'PREPARATION' ? null : forwardKm + FIRES.depthStepKm;
   const targets = inStrip.filter(row => depthFrom === null || row.along >= depthFrom);
   const guns = unitsOf(formation.artillery).filter(unit => unit.service === 'ARTILLERY');
   const inReach = (unit: CommandUnit): boolean => targets.some(row => distanceKm(unit.position, row.position) <= REACH_KM);
 
   // Артиллерия без целей в досягаемости — где бы она ни стояла — выдвигается на ось стрелки в artilleryStandoffKm
   // позади начала стрелки, а после начала атаки — позади передовой части. Выдвижение идёт раньше атаки.
-  const standAlong = (phase === 'PREPARATION' ? 0 : lead.along) - FIRES.artilleryStandoffKm;
+  const standAlong = (phase === 'PREPARATION' ? 0 : forwardKm) - FIRES.artilleryStandoffKm;
   const standPoint = pointAlongArrow(arrow, standAlong);
   const moving = arrow.points.length < 2 ? [] : guns.filter(unit => free(unit)
     && !inReach(unit)
     && distanceKm(unit.position, standPoint) > FORMATION.strikeAreaKm);
+  const supportReady = guns.some(unit => (unit.stocks.ammoSalvos ?? 0) >= 1 && inReach(unit));
+  // Атака выдаётся за ожидаемую задержку доставки и исполнения до assaultAt, чтобы начаться к нему.
+  const attackPending = (phase === 'PREPARATION' || phase === 'ASSAULT') && !attack;
+  const attackers = attackPending ? strikeUnits.filter(free) : [];
+  const attackSectionId = attackers.length > 0 ? openSectionForArea(view, 'DIRECTIONS', attackers[0]!.directionId) : null;
+  const attackLeadMs = expectedLeadMinutes(state, attackers.map(unit => unit.id)) * 60_000;
+  const attackDueMs = Date.parse(plan.assaultAt) - attackLeadMs;
   const bySection = new Map<string, CommandUnit[]>();
   for (const unit of moving) {
     const sectionId = openSectionForArea(view, 'DIRECTIONS', unit.directionId);
@@ -254,7 +291,12 @@ export function planStrikeCycle(
     }
     bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), unit]);
   }
-  for (const [sectionId, units] of [...bySection].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [sectionId, sectionGuns] of [...bySection].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    // Пора выдавать атаку, а огонь уже есть кому вести: секция отдаётся атаке, новое выдвижение её не задерживает.
+    if (sectionId === attackSectionId && nowMs >= attackDueMs && supportReady) {
+      skip('Артиллерия не выдвинута: секция отдана атаке');
+      continue;
+    }
     if (planSections.get(sectionId) === 'attack') {
       skip('Артиллерия не выдвинута: секция занята атакой');
       continue;
@@ -267,6 +309,11 @@ export function planStrikeCycle(
       skip('Артиллерия не выдвинута: отклонено в прошлом цикле');
       continue;
     }
+    // Маршрут перегруппировки сохраняет строй: одним решением идут только орудия рядом с ближним к точке,
+    // иначе каждое придёт в точку со своим смещением. Остальные — следующими решениями.
+    const ordered = [...sectionGuns].sort((a, b) =>
+      distanceKm(a.position, standPoint) - distanceKm(b.position, standPoint) || byId(a, b));
+    const units = ordered.filter(unit => distanceKm(unit.position, ordered[0]!.position) <= FORMATION.strikeAreaKm);
     const origin = centroid(units.map(unit => unit.position)) ?? units[0]!.position;
     const geometry: DecisionGeometry = { kind: 'ROUTE', coordinates: [origin, standPoint] };
     const command = assembleAgentCommand(view, {
@@ -391,29 +438,29 @@ export function planStrikeCycle(
       .map(row => row.command.draft.unitIds),
   ].some(ids => unitsOf(ids).some(unit => !inReach(unit)));
 
-  // Атака выдаётся за ожидаемую задержку доставки и исполнения до assaultAt, чтобы начаться к нему.
-  if ((phase === 'PREPARATION' || phase === 'ASSAULT') && !attack) {
-    const attackers = strikeUnits.filter(free);
-    const sectionId = attackers.length > 0 ? openSectionForArea(view, 'DIRECTIONS', attackers[0]!.directionId) : null;
-    const leadMs = expectedLeadMinutes(state, attackers.map(unit => unit.id)) * 60_000;
-    const dueMs = Date.parse(plan.assaultAt) - leadMs;
+  // Атака — в район рубежа задачи дня на стрелке, не дальше.
+  if (attackPending) {
+    const sectionId = attackSectionId;
+    const leadMs = attackLeadMs;
+    const dueMs = attackDueMs;
     if (attackers.length === 0) skip('Атака не выдана: нет свободных частей ударной группировки со связью');
     else if (!sectionId) skip('Атака не выдана: нет открытой секции');
     else if (nowMs < dueMs) {
       reasons.push(`Атака будет выдана в ${clockText(new Date(dueMs).toISOString())}, чтобы начаться в ${clockText(plan.assaultAt)}`);
     } else if (planSections.get(sectionId) === 'regroup' && gunsMoving(sectionId)) skip('Атака ждёт: в секции выдвигается артиллерия');
-    else if (planSections.has(sectionId)) skip('Атака ждёт: в секции идёт другое решение плана');
+    // Выдвижение, чьи орудия уже достают до целей, атака может оборвать.
+    else if (planSections.has(sectionId) && planSections.get(sectionId) !== 'regroup') skip('Атака ждёт: в секции идёт другое решение плана');
     else if (rejected.has(`STRIKE_ADVANCE:${arrow.id}`)) skip('Атака не выдана: отклонена в прошлом цикле');
     else {
       const command = assembleAgentCommand(view, {
         id: nextId(),
         slot: 'STRIKE_ADVANCE',
         unitIds: attackers.map(unit => unit.id),
-        target: scored(arrow.id, end, []),
+        target: scored(arrow.id, linePoint, []),
         boldness,
         mainBlow: false,
         sectionDirectionId: attackers[0]!.directionId,
-        geometry: squareArea(end, FORMATION.strikeAreaKm),
+        geometry: squareArea(linePoint, FORMATION.strikeAreaKm),
         startAt: now,
         resourceAmount: null,
       });

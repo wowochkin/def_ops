@@ -1,6 +1,7 @@
 export { PLANNING, PLANNING_NORM_ROWS } from './coefficients';
 export {
-  arrowLengthKm, dayTaskLine, distanceAlongArrowKm, firstCrossKm, pointAlongArrow, pointInStrip, stripPolygon,
+  arrowLengthKm, dayTaskLine, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
+  stripPolygon,
 } from './geometry';
 export { applyStrikePlan, planningPosture } from './apply';
 export { buildFormation } from './formation';

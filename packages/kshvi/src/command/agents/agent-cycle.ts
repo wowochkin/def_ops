@@ -198,8 +198,9 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
 
   // Боевые задачи листа: по каждому направлению — один приказ на наступление всем частям с задачей
   // и их подчинённым. Район — концы линий задач: каждая часть идёт к ближайшему из них.
-  // Приказ выдаётся независимо от позиции агента: задача поставлена планом операции.
-  if (!isDefendingSide(state, sideId) && state.strikePlan?.sideId !== sideId) {
+  // Приказ выдаётся независимо от позиции агента: задача поставлена планом операции. Пока идёт
+  // принятый план удара стороны, лист заменён им; после завершения плана сторона снова ведёт лист.
+  if (!isDefendingSide(state, sideId) && (state.strikePlan?.sideId !== sideId || state.strikePlan.phase === 'DONE')) {
     const ends = new Map<string, { points: LonLat[]; bearings: number[]; rootIds: string[]; names: string[] }>();
     for (const marker of state.initialMap?.markers ?? []) {
       const forceId = marker.links.forceId;

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { distanceKm, ensureFlow, offsetKm } from '../src/command';
 import type { LonLat, OperationState } from '../src/command';
 import {
-  arrowLengthKm, dayTaskLine, distanceAlongArrowKm, pointInStrip, stripPolygon, validateArrows,
-  type StrikeArrow,
+  PLANNING, arrowLengthKm, dayTaskLine, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointInStrip, stripPolygon,
+  validateArrows, type StrikeArrow,
 } from '../src/command/planning';
 import { pointInPolygon } from '../src/command/operation/geo';
 import { fixtureOperation, withUnit } from './helpers/command-operation-fixture';
@@ -42,6 +42,12 @@ describe('геометрия стрелки', () => {
     expect(distanceAlongArrowKm(bent, [30.035, 50.05])).toBeCloseTo(first + distanceKm([30.0, 50.045], [30.035, 50.045]), 1);
   });
 
+  it('distanceFromArrowKm: боковое удаление от ломаной', () => {
+    expect(distanceFromArrowKm(EAST, [30.07, 50.0])).toBeCloseTo(0, 3);
+    expect(distanceFromArrowKm(EAST, [30.07, 50.02])).toBeCloseTo(distanceKm([30.07, 50.0], [30.07, 50.02]), 1);
+    expect(distanceFromArrowKm(EAST, [29.92, 50.0])).toBeCloseTo(distanceKm([29.92, 50.0], [30.02, 50.0]), 1);
+  });
+
   it('stripPolygon: охватывает точки полосы и не охватывает чужие', () => {
     const polygon = stripPolygon(EAST, 3);
     expect(polygon.length).toBeGreaterThanOrEqual(4);
@@ -57,14 +63,19 @@ describe('геометрия стрелки', () => {
 });
 
 describe('рубеж задачи дня', () => {
+  // ~20 км на восток; 0,1° долготы ≈ 7,1 км.
+  const LONG = arrow('long', [[30.02, 50.0], [30.3, 50.0]]);
+  const KM_LON = 111.195 * Math.cos((50 * Math.PI) / 180);
+  const meridian = (km: number): LonLat[] => [[30.02 + km / KM_LON, 49.95], [30.02 + km / KM_LON, 50.05]];
+
   it('берёт линию задачи своей стороны, которую пересекает стрелка', () => {
     const state = withLines(fixtureOperation(), {
-      'obj-red': [[30.08, 49.95], [30.08, 50.05]],
-      'obj-blue': [[30.05, 49.95], [30.05, 50.05]],
+      'obj-red': [[30.12, 49.95], [30.12, 50.05]],
+      'obj-blue': [[30.1, 49.95], [30.1, 50.05]],
     });
-    const result = dayTaskLine(state, 'red', EAST);
+    const result = dayTaskLine(state, 'red', LONG);
     expect(result.objectiveId).toBe('obj-red');
-    expect(result.line).toEqual([[30.08, 49.95], [30.08, 50.05]]);
+    expect(result.line).toEqual([[30.12, 49.95], [30.12, 50.05]]);
   });
 
   it('несколько пересечений — ближайшая к началу по ходу стрелки', () => {
@@ -79,11 +90,38 @@ describe('рубеж задачи дня', () => {
         ],
       },
     }, {
-      'obj-red': [[30.1, 49.95], [30.1, 50.05]],
-      'obj-red-2': [[30.06, 49.95], [30.06, 50.05]],
+      'obj-red': [[30.22, 49.95], [30.22, 50.05]],
+      'obj-red-2': [[30.1, 49.95], [30.1, 50.05]],
     });
-    expect(dayTaskLine(state, 'red', EAST).objectiveId).toBe('obj-red-2');
-    expect(dayTaskLine(state, 'red', arrow('rev', [...EAST.points].reverse())).objectiveId).toBe('obj-red');
+    expect(dayTaskLine(state, 'red', LONG).objectiveId).toBe('obj-red-2');
+    expect(dayTaskLine(state, 'red', arrow('rev', [...LONG.points].reverse())).objectiveId).toBe('obj-red');
+  });
+
+  it('своя оборонительная линия в 0 км и пересечения ближе 5 км не берутся; задача «овладеть» в 12 км — берётся', () => {
+    const base = fixtureOperation();
+    const objective = base.scenario.objectives[0]!;
+    const withObjectives = (rows: readonly (readonly [string, string])[]): OperationState => ({
+      ...base,
+      scenario: { ...base.scenario, objectives: rows.map(([id, title]) => ({ ...objective, id, title, lineMarkerId: `m-${id}` })) },
+    });
+    const state = withLines(withObjectives([
+      ['obj-hold', 'Удерживать рубеж обороны'], ['obj-near', 'Овладеть опушкой'],
+      ['obj-defend', 'Прочно оборонять занимаемый рубеж'], ['obj-take', 'Овладеть рубежом'],
+    ]), {
+      'obj-hold': meridian(0), 'obj-near': meridian(3), 'obj-defend': meridian(8), 'obj-take': meridian(12),
+    });
+    const result = dayTaskLine(state, 'red', LONG);
+    expect(PLANNING.arrow.minLineDistanceKm).toBe(5);
+    expect(result.objectiveId).toBe('obj-take');
+    expect(firstCrossKm(LONG, result.line, PLANNING.arrow.minLineDistanceKm)).toBeCloseTo(12, 1);
+
+    // Только своя оборона и близкая линия — рубеж у конца стрелки.
+    const holdOnly = withLines(withObjectives([['obj-hold', 'УДЕРЖАНИЕ рубежа'], ['obj-near', 'Овладеть опушкой']]), {
+      'obj-hold': meridian(10), 'obj-near': meridian(3),
+    });
+    const fallback = dayTaskLine(holdOnly, 'red', LONG);
+    expect(fallback.objectiveId).toBeNull();
+    expect(firstCrossKm(LONG, fallback.line) ?? arrowLengthKm(LONG)).toBeCloseTo(arrowLengthKm(LONG), 1);
   });
 
   it('не пересекает ни одна линия — отрезок 6 км поперёк последнего звена через конец', () => {

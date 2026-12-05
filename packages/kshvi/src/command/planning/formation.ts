@@ -3,10 +3,12 @@ import { distanceKm } from '../operation/geo';
 import type { CommandUnit, OperationState } from '../operation/types';
 import { unitPotential } from '../potential';
 import { PLANNING } from './coefficients';
-import { dayTaskLine, stripPolygon } from './geometry';
+import { dayTaskLine, distanceFromArrowKm, stripPolygon } from './geometry';
 import type { Formation, StrikeArrow } from './types';
 
 const MANEUVER_ACTIONS = /^(attack|regroup|withdraw|commit-)/;
+/** Решения командира-компьютера по боевым задачам листа. */
+export const SHEET_TASK_PREFIX = 'agent-task-';
 const BY_ID = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function lostText(count: number): string {
@@ -17,8 +19,9 @@ function lostText(count: number): string {
   return `${count} ${noun} без связи не вошли в построение`;
 }
 
-/** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны. */
+/** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны; приказ по листу план заменяет. */
 function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
+  if (unit.activeDecisionId?.startsWith(SHEET_TASK_PREFIX)) return false;
   if (unit.route && unit.route.length > 0) return true;
   const decision = unit.activeDecisionId ? state.decisions[unit.activeDecisionId] : undefined;
   return decision !== undefined
@@ -36,8 +39,11 @@ export function buildFormation(state: OperationState, sideId: string, arrow: Str
 
   const candidates = own
     .filter(unit => (unit.service === 'GROUND' || unit.service === 'SPECIAL') && unit.comms !== 'LOST' && !maneuversForeign(state, unit))
-    .map(unit => ({ id: unit.id, potential: unitPotential(unit, state), distance: distanceKm(start, unit.position) }))
-    .sort((a, b) => a.distance - b.distance || BY_ID(a.id, b.id));
+    .map(unit => ({
+      id: unit.id, potential: unitPotential(unit, state), distance: distanceKm(start, unit.position),
+      cost: distanceKm(start, unit.position) + norm.lateralWeight * distanceFromArrowKm(arrow, unit.position),
+    }))
+    .sort((a, b) => a.cost - b.cost || BY_ID(a.id, b.id));
   const total = candidates.reduce((sum, row) => sum + row.potential, 0);
 
   const take = (pool: typeof candidates, share: number, atLeastOne: boolean) => {

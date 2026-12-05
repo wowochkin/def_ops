@@ -62,6 +62,10 @@ describe('план удара в состоянии операции', () => {
     expect(taskIds({ ...withTask(), strikePlan: plan('blue') }).length).toBeGreaterThan(0);
   });
 
+  it('план удара завершён — сторона снова получает приказы по листу', () => {
+    expect(taskIds({ ...withTask(), strikePlan: { ...plan('red'), phase: 'DONE' } }).length).toBeGreaterThan(0);
+  });
+
   it('артиллерия в 20 км от противника не теряет залпы за час без огневых приказов', () => {
     let state = withUnit(fixtureOperation(), 'r-brig-1', { service: 'ARTILLERY', position: [30.1, 50] });
     state = withUnit(state, 'b-brig-1', { position: [30.1, 50 + 20 / 111.19] });

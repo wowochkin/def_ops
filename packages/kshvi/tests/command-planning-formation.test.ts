@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandUnit, OperationState } from '../src/command';
-import { buildFormation, type StrikeArrow } from '../src/command/planning';
+import { PLANNING, buildFormation, type StrikeArrow } from '../src/command/planning';
 import { agentOperation } from './helpers/command-agents-fixture';
 import { testDecision, testUnit } from './helpers/command-morale-fixture';
 
@@ -82,6 +82,31 @@ describe('построение по стрелке', () => {
     const f = buildFormation(setup(units, decisions), 'red', ARROW);
     const all = [...f.strikeGroup, ...f.secondEchelon, ...f.reserve, ...f.pinning];
     expect(all.sort()).toEqual(['g2', 'g3']);
+  });
+
+  it('при равном расстоянии до начала стрелки ближняя к оси часть идёт в ударную группировку раньше боковой', () => {
+    const KM_LON = 111.195 * Math.cos((50 * Math.PI) / 180);
+    const onAxis = ground('b-axis', 30 + 10 / KM_LON);
+    const aside = ground('a-side', 30, { position: [30, 50 + 10 / 111.195] });
+    const f = buildFormation(setup([aside, onAxis]), 'red', ARROW);
+    expect(PLANNING.formation.lateralWeight).toBe(1);
+    expect(f.strikeGroup).toEqual(['b-axis']);
+    expect(f.secondEchelon).toEqual(['a-side']);
+  });
+
+  it('части по приказу листа («боевые задачи») — кандидаты: план их заменяет', () => {
+    const units = [
+      ground('g0', 30.0, { activeDecisionId: 'agent-task-red-dir-n-1', route: [[30.0, 50], [30.1, 50]] }),
+      ground('g1', 30.01),
+    ];
+    const decisions = {
+      'agent-task-red-dir-n-1': testDecision({
+        id: 'agent-task-red-dir-n-1', sideId: 'red', unitIds: ['g0'], status: 'EXECUTING', actionTypeId: 'attack',
+        assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+      }),
+    };
+    const f = buildFormation(setup(units, decisions), 'red', ARROW);
+    expect([...f.strikeGroup, ...f.secondEchelon, ...f.reserve, ...f.pinning].sort()).toEqual(['g0', 'g1']);
   });
 
   it('авиация со связью учитывается; детерминизм при перестановке ключей и равных расстояниях', () => {

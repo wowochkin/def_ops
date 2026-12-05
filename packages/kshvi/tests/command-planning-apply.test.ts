@@ -16,7 +16,7 @@ import {
   type StrikeArrow,
 } from '../src/command';
 import { agentOperation, withContacts } from './helpers/command-agents-fixture';
-import { AT, testUnit } from './helpers/command-morale-fixture';
+import { AT, testDecision, testUnit } from './helpers/command-morale-fixture';
 
 const NORTH = 'ref-dir-red-north';
 const EAST = 'ref-dir-red-east';
@@ -95,6 +95,34 @@ describe('принятие плана по стрелке', () => {
     const issued = after.strikePlan!.issuedDecisionIds.map(id => after.decisions[id]!.actionTypeId);
     expect(issued).toContain('artillery-fire-area');
     expect(issued).not.toContain('attack');
+  });
+
+  it('приказы по листу ударной группировки план заменяет: они отменяются, части получают атаку плана', () => {
+    const initial = base();
+    const task = testDecision({
+      id: `agent-task-red-${NORTH}-1`, sideId: 'red', unitIds: ['r-s1', 'r-s2'], sectionId: `sec:red:dir:${NORTH}`,
+      actionTypeId: 'attack', status: 'EXECUTING', startAt: AT,
+      assembledBy: { userId: 'agent:red', role: 'AGENT', area: 'DIRECTIONS' },
+    });
+    const route: [number, number][] = [[30, 50], [30, 50.2]];
+    const state: OperationState = {
+      ...initial,
+      units: {
+        ...initial.units,
+        'r-s1': { ...initial.units['r-s1']!, activeDecisionId: task.id, route },
+        'r-s2': { ...initial.units['r-s2']!, activeDecisionId: task.id, route },
+      },
+      decisions: { ...initial.decisions, [task.id]: task },
+    };
+    const accepted = applyStrikePlan(state, 'red', ARROW).state;
+    const f = accepted.strikePlan!.formation;
+    expect([...f.strikeGroup, ...f.secondEchelon].sort()).toEqual(['r-s1', 'r-s2']);
+    expect(accepted.decisions[task.id]!.status).toBe('REJECTED');
+    const done = run(accepted, minutes(accepted.strikePlan!.assaultAt, 30));
+    const attackId = done.strikePlan!.issuedDecisionIds.find(id => done.decisions[id]?.actionTypeId === 'attack');
+    expect(attackId).toBeDefined();
+    expect([...done.decisions[attackId!]!.unitIds].sort()).toEqual([...f.strikeGroup].sort());
+    expect(done.decisions[attackId!]!.status).toBe('EXECUTING');
   });
 
   it('без командира-компьютера у стороны: план записан, причина — приказы не выдаются', () => {

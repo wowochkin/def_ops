@@ -2,10 +2,13 @@ import { bearingRad } from '../agents/geometry';
 import { distanceKm, offsetKm } from '../operation/geo';
 import type { LonLat, OperationState } from '../operation/types';
 import { ensureFlow } from '../time/flow-state';
+import { PLANNING } from './coefficients';
 import type { StrikeArrow } from './types';
 
 const KM_PER_DEG = 111.195;
 const FALLBACK_LINE_KM = 6;
+// У задач сценария нет поля вида: удержание и оборона узнаются по названию.
+const HOLD_TASK = /удерж|оборон/i;
 
 type Plane = readonly [number, number];
 
@@ -58,6 +61,11 @@ export function pointInStrip(point: LonLat, arrow: StrikeArrow, halfWidthKm: num
 
 export function distanceAlongArrowKm(arrow: StrikeArrow, point: LonLat): number {
   return nearestOnArrow(arrow, point)?.alongKm ?? 0;
+}
+
+/** Расстояние от точки до ломаной стрелки (боковое удаление от оси; за концами — до ближнего конца). */
+export function distanceFromArrowKm(arrow: StrikeArrow, point: LonLat): number {
+  return nearestOnArrow(arrow, point)?.distKm ?? 0;
 }
 
 /** Буфер вдоль ломаной: левая сторона вперёд, правая назад; на изгибах — срез по биссектрисе. */
@@ -119,8 +127,8 @@ export function pointAlongArrow(arrow: StrikeArrow, alongKm: number): LonLat {
   return pts[pts.length - 1]!;
 }
 
-/** Расстояние от начала стрелки до первого пересечения с линией; null — не пересекает. */
-export function firstCrossKm(arrow: StrikeArrow, line: readonly LonLat[]): number | null {
+/** Расстояние от начала стрелки до первого пересечения с линией не ближе fromKm; null — не пересекает. */
+export function firstCrossKm(arrow: StrikeArrow, line: readonly LonLat[], fromKm = 0): number | null {
   if (arrow.points.length < 2 || line.length < 2) return null;
   const { to } = projector([...arrow.points, ...line]);
   const arrowPlane = arrow.points.map(to);
@@ -131,13 +139,19 @@ export function firstCrossKm(arrow: StrikeArrow, line: readonly LonLat[]): numbe
     const segKm = distanceKm(arrow.points[i - 1]!, arrow.points[i]!);
     for (let j = 1; j < linePlane.length; j++) {
       const t = segmentCross(arrowPlane[i - 1]!, arrowPlane[i]!, linePlane[j - 1]!, linePlane[j]!);
-      if (t !== null && (best === null || before + t * segKm < best)) best = before + t * segKm;
+      const at = t === null ? null : before + t * segKm;
+      if (at !== null && at >= fromKm && (best === null || at < best)) best = at;
     }
     before += segKm;
   }
   return best;
 }
 
+/**
+ * Рубеж задачи дня — линия своей наступательной задачи, которую стрелка пересекает не ближе
+ * PLANNING.arrow.minLineDistanceKm от начала (первая по ходу); задачи удержания и обороны рубежом
+ * наступления не служат. Нет такой линии — отрезок поперёк стрелки через её конец.
+ */
 export function dayTaskLine(
   state: OperationState,
   sideId: string,
@@ -146,10 +160,10 @@ export function dayTaskLine(
   const lines = ensureFlow(state).flow!.objectiveLines;
   let best: Readonly<{ line: readonly LonLat[]; objectiveId: string; at: number }> | null = null;
   for (const objective of state.scenario.objectives) {
-    if (objective.sideId !== sideId) continue;
+    if (objective.sideId !== sideId || HOLD_TASK.test(objective.title)) continue;
     const line = lines[objective.id];
     if (!line) continue;
-    const at = firstCrossKm(arrow, line);
+    const at = firstCrossKm(arrow, line, PLANNING.arrow.minLineDistanceKm);
     if (at !== null && (best === null || at < best.at)) best = { line, objectiveId: objective.id, at };
   }
   if (best) return { line: best.line, objectiveId: best.objectiveId };
