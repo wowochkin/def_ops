@@ -4163,6 +4163,18 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-planning-intent",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Оценка замысла в проведении: нужное соотношение для прорыва (учебное допущение)",
+      "description": "Соотношение боевых потенциалов своих сил и противника на направлении удара, ниже которого оценка замысла в проведении предупреждает, что для прорыва нужен второй эшелон или огонь. Принято по общему правилу «три к одному» для прорыва подготовленной обороны.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "breakthroughRatio": 3
+      },
+      "limitations": "Значение — порядок величины, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-planning-recon",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/planning/coefficients.ts",

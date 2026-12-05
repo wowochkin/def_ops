@@ -1,4 +1,4 @@
-export { PLANNING, PLANNING_ESTIMATE_NORM_ROWS, PLANNING_NORM_ROWS } from './coefficients';
+export { PLANNING, PLANNING_ESTIMATE_NORM_ROWS, PLANNING_INTENT_NORM_ROWS, PLANNING_NORM_ROWS } from './coefficients';
 export { estimateEnemy, type EnemyEstimateResult } from './enemy-estimate';
 export {
   arrowLengthKm, dayTaskLine, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointAlongArrow, pointInStrip,
@@ -14,3 +14,4 @@ export { runVariant, type PostureSource, type TimelineRow, type VariantProgress,
 export { VARIANT_ROWS, type VariantRow, type VariantRowGroup } from './variant-rows';
 export { computeVariantResult, type VariantResult } from './variant-result';
 export { compareVariants } from './compare';
+export { assessIntent, type IntentAssessment, type IntentNote } from './intent-assessment';

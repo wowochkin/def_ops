@@ -12,6 +12,7 @@ export const PLANNING = {
     artilleryStandoffKm: 12, groupKm: 2, prepAreaKm: 3, maxContactAgeMinutes: 60, minConfidence: 0.5,
     reachMarginKm: 5, artilleryBehindFrontKm: 3,
   },
+  intent: { breakthroughRatio: 3 },
 } as const;
 
 export const PLANNING_NORM_ROWS = {
@@ -23,4 +24,8 @@ export const PLANNING_NORM_ROWS = {
 export const PLANNING_ESTIMATE_NORM_ROWS = {
   'kshvi-planning-recon': 'reconHours',
   'kshvi-planning-enemy-estimate': 'enemyEstimateSpread',
+} as const;
+
+export const PLANNING_INTENT_NORM_ROWS = {
+  'kshvi-planning-intent': 'intent',
 } as const;

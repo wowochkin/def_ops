@@ -8,6 +8,9 @@ import type { WeaponClass } from '../potential/coefficients';
 import { groupPotential, sidePotential, sidePotentialBreakdown, type PotentialBreakdown } from '../potential/potential';
 import { PLANNING } from './coefficients';
 import {
+  aliveUnits, avg, crossedDirection, directionRatio, groupOf, otherSide, sideUnits, SUPPRESSED_ABOVE,
+} from './direction';
+import {
   arrowLengthKm, distanceAlongArrowKm, distanceFromArrowKm, firstCrossKm, pointInStrip,
 } from './geometry';
 import type { VariantRun } from './run-variant';
@@ -31,22 +34,11 @@ export type VariantResult = Readonly<{
 type Row = number | string | null;
 
 const HALF_WIDTH = PLANNING.fires.stripHalfWidthKm;
-const DIRECTION_BAND_KM = 10;
-const SUPPRESSED_ABOVE = 0.2;
 const MS_PER_HOUR = 3_600_000;
 
 const round = (value: number, digits = 1): number => Math.round(value * 10 ** digits) / 10 ** digits;
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 const whole = (value: number | null): number | null => (value === null ? null : Math.round(value));
-const avg = (values: readonly number[]): number | null => (values.length === 0 ? null : sum(values) / values.length);
-
-function sideUnits(state: OperationState, sideId: string): CommandUnit[] {
-  return Object.values(state.units).filter(unit => unit.sideId === sideId);
-}
-
-function alive(state: OperationState, ids: readonly string[]): CommandUnit[] {
-  return ids.map(id => state.units[id]).filter((unit): unit is CommandUnit => unit !== undefined && unit.personnel.strength > 0);
-}
 
 function holdingTotal(units: readonly CommandUnit[], classes: readonly WeaponClass[], state: OperationState, field: 'destroyed' | 'all'): number {
   let total = 0;
@@ -104,37 +96,6 @@ function percent(part: number, whole: number): number | null {
   return whole > 0 ? round(part / whole * 100) : null;
 }
 
-function otherSide(state: OperationState, sideId: string): string | null {
-  return state.scenario.sides.find(side => side.sideId !== sideId)?.sideId
-    ?? Object.values(state.units).find(unit => unit.sideId !== sideId)?.sideId ?? null;
-}
-
-function inBand(arrow: StrikeArrow, unit: CommandUnit): boolean {
-  return distanceFromArrowKm(arrow, unit.position) <= DIRECTION_BAND_KM
-    && distanceAlongArrowKm(arrow, unit.position) >= -DIRECTION_BAND_KM;
-}
-
-function groupOf(state: OperationState, units: readonly CommandUnit[]): PotentialBreakdown {
-  return groupPotential(units.filter(unit => unit.personnel.strength > 0).map(unit => unit.id), state);
-}
-
-/** Направление, чей сектор пересекает стрелка: больше всего частей в полосе, при равенстве — центр ближе к полосе. */
-function crossedDirection(start: OperationState, enemyId: string, arrow: StrikeArrow): string | null {
-  const byDirection = new Map<string, CommandUnit[]>();
-  for (const unit of sideUnits(start, enemyId)) {
-    if (unit.directionId === null || unit.personnel.strength <= 0) continue;
-    byDirection.set(unit.directionId, [...(byDirection.get(unit.directionId) ?? []), unit]);
-  }
-  const rows = [...byDirection].map(([directionId, units]) => {
-    const inside = units.filter(unit => pointInStrip(unit.position, arrow, HALF_WIDTH)).length;
-    const lon = avg(units.map(unit => unit.position[0]))!;
-    const lat = avg(units.map(unit => unit.position[1]))!;
-    return { directionId, inside, distance: distanceFromArrowKm(arrow, [lon, lat]) };
-  });
-  rows.sort((a, b) => b.inside - a.inside || a.distance - b.distance || (a.directionId < b.directionId ? -1 : 1));
-  return rows[0]?.directionId ?? null;
-}
-
 function hhmm(iso: string): string {
   return iso.slice(11, 16);
 }
@@ -151,13 +112,7 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
   const ownEnd = sidePotential(end, sideId);
   const enemyStart = enemyId ? sidePotential(start, enemyId) : 0;
   const enemyEnd = enemyId ? sidePotential(end, enemyId) : 0;
-  const ownBand = (state: OperationState): number => groupOf(state, sideUnits(state, sideId).filter(unit => inBand(arrow, unit))).total;
-  const enemyBand = (state: OperationState): number => (enemyId
-    ? groupOf(state, sideUnits(state, enemyId).filter(unit => inBand(arrow, unit))).total : 0);
-  const ratio = (state: OperationState): number | null => {
-    const enemyTotal = enemyBand(state);
-    return enemyTotal > 0 ? round(ownBand(state) / enemyTotal, 2) : null;
-  };
+  const ratio = (state: OperationState): number | null => directionRatio(state, sideId, enemyId, arrow);
   const ratios: readonly [number | null, number | null] = [ratio(start), ratio(end)];
   row['pot.own.start'] = ownStart > 0 ? round(ownStart) : null;
   row['pot.own.end'] = ownStart > 0 ? round(ownEnd) : null;
@@ -169,8 +124,8 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
   row['pot.ratio.end'] = ratios[1];
 
   // Задача дня
-  const strikeStart = alive(start, formation.strikeGroup);
-  const strikeEnd = alive(end, formation.strikeGroup);
+  const strikeStart = aliveUnits(start, formation.strikeGroup);
+  const strikeEnd = aliveUnits(end, formation.strikeGroup);
   const leadStart = strikeStart.length > 0 ? frontKmOf(arrow, strikeStart) : null;
   const leadEnd = strikeEnd.length > 0 ? frontKmOf(arrow, strikeEnd) : null;
   const alongLine = firstCrossKm(arrow, formation.dayTaskLine, PLANNING.arrow.minLineDistanceKm) ?? arrowLengthKm(arrow);
@@ -253,8 +208,8 @@ export function computeVariantResult(run: VariantRun, sideId: string, arrow: Str
   const breakdown = (state: OperationState): Record<string, PotentialBreakdown> => ({
     side: sidePotentialBreakdown(state, sideId),
     enemySide: enemyId ? sidePotentialBreakdown(state, enemyId) : groupPotential([], state),
-    strike: groupOf(state, alive(state, formation.strikeGroup)),
-    secondEchelon: groupOf(state, alive(state, formation.secondEchelon)),
+    strike: groupOf(state, aliveUnits(state, formation.strikeGroup)),
+    secondEchelon: groupOf(state, aliveUnits(state, formation.secondEchelon)),
     defense: groupOf(state, enemyId ? sideUnits(state, enemyId).filter(unit => pointInStrip(unit.position, arrow, HALF_WIDTH)) : []),
   });
 
