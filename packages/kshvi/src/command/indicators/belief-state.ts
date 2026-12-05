@@ -27,16 +27,47 @@ function averageStrengthByEchelon(state: OperationState, sideId: string): Readon
   return out;
 }
 
+function equipmentPerPerson(units: readonly CommandUnit[]): ReadonlyMap<string, number> {
+  const ready = new Map<string, number>();
+  let strength = 0;
+  for (const unit of units) {
+    strength += unit.personnel.strength;
+    for (const [typeId, holding] of Object.entries(unit.equipment)) ready.set(typeId, (ready.get(typeId) ?? 0) + holding.ready);
+  }
+  const out = new Map<string, number>();
+  if (strength <= 0) return out;
+  for (const [typeId, total] of ready) out.set(typeId, total / strength);
+  return out;
+}
+
+function equipmentDensityByEchelon(state: OperationState, sideId: string): (echelon: Echelon) => ReadonlyMap<string, number> {
+  const own = Object.values(state.units).filter(unit => unit.sideId === sideId);
+  const ground = equipmentPerPerson(own.filter(unit => unit.service === 'GROUND'));
+  const cache = new Map<Echelon, ReadonlyMap<string, number>>();
+  return echelon => {
+    const cached = cache.get(echelon);
+    if (cached) return cached;
+    const sameEchelon = own.filter(unit => unit.echelon === echelon);
+    const density = sameEchelon.length > 0 ? equipmentPerPerson(sameEchelon) : ground;
+    cache.set(echelon, density);
+    return density;
+  };
+}
+
 function proxyUnit(
   contact: Contact,
   truth: CommandUnit | undefined,
   strengthByEchelon: ReadonlyMap<Echelon, number>,
+  densityOf: (echelon: Echelon) => ReadonlyMap<string, number>,
   observerSideId: string,
 ): CommandUnit | null {
   const enemySideId = truth?.sideId ?? (contact.unitId.startsWith('b-') || contact.unitId.startsWith('ref-b') ? 'blue' : 'red');
   if (enemySideId === observerSideId) return null;
   const echelon = truth?.echelon ?? 'BRIGADE';
   const strength = Math.round(strengthByEchelon.get(echelon) ?? 1000);
+  // Оценка техники противника — по своему штату того же звена, как и численность.
+  const equipment: Record<string, CommandUnit['equipment'][string]> = {};
+  for (const [typeId, perPerson] of densityOf(echelon)) equipment[typeId] = { ready: perPerson * strength, damaged: 0, destroyed: 0 };
   return {
     id: contact.unitId,
     sideId: enemySideId,
@@ -49,7 +80,7 @@ function proxyUnit(
     route: null,
     speedKmh: null,
     personnel: { strength, authorized: strength, killed: 0, wounded: 0 },
-    equipment: {},
+    equipment,
     stocks: { fuelKm: null, ammoSalvos: null },
     morale: null,
     comms: 'CONNECTED',
@@ -60,12 +91,13 @@ function proxyUnit(
 
 function proxyUnits(state: OperationState, sideId: string): Readonly<Record<string, CommandUnit>> {
   const strengthByEchelon = averageStrengthByEchelon(state, sideId);
+  const densityOf = equipmentDensityByEchelon(state, sideId);
   const out: Record<string, CommandUnit> = {};
   const seen = new Set<string>();
   for (const contact of visibleContacts(state, sideId)) {
     if (seen.has(contact.unitId)) continue;
     seen.add(contact.unitId);
-    const unit = proxyUnit(contact, state.units[contact.unitId], strengthByEchelon, sideId);
+    const unit = proxyUnit(contact, state.units[contact.unitId], strengthByEchelon, densityOf, sideId);
     if (unit) out[unit.id] = unit;
   }
   return out;
@@ -163,5 +195,7 @@ export function buildSideBeliefState(
     morale: state.morale,
     sideControl: state.sideControl,
     agents: state.agents,
+    ...(state.weaponCatalog ? { weaponCatalog: state.weaponCatalog } : {}),
+    ...(state.potentialStart ? { potentialStart: state.potentialStart } : {}),
   };
 }
