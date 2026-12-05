@@ -12,7 +12,8 @@ type Options = Omit<ExerciseStoreOptions, 'snapshot' | 'onSnapshot'> & Readonly<
 function load(file: string): ExerciseStoreSnapshot | undefined {
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    // Предел строки Node проверяется по байтам файла, а не по символам: кириллица в UTF-8 — два байта на букву.
+    text = new TextDecoder().decode(readFileSync(file));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
