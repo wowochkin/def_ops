@@ -29,6 +29,8 @@ export const MAX_VARIANTS = 4;
 
 export type EnemyEstimate = Readonly<{
   sideIds: readonly string[];
+  /** Число обнаруженных частей по оценке стороны. */
+  units: number;
   /** Потенциал противника по оценке стороны: середина и границы ±20 %. */
   potential: Readonly<{ low: number; mid: number; high: number }>;
   /** Достоверность оценки — средняя уверенность контактов стороны, 0 — контактов нет. */
@@ -397,6 +399,7 @@ export class PlanningService {
       formations,
       enemy: {
         sideIds: enemySides,
+        units: estimate.units,
         potential: { low: ROUND(estimate.potential.low), mid: ROUND(estimate.potential.mid), high: ROUND(estimate.potential.high) },
         confidence: Math.round(estimate.confidence * 100) / 100,
         byClass: estimate.byClass,

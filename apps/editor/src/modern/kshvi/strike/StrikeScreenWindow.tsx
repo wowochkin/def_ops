@@ -4,6 +4,7 @@ import type { ProjectionFeedDeps } from '../command/projection-feed';
 import type { CommandWindowRef } from '../command/room-types';
 import { ExerciseClient, type KshviClient } from '../kshvi-api';
 import { readSessionCsrf } from '../session-csrf';
+import { StrikeEnemyPanel } from './StrikeEnemyPanel';
 import { StrikeMapScreen } from './StrikeMapScreen';
 import { bindStrikeWindow, type StrikeState } from './strike-sync';
 
@@ -28,7 +29,9 @@ export function StrikeScreenWindow(props: Readonly<{
     <main className="strike-window" data-screen={windowRef.screen} data-stage={state.stage}>
       {windowRef.screen === 2
         ? <StrikeMapScreen state={state} windowRef={windowRef} client={client} bus={bus} feed={props.feed} />
-        : <h1>Экран 3: сравнение вариантов</h1>}
+        : state.stage === 'RESULTS'
+          ? <h1>Экран 3: сравнение вариантов</h1>
+          : <StrikeEnemyPanel state={state} />}
     </main>
   );
 }

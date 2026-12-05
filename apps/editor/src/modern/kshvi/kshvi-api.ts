@@ -284,6 +284,7 @@ export type PlanningView = Readonly<{
   issues: readonly ArrowIssue[];
   enemy: Readonly<{
     sideIds: readonly string[];
+    units?: number;
     potential: Readonly<{ low: number; mid: number; high: number }>;
     confidence: number;
     byClass: Readonly<Record<'COMBAT' | 'SUPPLY' | 'COMMAND_POST' | 'UNKNOWN', number>>;
