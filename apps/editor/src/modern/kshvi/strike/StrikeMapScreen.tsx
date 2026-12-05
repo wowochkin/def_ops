@@ -13,11 +13,11 @@ import { sideProjectionFeedDeps, type ProjectionFeedDeps } from '../command/proj
 import type { CommandWindowRef } from '../command/room-types';
 import { useSideProjection } from '../command/useSideProjection';
 import type { KshviClient } from '../kshvi-api';
-import { installStrikeLayers, STRIKE_ARROW_LAYERS, type StrikeLayerHandle } from './strike-map-layers';
+import { installStrikeLayers, STRIKE_ARROW_LAYERS, type SheetMode, type StrikeLayerHandle } from './strike-map-layers';
 import {
   appendArrow, arrowNumber, buildAchievedFeatures, buildArrowFeatures, buildDayLineFeatures, buildFireStripFeatures,
-  buildFormationFeatures, buildMainEffortFeatures, buildPotentialFeatures, buildProgressFeatures, completedResults,
-  removeArrow, STRIKE_MAP_HEADER, strikeSideColors, variantLabel,
+  buildFormationFeatures, buildMainEffortFeatures, buildPotentialCard, buildProgressFeatures, completedResults,
+  formationUnitIds, removeArrow, STRIKE_MAP_HEADER, strikeFitPoints, strikeSideColors, variantLabel,
 } from './strike-map-features';
 import type { StrikeState } from './strike-sync';
 import '../command/screens/operation-map.css';
@@ -25,6 +25,10 @@ import './strike-map.css';
 
 const PICK_REQUEST = 'strike-draw';
 const NO_FEATURES: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+const FIT_MAX_ZOOM = 11.5;
+const FIT_MARGIN = 0.1;
+const SHEET_MODE_LABEL: Readonly<Record<SheetMode, string>> = { muted: 'приглушены', hidden: 'скрыты', full: 'яркие' };
+const NEXT_SHEET_MODE: Readonly<Record<SheetMode, SheetMode>> = { muted: 'hidden', hidden: 'full', full: 'muted' };
 
 const newArrowId = (): string => `arrow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -91,9 +95,18 @@ export function StrikeMapScreen(props: Readonly<{
   const selectedArrow = arrows.find(arrow => arrow.id === selectedId) ?? null;
   const selectedNumber = selectedId ? arrowNumber(arrows, selectedId) : 0;
   const drawing = state.stage === 'DRAW';
+  const selectedFormation = selectedId ? state.view?.formations[selectedId] ?? null : null;
+  const formationIds = useMemo(() => formationUnitIds(selectedFormation), [selectedFormation]);
+  const card = useMemo(() => {
+    if (state.stage !== 'RESULTS' || !selectedArrow) return null;
+    const result = completedResults(state.view?.record.results ?? null).find(item => item.arrowId === selectedArrow.id);
+    return result ? buildPotentialCard({ arrow: selectedArrow, result, others: arrows.filter(a => a.id !== selectedArrow.id) }) : null;
+  }, [state.stage, state.view?.record.results, selectedArrow, arrows]);
 
   const [handle, setHandle] = useState<StrikeLayerHandle | null>(null);
   const [pick, setPick] = useState<PickState | null>(null);
+  const [sheetMode, setSheetMode] = useState<SheetMode>('muted');
+  const [cardAt, setCardAt] = useState<{ x: number; y: number } | null>(null);
   const live = useRef({
     pick: null as PickState | null,
     arrows: arrows as readonly StrikeArrow[],
@@ -187,13 +200,27 @@ export function StrikeMapScreen(props: Readonly<{
 
   useEffect(() => {
     if (!handle || !projection) return;
-    handle.setData('units', buildUnitFeatures({
+    const units = buildUnitFeatures({
       units: projection.ownUnits, positions: {}, sheet: sheetIndex, selectedUnitId: null,
-    }));
+    });
+    handle.setData('units', {
+      ...units,
+      features: units.features.map(f => ({
+        ...f, properties: { ...f.properties, bright: formationIds.has(String(f.properties?.id ?? '').replace(/:comms-ring$/, '')) },
+      })),
+    });
     handle.setData('contacts', buildContactFeatures({
       contacts: projection.contacts, nowIso: projection.clock.now, sheet: sheetIndex, ownSideId: windowRef.sideId,
     }));
-  }, [handle, projection, sheetIndex, windowRef.sideId]);
+  }, [handle, projection, sheetIndex, windowRef.sideId, formationIds]);
+
+  // Знаки листа приглушены; ярко — части построения выбранной стрелки и контакты противника.
+  const brightMarkerIds = useMemo(() => {
+    const bright = new Set<string>(formationIds);
+    for (const contact of projection?.contacts ?? []) bright.add(contact.unitId);
+    return (shownSheet?.markers ?? []).filter(m => m.links.forceId && bright.has(m.links.forceId)).map(m => m.id);
+  }, [shownSheet, formationIds, projection?.contacts]);
+  useEffect(() => { handle?.setSheetMode(sheetMode, brightMarkerIds); }, [handle, sheetMode, brightMarkerIds, sheet]);
 
   useEffect(() => { handle?.setSideColors(colors.own, colors.enemy); }, [handle, colors]);
 
@@ -222,12 +249,58 @@ export function StrikeMapScreen(props: Readonly<{
         features: [
           ...buildAchievedFeatures({ result, color: colors.own }).features,
           ...buildMainEffortFeatures({ result, color: colors.enemy }).features,
-          ...buildPotentialFeatures({ arrow: selectedArrow, result, color: colors.own }).features,
         ],
       }
       : NO_FEATURES);
     handle.raise();
   }, [handle, state, arrows, selectedId, selectedArrow, colors, timeZone]);
+
+  // Карточка потенциалов — на экране у острия выбранной стрелки; едет вместе с картой.
+  useEffect(() => {
+    const canvas = live.current.canvas;
+    if (!handle || !canvas || !card) { setCardAt(null); return; }
+    const place = (): void => {
+      const at = canvas.project([card.tip[0], card.tip[1]]);
+      setCardAt(prev => (prev && prev.x === at.x && prev.y === at.y ? prev : { x: at.x, y: at.y }));
+    };
+    place();
+    canvas.on('move', place);
+    return () => { canvas.off('move', place); };
+  }, [handle, card]);
+
+  // Рамка карты — под стрелки, построение и рубеж задачи дня; ручное движение не перебивается до смены этапа или выбора.
+  const fitKey = `${state.stage}|${selectedId ?? ''}`;
+  const fitReady = handle !== null && state.view !== null && projection !== null;
+  useEffect(() => {
+    const canvas = live.current.canvas;
+    if (!fitReady || !canvas) return;
+    const view = state.view!;
+    const result = state.stage === 'RESULTS' && selectedId
+      ? completedResults(view.record.results).find(item => item.arrowId === selectedId) ?? null
+      : null;
+    const own = (projection?.ownUnits ?? []).map((unit): [number, number] => [unit.position[0], unit.position[1]]);
+    const seen = (projection?.contacts ?? []).map((contact): [number, number] => [contact.position[0], contact.position[1]]);
+    const points = strikeFitPoints({
+      arrows: view.record.arrows, formation: selectedId ? view.formations[selectedId] ?? null : null,
+      dayLine: view.dayTask.line ?? null, result, fallback: [...own, ...seen],
+    });
+    if (points.length === 0) return;
+    const lons = points.map(p => p[0]);
+    const lats = points.map(p => p[1]);
+    const el = canvas.getCanvas?.() as HTMLCanvasElement | undefined;
+    const w = el?.clientWidth || 1440;
+    const h = el?.clientHeight || 900;
+    canvas.fitBounds(
+      [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      {
+        padding: {
+          left: w * FIT_MARGIN, right: w * FIT_MARGIN, top: h * FIT_MARGIN + 50, bottom: h * FIT_MARGIN + 70,
+        },
+        maxZoom: FIT_MAX_ZOOM, duration: 0,
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitReady, fitKey, handle]);
 
   useEffect(() => {
     if (!drawing && live.current.pick) setPickState(null);
@@ -253,6 +326,14 @@ export function StrikeMapScreen(props: Readonly<{
         <span className="kshvi-opmap__badge strike-map__header" data-testid="strike-map-header">{mapHeader(state, selectedNumber)}</span>
       </div>
       <div className="strike-map__toolbar">
+        <button
+          type="button"
+          data-testid="strike-sheet-toggle"
+          title="Знаки листа: приглушены → скрыты → яркие"
+          onClick={() => setSheetMode(mode => NEXT_SHEET_MODE[mode])}
+        >
+          Знаки листа: {SHEET_MODE_LABEL[sheetMode]}
+        </button>
         <button
           type="button"
           disabled={!drawing || pick !== null}
@@ -301,6 +382,28 @@ export function StrikeMapScreen(props: Readonly<{
             <button type="button" onClick={() => setPickState(null)} title="Esc">Отмена</button>
           </span>
         </div>
+      )}
+
+      {card && cardAt && (
+        <aside
+          className="strike-map__callout"
+          data-testid="strike-map-callout"
+          aria-label="Потенциалы выбранного варианта"
+          style={{
+            left: cardAt.x + card.dir[0] * card.distancePx,
+            top: cardAt.y + card.dir[1] * card.distancePx,
+            transform: `translate(${card.dir[0] > 0.38 ? '0' : card.dir[0] < -0.38 ? '-100%' : '-50%'}, ${card.dir[1] > 0.38 ? '0' : card.dir[1] < -0.38 ? '-100%' : '-50%'})`,
+          }}
+        >
+          <dl>
+            {card.rows.map(row => (
+              <div key={row.title} className="strike-map__callout-row">
+                <dt>{row.title}</dt>
+                <dd>{row.from} <span aria-hidden="true">→</span><span className="strike-map__sr"> в конце суток </span> <strong>{row.to}</strong></dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
       )}
 
       <p className="strike-map__legend" data-testid="strike-map-legend">

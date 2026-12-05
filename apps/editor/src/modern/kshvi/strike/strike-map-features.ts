@@ -5,8 +5,9 @@ import type { PlanningFormation, PlanningOutcome } from '../kshvi-api';
 
 export const STRIKE_MAP_HEADER = 'Варианты направления главного удара — после расчёта выбирается один';
 
-export const ARROW_WIDTH_SELECTED = 5;
-export const ARROW_WIDTH_OTHER = 2;
+/** Ширина линии стрелки, px: выбранная — главное на карте, остальные — тонкий пунктир. */
+export const ARROW_WIDTH_SELECTED = 9;
+export const ARROW_WIDTH_OTHER = 3.5;
 /** Радиус зоны основных усилий обороны вокруг центра сектора, км. */
 export const MAIN_EFFORT_RADIUS_KM = 8;
 const MAIN_EFFORT_VERTICES = 24;
@@ -51,6 +52,31 @@ export function tipBearing(points: readonly LonLat[]): number {
   return Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360 * 10) / 10;
 }
 
+type Dir = readonly [number, number];
+
+/** Единичный вектор на экране (x вправо, y вниз) для азимута по часовой от севера. */
+function screenDir(bearing: number): Dir {
+  const rad = (bearing * Math.PI) / 180;
+  return [Math.sin(rad), -Math.cos(rad)];
+}
+
+/** Якорь подписи, чтобы текст лёг в сторону `dir` от точки. */
+function anchorToward(dir: Dir): string {
+  const h = dir[0] > 0.38 ? 'left' : dir[0] < -0.38 ? 'right' : '';
+  const v = dir[1] > 0.38 ? 'top' : dir[1] < -0.38 ? 'bottom' : '';
+  return v && h ? `${v}-${h}` : v || h || 'center';
+}
+
+/** Подпись «Вар. N»: сбоку от кружка, поперёк хода стрелки, чтобы не лезть под наконечник. */
+function labelSide(bearing: number): Dir {
+  const f = screenDir(bearing);
+  const perp: Dir = [-f[1], f[0]];
+  if (Math.abs(perp[0]) < 0.35) return perp[1] < 0 ? perp : [-perp[0], -perp[1]];
+  return perp[0] > 0 ? perp : [-perp[0], -perp[1]];
+}
+
+const LABEL_OFFSET_EM = 1.45;
+
 /** Стрелки: выбранная сплошная и жирная, остальные тонкий пунктир; у острия — кружок с номером и «Вар. N». */
 export function buildArrowFeatures(input: Readonly<{
   arrows: readonly StrikeArrow[];
@@ -69,7 +95,11 @@ export function buildArrowFeatures(input: Readonly<{
     }
     const tip = arrow.points.at(-1);
     if (tip) {
-      features.push(point(tip, { ...base, kind: 'badge' }));
+      const side = arrow.points.length >= 2 ? labelSide(tipBearing(arrow.points)) : ([1, 0] as Dir);
+      features.push(point(tip, {
+        ...base, kind: 'badge', labelAnchor: anchorToward(side),
+        labelOffset: [side[0] * LABEL_OFFSET_EM, side[1] * LABEL_OFFSET_EM],
+      }));
       if (arrow.points.length >= 2) {
         features.push(point(tip, { ...base, kind: 'arrow-head', bearing: tipBearing(arrow.points) }));
       }
@@ -114,9 +144,53 @@ export function buildFormationFeatures(input: Readonly<{ formation: PlanningForm
   }))));
 }
 
+/** Части построения — для них знак и подпись на карте остаются яркими, остальные свои приглушены. */
+export function formationUnitIds(formation: PlanningFormation | null): ReadonlySet<string> {
+  if (!formation) return new Set();
+  return new Set([...formation.strike, ...formation.echelon, ...formation.reserve, ...formation.fires].map(unit => unit.id));
+}
+
+/** Доля размера основы, на которую рамка захватывает остальные части построения (второй эшелон, резерв, огневые средства). */
+const FIT_EXTRA_REACH = 0.5;
+
+/**
+ * Рамка карты: основа — стрелки, ударная группировка, рубеж задачи дня и (в результатах) достигнутый рубеж и зона усилий;
+ * прочие части построения входят, если лежат недалеко от основы, — дальние не отодвигают стрелки в мелкий масштаб.
+ */
+export function strikeFitPoints(input: Readonly<{
+  arrows: readonly StrikeArrow[];
+  formation: PlanningFormation | null;
+  dayLine: readonly LonLat[] | null;
+  result?: VariantResult | null;
+  fallback?: readonly LonLat[];
+}>): readonly LonLat[] {
+  const core: LonLat[] = input.arrows.flatMap(arrow => arrow.points);
+  const at = (unit: PlanningFormation['strike'][number]): LonLat => [unit.position[0], unit.position[1]];
+  if (input.formation) core.push(...input.formation.strike.map(at));
+  if (input.dayLine) core.push(...input.dayLine);
+  if (input.result) {
+    core.push(...input.result.achievedLine);
+    if (input.result.mainEffort) core.push(input.result.mainEffort.sectorCenter);
+  }
+  if (core.length === 0) return [...(input.fallback ?? [])];
+  if (!input.formation) return core;
+  const lons = core.map(p => p[0]);
+  const lats = core.map(p => p[1]);
+  const dx = (Math.max(...lons) - Math.min(...lons)) * FIT_EXTRA_REACH;
+  const dy = (Math.max(...lats) - Math.min(...lats)) * FIT_EXTRA_REACH;
+  const near = (p: LonLat): boolean => (
+    p[0] >= Math.min(...lons) - dx && p[0] <= Math.max(...lons) + dx && p[1] >= Math.min(...lats) - dy && p[1] <= Math.max(...lats) + dy
+  );
+  const extra = [...input.formation.echelon, ...input.formation.reserve, ...input.formation.fires].map(at).filter(near);
+  return [...core, ...extra];
+}
+
 export function buildDayLineFeatures(input: Readonly<{ line: readonly LonLat[] | null; label: string | null }>): Fc {
   if (!input.line || input.line.length < 2) return fc([]);
-  return fc([line(input.line, { kind: 'day-line', caption: input.label ?? 'Рубеж задачи дня' })]);
+  return fc([
+    line(input.line, { kind: 'day-line', caption: input.label ?? 'Рубеж задачи дня' }),
+    point(input.line[0]!, { kind: 'day-label', caption: 'Рубеж задачи дня' }),
+  ]);
 }
 
 function arrowPrefix(arrow: StrikeArrow, fraction: number): readonly LonLat[] {
@@ -206,7 +280,15 @@ export function buildAchievedFeatures(input: Readonly<{ result: VariantResult; c
   })]);
 }
 
-/** Зона основных усилий обороны: круг вокруг центра сектора, цвет — сторона обороны. */
+/** Человеческое название направления основных усилий из строки результата; служебный код не показывается. */
+export function effortDirectionName(result: VariantResult): string | null {
+  const name = result.rows?.['enemy.effort'];
+  if (typeof name !== 'string' || name.trim() === '') return null;
+  const id = result.mainEffort?.directionId ?? null;
+  return /^dir[-_]/i.test(name) || name === id ? null : name;
+}
+
+/** Зона основных усилий обороны: круг вокруг центра сектора, цвет — сторона обороны; подпись — над кругом. */
 export function buildMainEffortFeatures(input: Readonly<{ result: VariantResult; color: string }>): Fc {
   const effort = input.result.mainEffort;
   if (!effort) return fc([]);
@@ -215,37 +297,90 @@ export function buildMainEffortFeatures(input: Readonly<{ result: VariantResult;
     const angle = (i / MAIN_EFFORT_VERTICES) * 2 * Math.PI;
     return fromLocalKm([Math.sin(angle) * MAIN_EFFORT_RADIUS_KM, Math.cos(angle) * MAIN_EFFORT_RADIUS_KM], center);
   });
-  const caption = effort.directionId
-    ? `Основные усилия обороны: ${effort.directionId}`
-    : 'Основные усилия обороны';
+  const name = effortDirectionName(input.result);
+  const caption = name ? `Основные усилия обороны: ${name}` : 'Основные усилия обороны';
   return fc([
     {
       type: 'Feature',
       geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]!].map(p => [p[0], p[1]])] },
-      properties: { kind: 'main-effort', arrowId: input.result.arrowId, color: input.color, caption },
+      properties: { kind: 'main-effort', arrowId: input.result.arrowId, color: input.color },
     },
     point(center, { kind: 'main-effort-center', arrowId: input.result.arrowId, color: input.color }),
+    point(fromLocalKm([0, MAIN_EFFORT_RADIUS_KM], center), {
+      kind: 'main-effort-label', arrowId: input.result.arrowId, color: input.color, caption,
+    }),
   ]);
 }
 
-const whole = (value: number): string => String(Math.round(value));
-const ratioText = (value: number | null): string => (value === null ? '—' : `${value.toFixed(1).replace('.', ',')} : 1`);
+const whole = (value: number): string => Math.round(value).toLocaleString('ru-RU');
+const ratioText = (value: number | null): string => {
+  if (value === null) return '—';
+  const digits = value > 0 && value < 0.1 ? 2 : 1;
+  return value.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
 
-/** Подпись у середины стрелки: потенциалы ударной группировки и обороны на направлении (начало → конец). */
-export function buildPotentialFeatures(input: Readonly<{ arrow: StrikeArrow; result: VariantResult; color: string }>): Fc {
+/** Куда класть карточку: подальше от тела своей стрелки и остальных стрелок, не на сторону подписи «Вар. N». */
+function cardSide(arrow: StrikeArrow, others: readonly StrikeArrow[]): Readonly<{ dir: Dir; px: number }> {
+  const bearing = tipBearing(arrow.points);
+  const f = screenDir(bearing);
+  const label = labelSide(bearing);
+  const away: Dir = [-label[0], -label[1]];
+  const diag = (a: Dir, b: Dir): Dir => {
+    const x = a[0] + b[0];
+    const y = a[1] + b[1];
+    const len = Math.hypot(x, y) || 1;
+    return [x / len, y / len];
+  };
+  const candidates: ReadonlyArray<Readonly<{ dir: Dir; px: number }>> = [
+    { dir: away, px: 40 }, { dir: diag(f, away), px: 64 }, { dir: f, px: 84 },
+  ];
+  const tip = arrow.points.at(-1)!;
+  const reach = 14;
+  const cosLat = Math.cos(tip[1] * Math.PI / 180);
+  const body = [...arrow.points.slice(0, -1), ...others.flatMap(other => other.points)];
+  const penalty = (dir: Dir): number => {
+    // экранный y вниз, широта вверх
+    const at: LonLat = [tip[0] + (dir[0] * reach) / (KM_PER_DEG * cosLat), tip[1] - (dir[1] * reach) / KM_PER_DEG];
+    return body.reduce((sum, p) => {
+      const dx = (p[0] - at[0]) * KM_PER_DEG * cosLat;
+      const dy = (p[1] - at[1]) * KM_PER_DEG;
+      return sum + Math.exp(-Math.hypot(dx, dy) / reach);
+    }, 0);
+  };
+  return candidates.reduce((best, item) => (penalty(item.dir) < penalty(best.dir) ? item : best));
+}
+
+export type PotentialCard = Readonly<{
+  arrowId: string;
+  /** Острие выбранной стрелки — опорная точка карточки. */
+  tip: LonLat;
+  /** Единичный вектор на экране от острия к карточке и расстояние до её ближнего края, px. */
+  dir: readonly [number, number];
+  distancePx: number;
+  rows: ReadonlyArray<Readonly<{ title: string; from: string; to: string }>>;
+}>;
+
+/** Карточка-выноска у острия выбранной стрелки: потенциалы ударной группировки и обороны на направлении (начало → конец). */
+export function buildPotentialCard(input: Readonly<{
+  arrow: StrikeArrow;
+  result: VariantResult;
+  others?: readonly StrikeArrow[];
+}>): PotentialCard | null {
   const { arrow, result } = input;
-  if (arrow.points.length < 2) return fc([]);
+  if (arrow.points.length < 2) return null;
   const { own, enemy, directionRatio } = result.potential;
-  const ratio = directionRatio[0] === null && directionRatio[1] === null
-    ? '—'
-    : `${ratioText(directionRatio[0])} → ${ratioText(directionRatio[1])}`;
-  const caption = [
-    `Ударная группировка: ${whole(own[0])} → ${whole(own[1])}`,
-    `Оборона на направлении: ${whole(enemy[0])} → ${whole(enemy[1])}, соотношение ${ratio}`,
-  ].join('\n');
-  return fc([point(pointAlongArrow(arrow, arrowLengthKm(arrow) / 2), {
-    kind: 'potential', arrowId: arrow.id, color: input.color, caption,
-  })]);
+  const side = cardSide(arrow, input.others ?? []);
+  return {
+    arrowId: arrow.id,
+    tip: arrow.points.at(-1)!,
+    dir: side.dir,
+    distancePx: side.px,
+    rows: [
+      { title: 'Ударная группировка', from: whole(own[0]), to: whole(own[1]) },
+      { title: 'Оборона на направлении', from: whole(enemy[0]), to: whole(enemy[1]) },
+      { title: 'Соотношение', from: ratioText(directionRatio[0]), to: ratioText(directionRatio[1]) },
+    ],
+  };
 }
 
 export function completedResults(results: readonly PlanningOutcome[] | null): readonly VariantResult[] {

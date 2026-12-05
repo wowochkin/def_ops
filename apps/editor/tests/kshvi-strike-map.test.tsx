@@ -135,13 +135,14 @@ describe('карта нанесения: экран 2', () => {
     mount(stateOf());
     await screen.findByTestId('strike-map-ready');
     expect(screen.getByTestId('strike-map-header').textContent).toBe(STRIKE_MAP_HEADER);
+    await waitFor(() => expect(kinds(lastData('day'))).toEqual(['day-line', 'day-label']));
     const arrows = lastData('arrows');
     const lines = arrows.features.filter(f => f.properties!.kind === 'arrow');
     expect(lines.map(f => [f.properties!.arrowId, f.properties!.dashed])).toEqual([['a1', false], ['a2', true]]);
     expect(new Set(arrows.features.map(f => f.properties!.color))).toEqual(new Set([COMMAND_NEUTRAL.mapSideBlue]));
     expect(arrows.features.filter(f => f.properties!.kind === 'badge').map(f => f.properties!.label)).toEqual(['Вар. 1', 'Вар. 2']);
     expect(kinds(lastData('formation'))).toEqual(['unit-halo']);
-    expect(kinds(lastData('day'))).toEqual(['day-line']);
+    expect(kinds(lastData('day'))).toEqual(['day-line', 'day-label']);
     expect(lastData('strip').features).toEqual([]);
     expect(lastData('results').features).toEqual([]);
   });
@@ -231,11 +232,49 @@ describe('карта нанесения: экран 2', () => {
     await screen.findByTestId('strike-map-ready');
     expect(screen.getByTestId('strike-map-header').textContent).toContain('Вар. 1');
     const results = lastData('results');
-    expect(kinds(results)).toEqual(['achieved', 'main-effort', 'main-effort-center', 'potential']);
+    expect(kinds(results)).toEqual(['achieved', 'main-effort', 'main-effort-center', 'main-effort-label']);
+    const callout = await screen.findByTestId('strike-map-callout');
+    expect(callout.textContent).toContain('Ударная группировка');
+    expect(callout.textContent).toContain('120');
     const effort = results.features.find(f => f.properties!.kind === 'main-effort')!;
     expect(effort.properties!.color).toBe(COMMAND_NEUTRAL.mapSideRed);
     expect(kinds(lastData('strip'))).toContain('fire-strip');
     expect(kinds(lastData('strip'))).toContain('fire-hatch');
+  });
+
+  it('карта подстраивается под стрелки, построение и рубеж; смена выбора подстраивает снова', async () => {
+    const { update } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(1));
+    const [bounds, options] = map().fitBounds.mock.calls[0]! as [number[][], { padding: { left: number }; maxZoom: number }];
+    expect(bounds[0]![0]).toBeCloseTo(30.4, 5);
+    expect(bounds[1]![0]).toBeCloseTo(31.0, 5);
+    expect(options.padding.left).toBeGreaterThan(0);
+    expect(options.maxZoom).toBeLessThanOrEqual(12);
+    update(stateOf({ selectedArrowId: 'a2' }));
+    await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(2));
+  });
+
+  it('перерисовка без смены этапа и выбора карту не двигает', async () => {
+    const { update } = mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(1));
+    update(stateOf());
+    update(stateOf({ progress: {} }));
+    expect(map().fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Знаки листа»: приглушены по умолчанию, переключатель — скрыты, яркие', async () => {
+    mount(stateOf());
+    await screen.findByTestId('strike-map-ready');
+    const toggle = screen.getByTestId('strike-sheet-toggle');
+    expect(toggle.textContent).toBe('Знаки листа: приглушены');
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Знаки листа: скрыты');
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Знаки листа: яркие');
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Знаки листа: приглушены');
   });
 
   it('выбран вариант без расчёта — результатов на карте нет', async () => {

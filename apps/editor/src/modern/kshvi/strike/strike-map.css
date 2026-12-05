@@ -5,7 +5,7 @@
 .strike-map__toolbar {
   position: absolute;
   top: 0.75rem;
-  right: 0.75rem;
+  right: 3.75rem;
   z-index: 2;
   display: flex;
   gap: 0.5rem;
@@ -48,3 +48,25 @@
 .strike-window[data-screen='2'] {
   height: 100vh;
 }
+
+.strike-map__callout {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  padding: 0.6rem 0.9rem;
+  color: var(--cmd-white);
+  background: var(--cmd-map-overlay-90);
+  border: 2px solid var(--cmd-white);
+  border-radius: 0.6rem;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  font-size: 21px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.strike-map__callout dl { margin: 0; }
+.strike-map__callout-row { display: flex; justify-content: space-between; gap: 1.5rem; }
+.strike-map__callout dt { color: var(--cmd-muted); }
+.strike-map__callout dd { margin: 0; font-variant-numeric: tabular-nums; }
+.strike-map__callout strong { font-weight: 700; }
+.strike-map__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

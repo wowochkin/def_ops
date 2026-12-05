@@ -21,7 +21,6 @@ const BASE = arg('--url', 'http://127.0.0.1:5199');
 const OUT = resolve(ROOT, arg('--out', 'docs/img'));
 const ENV_DIR = process.env.KSHVI_ENVIRONMENT_DIR ?? '/Users/vladimirabramov/def_ops/data/kshvi/environment';
 const ONLY = arg('--only', '') ? arg('--only', '').split(',').map(s => s.trim()).filter(Boolean) : null;
-const ZOOM_STEPS = Number(process.env.STRIKE_ZOOM ?? 5);
 const want = part => !ONLY || ONLY.includes(part);
 mkdirSync(OUT, { recursive: true });
 
@@ -96,9 +95,7 @@ async function mapShot(name, query, what) {
     const ready = await page.getByTestId('strike-map-ready').waitFor({ timeout: 40_000 }).then(() => true, () => false);
     if (!ready) console.log(`  ${name}: карта не сообщила о готовности — снимок как есть`);
     await page.waitForTimeout(3000);
-    // Лист показан целиком; приближаем колесом к месту нанесения (середина стрелок), как это сделал бы оператор.
-    await page.mouse.move(790, 470);
-    for (let i = 0; i < ZOOM_STEPS; i += 1) { await page.mouse.wheel(0, -100); await page.waitForTimeout(300); }
+    // Карта сама подстраивается под стрелки и построение; ручного приближения нет.
     await page.waitForTimeout(5000); // плитки подложки и слои стрелок
     await save(page, name, what);
   } catch (cause) {
@@ -135,7 +132,7 @@ if (want('results')) {
   await mapShot('strike-results-2', 'stage=RESULTS&select=v3', 'экран 2, результаты');
   await panelShot('strike-results-3', '?screen=3&stage=RESULTS&select=v3', p => p.getByLabel('Вариант подробно').waitFor(), 'экран 3, результаты');
   await panelShot('strike-breakdown', '?screen=3&stage=RESULTS&select=v3&breakdown=pot.own.end',
-    async p => { await p.getByRole('table', { name: 'Развёртка боевого потенциала' }).waitFor(); await p.getByRole('table', { name: 'Развёртка боевого потенциала' }).scrollIntoViewIfNeeded(); },
+    async p => { await p.getByRole('table', { name: 'Развёртка боевого потенциала' }).waitFor(); await p.locator('.strike-variant__breakdown').evaluate(el => el.scrollIntoView({ block: 'start' })); },
     'экран 3, развёртка потенциала');
 }
 if (want('conduct')) {
