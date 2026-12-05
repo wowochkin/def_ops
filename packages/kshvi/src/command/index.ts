@@ -216,6 +216,7 @@ export {
 } from './showcase';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
+  agentCycleDue,
   agentSides,
   ensureSideAgents,
   permissiveBounds,

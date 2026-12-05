@@ -4,6 +4,7 @@ import { ACTION_TYPES } from '../decisions/action-types';
 import { applyDecisionCommand } from '../decisions/apply-command';
 import type { AreaBounds } from '../decisions/types';
 import type { OperationState } from '../operation/types';
+import { nextAgentCycleAt } from './pressure';
 import type { AgentSideMemory, SideController } from './types';
 
 export function permissiveBounds(sideId: string, area: StaffAreaId): AreaBounds {
@@ -15,6 +16,19 @@ export function permissiveBounds(sideId: string, area: StaffAreaId): AreaBounds 
     allowedActionTypeIds: ACTION_TYPES.map(action => action.id),
     maxHorizonMinutes: 1440,
   };
+}
+
+/** Пора ли циклу командира стороны: подошёл срок или прошла контрольная точка. Цикл 0 ждёт расчётный срок первого цикла. */
+export function agentCycleDue(state: OperationState, sideId: string): boolean {
+  const memory = state.agents?.[sideId];
+  if (!memory) return false;
+  const nextAt = memory.cycleIndex === 0 && memory.nextCycleAt === state.clock.startAt
+    ? nextAgentCycleAt(state.rng.seed, sideId, 1, state.clock.startAt)
+    : memory.nextCycleAt;
+  return (
+    Date.parse(state.clock.now) >= Date.parse(nextAt)
+    || state.clock.checkpointIndex > memory.lastCheckpointIndex
+  );
 }
 
 export function agentSides(state: OperationState): readonly string[] {

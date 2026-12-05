@@ -1,4 +1,4 @@
-export { agentSides, ensureSideAgents, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
+export { agentCycleDue, agentSides, ensureSideAgents, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
 export { nextPressure, effortBudget, nextAgentCycleAt } from './pressure';
 export { planAgentCycle, applyAgentPlan } from './agent-cycle';
 export { planStrikeCycle, type StrikeCycle, type StrikeCycleOptions } from './strike-plan';

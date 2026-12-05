@@ -1,9 +1,9 @@
 import {
+  agentCycleDue,
   agentCycleSeed,
   agentSides,
   applyAgentPlan,
   ensureSideAgents,
-  nextAgentCycleAt,
   planAgentCycle,
   projectSide,
   type AgentPosture,
@@ -61,15 +61,7 @@ export class CommandAgentRunner {
   constructor(private readonly deps: CommandAgentRunnerDeps) {}
 
   isDue(state: OperationState, sideId: string): boolean {
-    const memory = state.agents?.[sideId];
-    if (!memory) return false;
-  const nextAt = memory.cycleIndex === 0 && memory.nextCycleAt === state.clock.startAt
-      ? nextAgentCycleAt(state.rng.seed, sideId, 1, state.clock.startAt)
-      : memory.nextCycleAt;
-    return (
-      Date.parse(state.clock.now) >= Date.parse(nextAt)
-      || state.clock.checkpointIndex > memory.lastCheckpointIndex
-    );
+    return agentCycleDue(state, sideId);
   }
 
   async runDue(sessionId: string): Promise<readonly AgentCycleOutcome[]> {

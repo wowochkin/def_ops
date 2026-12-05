@@ -8,3 +8,5 @@ export { createPlanningFork } from './fork';
 export { buildFormation } from './formation';
 export type { ArrowIssue, Formation, StrikeArrow, StrikePlan } from './types';
 export { validateArrows } from './validate';
+
+export { runVariant, type PostureSource, type VariantProgress } from './run-variant';
