@@ -13,9 +13,11 @@ import {
   FORECAST_V1,
   sampleFromProjection,
   type IndicatorHistory,
+  type IntentAssessment,
   type SideProjection,
 } from '@def-ops/kshvi/command';
 import type { CommandBusMsg } from '../command-bus';
+import type { CommandPotential } from '../../kshvi-api';
 import feed75 from './fixtures/reference-feed-75.json';
 import { PAGES, type PageId } from './PageTabs';
 import { initialRoomSignals, roomSignalsReducer } from '../room-signals';
@@ -34,9 +36,51 @@ declare global {
 
 const PAGE_FROM_QUERY: Record<string, PageId> = {
   overview: 'OVERVIEW',
+  intent: 'INTENT',
   situation: 'SITUATION',
   tasks: 'TASKS',
 };
+
+type StrikeFixture = {
+  viewResults: {
+    record: { results: ReadonlyArray<Record<string, any>>; arrows: ReadonlyArray<{ id: string; label: string }> };
+    enemy: CommandPotential['enemy'];
+    formations: Record<string, Record<'strike' | 'echelon' | 'reserve' | 'fires', ReadonlyArray<{ name: string }>>>;
+  };
+};
+
+/** ?strike=1 — потенциал и замысел из заготовки «Белгорода» (apps/editor/tests/fixtures/strike-belgorod.json). */
+async function strikeLoaders(): Promise<{
+  loadPotential: () => Promise<CommandPotential>;
+  loadIntent: () => Promise<IntentAssessment>;
+}> {
+  const fixture = ((await import('../../../../../tests/fixtures/strike-belgorod.json')) as { default: unknown }).default as StrikeFixture;
+  const { results, arrows } = fixture.viewResults.record;
+  const index = results.findIndex(r => 'breakdowns' in r);
+  const result = results[index]!;
+  const own = result.breakdowns.start.side as CommandPotential['own'];
+  const enemy = fixture.viewResults.enemy;
+  const names = (key: 'strike' | 'echelon' | 'reserve' | 'fires') =>
+    (fixture.viewResults.formations[arrows[index]!.id]?.[key] ?? []).map(u => u.name);
+  const directionName = String(result.rows['enemy.effort'] ?? '');
+  return {
+    // Соотношение на направлении определяется по принятому плану; в заготовке плана ещё нет.
+    loadPotential: async () => ({ sideId: 'blue', own, enemy, ratio: null }),
+    loadIntent: async () => ({
+      at: result.mainEffort.at,
+      ours: {
+        arrowLabel: arrows[index]!.label, phase: 'PREPARATION', dayLineTaken: false, remainingKm: 38,
+        strike: names('strike'), echelon: names('echelon'), reserve: names('reserve'), fires: names('fires'),
+      },
+      theirs: {
+        directionName: directionName || null, reasons: result.mainEffort.reasons,
+        reserveCommitted: 0, decidedAt: result.mainEffort.at,
+      },
+      ratio: { now: null, needed: 3 },
+      notes: [{ tone: 'good', text: `Основные усилия обороны — ${directionName}: направление удара угадано` }],
+    }),
+  };
+}
 
 function pageDigit(id: PageId): number {
   return PAGES.findIndex(page => page.id === id) + 1;
@@ -179,6 +223,12 @@ function PreviewHost(): JSX.Element {
     return () => clearTimeout(timer);
   }, [highlightId, send]);
 
+  const strike = params.get('strike') === '1';
+  const [strikeData, setStrikeData] = useState<Awaited<ReturnType<typeof strikeLoaders>> | null>(null);
+  useEffect(() => {
+    if (strike) void strikeLoaders().then(setStrikeData);
+  }, [strike]);
+
   // ?projection=<адрес JSON> — показать сохранённую проекцию настоящего учения вместо эталонной ленты.
   const projectionUrl = params.get('projection');
   const [loaded, setLoaded] = useState<SideProjection | null>(null);
@@ -211,12 +261,15 @@ function PreviewHost(): JSX.Element {
     window.__indicatorCommits = bag;
   });
 
+  if (strike && !strikeData) return <p>Загрузка заготовки…</p>;
   return (
     <IndicatorsScreen
       projection={projection}
       signals={signals}
       send={send}
       loadHistory={async () => feed.history}
+      loadPotential={strikeData?.loadPotential}
+      loadIntent={strikeData?.loadIntent}
     />
   );
 }

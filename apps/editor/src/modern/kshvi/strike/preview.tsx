@@ -4,12 +4,14 @@ import type { StyleSpecification } from 'maplibre-gl';
 import type { SideProjection, VariantProgress } from '@def-ops/kshvi/command';
 import { memoryCommandBus } from '../command/command-bus';
 import type { CommandWindowRef } from '../command/room-types';
-import type { KshviClient, PlanningView } from '../kshvi-api';
+import { ExerciseClient, type ExerciseCard, type KshviClient, type PlanningView } from '../kshvi-api';
 import fixtureJson from '../../../../tests/fixtures/strike-belgorod.json';
 import { StrikeColumns } from './StrikeColumns';
 import { StrikeDrawPanel } from './StrikeDrawPanel';
+import { StrikePlanningTab, type StrikeScenarioInfo } from './StrikePlanningTab';
 import { StrikeScreenWindow } from './StrikeScreenWindow';
 import { bindStrikeHost, strikeStateMsg, type StrikeNote, type StrikeStage, type StrikeState } from './strike-sync';
+import '../../../styles.css';
 import '../kshvi.css';
 import './strike.css';
 
@@ -57,6 +59,18 @@ const style: StyleSpecification = {
   layers: [{ id: 'base', type: 'background', paint: { 'background-color': '#1a1d21' } }],
 };
 
+/** ?basemap=1 — подложка и среда сеанса берутся по адресам /api/kshvi/environment/…, остальное — из заготовки (для снимков документации). */
+function basemapClient(): KshviClient {
+  const real = new ExerciseClient({ csrfToken: () => '' });
+  return {
+    commandProjection: async () => fixture.projection,
+    getCommandSheet: async () => fixture.sheet,
+    getEnvironmentSnapshot: (id: string) => real.getEnvironmentSnapshot(id),
+    getEnvironmentSnapshotWeather: (id: string) => real.getEnvironmentSnapshotWeather(id),
+    getEnvironmentSnapshotStyle: (id: string, atlasId: string) => real.getEnvironmentSnapshotStyle(id, atlasId),
+  } as unknown as KshviClient;
+}
+
 function previewClient(): KshviClient {
   const { environment } = fixture.projection;
   const snapshot = {
@@ -90,6 +104,22 @@ function previewClient(): KshviClient {
 
 const noop = (): void => undefined;
 
+/** ?screen=0 — выбор сценария и стороны (вкладка до открытия планирования). */
+const SCENARIO: StrikeScenarioInfo = {
+  modes: ['TEAM_VS_COMPUTER'],
+  sides: [{ sideId: 'blue', title: 'Синие' }, { sideId: 'red', title: 'Красные' }],
+  isBlue: id => id === 'blue',
+};
+function selectionClient(): KshviClient {
+  const card = { id: fixture.exerciseId, title: fixture.title, state: 'SEALED' } as unknown as ExerciseCard;
+  return {
+    list: async () => [card],
+    getCard: async () => card,
+    planningStart: async () => ({ exerciseId: fixture.exerciseId, sessionId: fixture.sessionId }),
+    planningGet: async () => fixture.viewDrawn,
+  } as unknown as KshviClient;
+}
+
 /** Экраны планирования удара на данных «Белгорода»: ?screen=1|2|3&stage=DRAW|COMPUTING|RESULTS&select=v2&breakdown=pot.own.end. */
 export function StrikePreview(props: Readonly<{ search?: string }>): JSX.Element {
   const params = useMemo(() => new URLSearchParams(props.search ?? window.location.search), [props.search]);
@@ -99,8 +129,16 @@ export function StrikePreview(props: Readonly<{ search?: string }>): JSX.Element
   const select = params.get('select');
   const breakdown = params.get('breakdown');
   const state = useMemo(() => previewState(stage, select, breakdown), [stage, select, breakdown]);
-  const client = useMemo(previewClient, []);
+  const basemap = params.get('basemap') === '1';
+  const client = useMemo(basemap ? basemapClient : previewClient, [basemap]);
   const [hostBus, windowBus] = useMemo(() => memoryCommandBus(), []);
+  // Экраны 0 и 1 живут во вкладке на тёмном фоне комнаты; экраны 2 и 3 — отдельные окна на фоне приложения.
+  useEffect(() => {
+    const background = screen <= 1 ? 'var(--cmd-room-bg, #14181c)' : '';
+    document.body.style.background = background;
+    document.documentElement.style.background = background;
+    document.getElementById('root')?.style.setProperty('background', background);
+  }, [screen]);
 
   // Окно подписывается раньше хозяина и его strikeHello пропадает, поэтому состояние уходит и само.
   useEffect(() => {
@@ -109,6 +147,7 @@ export function StrikePreview(props: Readonly<{ search?: string }>): JSX.Element
     return off;
   }, [hostBus, state]);
 
+  if (screen === 0) return <StrikePlanningTab client={selectionClient()} scenarioInfo={() => SCENARIO} />;
   if (screen === 1) {
     return stage === 'RESULTS'
       ? <section className="strike-tab strike-tab--open" aria-label="Планирование удара">
