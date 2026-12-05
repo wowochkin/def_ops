@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { memoryCommandBus, type CommandBusMsg } from '../src/modern/kshvi/command/command-bus';
 import type { ExerciseCard, KshviClient, PlanningEvent, PlanningView } from '../src/modern/kshvi/kshvi-api';
 import { StrikePlanningTab, type StrikeScenarioInfo } from '../src/modern/kshvi/strike/StrikePlanningTab';
+import { canPlanStrike, strikeSummaryOf } from '../src/modern/kshvi/strike/strike-access';
 
 afterEach(cleanup);
 
@@ -267,4 +268,41 @@ it('при открытых окнах встроенные панели 2 и 3 
   fireEvent.click(screen.getByRole('button', { name: 'Раскрыть экраны 2 и 3' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).toBeNull());
   expect(screen.queryByRole('button', { name: '3' })).toBeNull();
+});
+
+it('вкладка по полномочиям: нужны и проведение, и решения командующего', () => {
+  expect(canPlanStrike(['exercise:conduct', 'command:decide'])).toBe(true);
+  expect(canPlanStrike(['exercise:conduct', 'TRUTH_READ'])).toBe(false);
+  expect(canPlanStrike(['command:decide', 'exercise:read'])).toBe(false);
+  expect(canPlanStrike([])).toBe(false);
+});
+
+it('сводка командного режима из проекции карточки: режимы, играемые стороны, цвет', () => {
+  const card = {
+    id: 'e1', revision: 2,
+    revisions: [{ revision: 2, payload: { commandSummary: {
+      modes: ['TEAM_VS_COMPUTER'],
+      sides: [{ sideId: 's-n', title: 'Север', color: 'blue', playable: true }, { sideId: 's-s', title: 'Юг', color: 'red', playable: true }, { sideId: 's-x', title: 'Наблюдатели', color: null, playable: false }],
+    } } }],
+  } as unknown as ExerciseCard;
+  const summary = strikeSummaryOf(card)!;
+  expect(summary.modes).toEqual(['TEAM_VS_COMPUTER']);
+  expect(summary.sides).toEqual([{ sideId: 's-n', title: 'Север' }, { sideId: 's-s', title: 'Юг' }]);
+  expect(summary.isBlue('s-n')).toBe(true);
+  expect(summary.isBlue('s-s')).toBe(false);
+  expect(strikeSummaryOf({ id: 'e2', revision: 1, revisions: [{ revision: 1, payload: {} }] } as unknown as ExerciseCard)).toBeNull();
+});
+
+it('командующий со стороной видит в выборе только свою сторону', async () => {
+  const card = { id: 'e1', title: 'Белгород', state: 'SEALED' } as unknown as ExerciseCard;
+  const client = { list: vi.fn().mockResolvedValue([card]), getCard: vi.fn().mockResolvedValue(card) };
+  const both: StrikeScenarioInfo = { modes: ['TEAM_VS_COMPUTER'], sides: [{ sideId: 'blue', title: 'Синие' }, { sideId: 'red', title: 'Красные' }], isBlue: (s) => s === 'blue' };
+  render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => both} ownSideId="blue" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
+  expect(screen.getByRole('button', { name: 'Синие' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Красные' })).toBeNull();
+  cleanup();
+  render(<StrikePlanningTab client={client as unknown as KshviClient} scenarioInfo={() => both} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
+  expect(screen.getByRole('button', { name: 'Красные' })).toBeTruthy();
 });

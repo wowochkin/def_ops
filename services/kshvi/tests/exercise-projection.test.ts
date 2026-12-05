@@ -4,6 +4,7 @@ import { InMemorySessionStore, SessionManager } from '../src/auth/sessions';
 import { registerExerciseRoutes } from '../src/http/exercise-routes';
 import { InMemoryExerciseStore, type ExerciseCard } from '../src/store/exercise-store';
 import { projectExerciseCard } from '../src/store/exercise-projection';
+import { fixtureDraft } from '../../../packages/kshvi/tests/helpers/command-operation-fixture';
 
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -101,4 +102,25 @@ it('не отдаёт участнику sealed artifact и полный сце�
   });
   expect(JSON.stringify(directorWithoutTruth)).not.toContain('СЕКРЕТНЫЙ СЦЕНАРИЙ');
   expect(JSON.stringify(directorWithoutTruth)).not.toContain('sealedArtifact');
+});
+
+it('командующему в проекции остаётся краткая сводка командного режима: режимы и стороны, без остального содержимого подготовки', async () => {
+  const draft = fixtureDraft();
+  const preparation = { ...draft, command: { ...draft.command!, modes: ['TEAM_VS_COMPUTER'] }, sides: [
+    { id: 'red', name: 'Красные силы', color: 'red' }, { id: 'blue', name: 'Синие силы', color: 'blue' },
+  ] };
+  const card = {
+    id: 'e1', title: 'Сводка', revision: 1, sessions: [],
+    revisions: [{ revision: 1, payload: { preparation, title: 'Сводка' } }],
+  } as unknown as ExerciseCard;
+  const commander = (sideId: string | null) => ({
+    userId: 'c', activeRole: 'COMMANDER', sideId, organizationId: 'org1', authorities: ['exercise:read', 'exercise:conduct', 'command:decide'],
+  });
+  const projected = projectExerciseCard(card, commander(null));
+  expect(projected.payloadAccess).toBe('PROJECTED');
+  const payload = projected.revisions.at(-1)!.payload as { commandSummary?: { modes: string[]; sides: { sideId: string; title: string; color: string; playable: boolean }[] } };
+  expect(payload.commandSummary?.modes).toEqual(['TEAM_VS_COMPUTER']);
+  expect(payload.commandSummary?.sides.map(side => [side.sideId, side.title, side.color])).toEqual(expect.arrayContaining([['blue', 'Синие силы', 'blue'], ['red', 'Красные силы', 'red']]));
+  expect(JSON.stringify(projected)).not.toContain('"forces"');
+  expect(JSON.stringify(projected)).not.toContain('"initialMap"');
 });

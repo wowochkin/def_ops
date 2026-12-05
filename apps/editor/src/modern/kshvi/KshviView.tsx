@@ -40,6 +40,7 @@ import { commandActorOf, conductRouteFor } from './command/room-access';
 import { CommandModeSelect } from './command/CommandModeSelect';
 import type { StrikeScenarioInfo } from './strike/StrikePlanningTab';
 import { StrikePlanningTab } from './strike/StrikePlanningTab';
+import { canPlanStrike, strikeSummaryOf } from './strike/strike-access';
 import { CommandRoom } from './command/CommandRoom';
 import { readRoomSide, writeRoomSide } from './command/room-side';
 import './kshvi.css';
@@ -118,7 +119,8 @@ function commandPlayableSides(card: ExerciseCard): readonly { sideId: string; ti
 }
 function strikeScenarioInfo(card: ExerciseCard): StrikeScenarioInfo | null {
   const modes = commandModesOf(card);
-  if (!modes) return null;
+  // Командующему полная редакция не отдаётся — сводка командного режима приходит в проекции карточки.
+  if (!modes) return strikeSummaryOf(card);
   const draft = preparationDraftOf(card);
   const sides = draft?.sides?.length ? draft.sides : defaultScenarioSides();
   const blue = new Set(sides.filter(side => side.color === 'blue').map(side => side.id));
@@ -223,7 +225,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     });
     return () => registerNavigationGuard?.(null);
   }, [registerNavigationGuard]);
-  const [activeTab, setActiveTab] = useState<KshviSection>(() => savedSection(providedAuthorities?.includes('kshvi:admin') ?? false, providedAuthorities?.includes('exercise:conduct') ?? false));
+  const [activeTab, setActiveTab] = useState<KshviSection>(() => savedSection(providedAuthorities?.includes('kshvi:admin') ?? false, canPlanStrike(providedAuthorities ?? [])));
   const [filters, setFilters] = useState<ExerciseFilters>({});
   const [items, setItems] = useState<readonly LibraryExercise[]>([]);
   const [loading, setLoading] = useState(true);
@@ -371,7 +373,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
 
   const selectTab = useCallback((next: KshviSection) => {
     if (next === 'admin' && !can('kshvi:admin')) return;
-    if (next === 'strike' && !can('exercise:conduct')) return;
+    if (next === 'strike' && !canPlanStrike(authorities)) return;
     setRequestedTab(null);
     setActiveTab(next);
     setComparison(null);
@@ -824,7 +826,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
         {localMode&&<p className="kshvi-local-mode">Локальный режим · {serverUserId} · {roleNames[role]??'Роль не выбрана'}</p>}<span>Официальное состояние</span><strong>Подтверждает сервер</strong></div>
     </header>
     <nav className="kshvi-tabs" aria-label="Разделы КШВИ">
-      {sections.filter(section => section.id !== 'strike' || can('exercise:conduct')).map(section => <button key={section.id} type="button" aria-current={activeTab === section.id ? 'page' : undefined} onClick={() => requestTab(section.id)}>{section.label}</button>)}
+      {sections.filter(section => section.id !== 'strike' || canPlanStrike(authorities)).map(section => <button key={section.id} type="button" aria-current={activeTab === section.id ? 'page' : undefined} onClick={() => requestTab(section.id)}>{section.label}</button>)}
       {canAdmin && <button type="button" aria-current={activeTab === 'admin' ? 'page' : undefined} onClick={() => requestTab('admin')}>Администрирование</button>}
     </nav>
     {notice && activeTab !== 'library' && activeTab !== 'archive' && <p role="status" className="kshvi-notice">{notice}</p>}
@@ -952,7 +954,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
           <button type="button" onClick={() => selectTab('library')}>Открыть библиотеку</button></section>;
       })()}
     </section>}
-    {activeTab === 'strike' && can('exercise:conduct') && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} onAccepted={openAcceptedSession} initialSession={strikeResume ?? undefined} />}
+    {activeTab === 'strike' && canPlanStrike(authorities) && <StrikePlanningTab client={client} scenarioInfo={strikeScenarioInfo} ownSideId={assignedRoles.find(item => item.id === activeRoleId)?.sideId ?? null} onAccepted={openAcceptedSession} initialSession={strikeResume ?? undefined} />}
     {activeTab === 'replay' && (session && replayFrame ? <ReplayWorkspace
       initialFrame={replayFrame} maxSequence={replayFrame.maxSequence} canReadTruth={can('TRUTH_READ')}
       onSeek={async sequence => {

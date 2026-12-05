@@ -43,6 +43,8 @@ export function StrikePlanningTab(props: Readonly<{
   windows?: CommandWindows;
   /** Вариант принят: перейти на вкладку «Проведение» этого сеанса. */
   onAccepted?(done: Readonly<{ exerciseId: string; sessionId: string }>): Promise<void> | void;
+  /** Сторона роли командующего: если задана, в выборе — только она. */
+  ownSideId?: string | null;
   /** Открыть сеанс сразу на этапе нанесения: возврат из командной комнаты в конце суток. */
   initialSession?: Readonly<{ exerciseId: string; sessionId: string }>;
 }>): JSX.Element {
@@ -126,7 +128,7 @@ export function StrikePlanningTab(props: Readonly<{
       </li>)}
     </ul>
     {pickedInfo && <div className="strike-tab__sides" role="group" aria-label="Сторона">
-      {pickedInfo.sides.map((side) => <button key={side.sideId} type="button" aria-pressed={pickedSide === side.sideId} onClick={() => setPickedSide(side.sideId)}>{side.title}</button>)}
+      {pickedInfo.sides.filter((side) => !props.ownSideId || side.sideId === props.ownSideId).map((side) => <button key={side.sideId} type="button" aria-pressed={pickedSide === side.sideId} onClick={() => setPickedSide(side.sideId)}>{side.title}</button>)}
     </div>}
     {error && <p role="alert" className="strike-tab__error">{error}</p>}
     <button type="button" className="strike-tab__start" disabled={!picked || !pickedSide || busy} onClick={() => void start()}>Открыть планирование</button>

@@ -30,6 +30,7 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
   const roles: Array<[string, string | null, readonly string[]]> = [
     ['blue', 'blue', COMMANDER_AUTHORITIES], ['red', 'red', COMMANDER_AUTHORITIES],
     ['free', null, COMMANDER_AUTHORITIES], ['none', 'blue', ['exercise:read']],
+    ['lead', null, ['exercise:read', 'exercise:conduct', 'projection:read']],
   ];
   for (const [user, sideId, authorities] of roles) {
     await sessions.createAccount({ userId: user, username: user, password: 'secret123', organizationId: 'org', roles: [{ id: `role-${user}`, role: 'COMMANDER', sideId, authorities: [...authorities] }] });
@@ -125,6 +126,8 @@ describe('маршруты планирования', () => {
     expect((await open()).sessionId).toBe(first.sessionId);
     expect((await call('POST', '/kshvi/planning/start', undefined, { exerciseId: card.id, sideId: 'blue' })).status).toBe(401);
     expect((await open('none')).response.status).toBe(403);
+    // Руководитель без command:decide: полномочия проведения мало — планирование ведёт командующий.
+    expect((await open('lead')).response.status).toBe(403);
     expect((await open('red', 'blue')).response.status).toBe(403);
     expect((await call('POST', '/kshvi/planning/start', 'blue', { exerciseId: card.id })).status).toBe(422);
     expect((await call('POST', '/kshvi/planning/start', 'free', { exerciseId: card.id, sideId: 'green' })).status).toBe(422);

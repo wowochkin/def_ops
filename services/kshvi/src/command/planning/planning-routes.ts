@@ -1,6 +1,6 @@
 import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
 import type { StrikeArrow } from '@def-ops/kshvi/command';
-import type { ParticipantContext } from '../../auth/authorize';
+import { authorize, type ParticipantContext } from '../../auth/authorize';
 import type { SessionManager } from '../../auth/sessions';
 import { COMMAND_DECIDE } from '../../auth/command-roles';
 import { KSHVI_ROUTE_PREFIX } from '../../http/router';
@@ -46,6 +46,8 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
   router.post(`${KSHVI_ROUTE_PREFIX}/planning/start`, routeHandler(async ctx => {
     // Как создание сеанса учения: то же полномочие и защита от подделки запроса.
     const participant = await routeParticipant(ctx, sessions, 'exercise:conduct', true);
+    // Планирование — работа командующего, как и проведение «против компьютера»: нужны оба полномочия.
+    authorize(participant, { action: COMMAND_DECIDE, organizationId: participant.organizationId, scope: 'organization' });
     const body = await ctx.json<{ exerciseId?: unknown; sideId?: unknown }>();
     if (typeof body?.exerciseId !== 'string' || !body.exerciseId || typeof body.sideId !== 'string' || !body.sideId) {
       return bad('Нужны поля exerciseId и sideId');
