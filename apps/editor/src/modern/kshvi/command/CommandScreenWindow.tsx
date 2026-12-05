@@ -108,6 +108,9 @@ export function CommandScreenWindow(props: Readonly<{
   }, [bus, props.windowRef.screen]);
 
   useEffect(() => {
+    // В приложении окно уже развёрнуто на свой монитор; полный экран страницы в WKWebView
+    // уводит окно в отдельный рабочий стол и ломает раскладку и карту.
+    if ('__TAURI_INTERNALS__' in window) return;
     const enterFullscreen = () => {
       if (fullscreenDone.current) return;
       fullscreenDone.current = true;

@@ -156,7 +156,7 @@ export type ReplayFrame = Readonly<{
 }>;
 export type DebriefRecord = Readonly<{ scope: 'GENERAL' | 'PRIVATE'; revision: number; audience: readonly string[]; referenceIntent: string }>;
 export type AssessmentRecord = Readonly<{ status: 'DRAFT' | 'APPROVED'; finalAssessment: string | null; finalComment: string | null; confirmation: { id: string; role: string; confirmedAt: string } | null }>;
-export type ArchiveRecord = Readonly<{ archiveId: string; manifestSha256: string; mode: 'AUTONOMOUS' | 'LIMITED_RESEARCH'; missing: readonly string[] }>;
+export type ArchiveRecord = Readonly<{ archiveId: string; sessionId?: string; manifestSha256: string; mode: 'AUTONOMOUS' | 'LIMITED_RESEARCH'; missing: readonly string[] }>;
 export type ExpositionRecord = Readonly<{ purpose: 'EXPOSITION'; session: ExpositionSession; projection: AudienceProjectionView }>;
 export type AdminOverview = Awaited<ReturnType<AdminOverviewService['overview']>>;
 

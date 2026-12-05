@@ -47,6 +47,23 @@ describe('библиотека КШВИ', () => {
     expect(screen.getByText('Готовность 35%')).toBeTruthy();
   });
 
+  it('у зафиксированного учения — возврат в подготовку, а после сеанса ещё и запуск заново', () => {
+    const onRestart = vi.fn();
+    const onReopen = vi.fn();
+    const sealed = (id: string, lastSessionState: LibraryExercise['lastSessionState']): LibraryExercise =>
+      ({ ...fullItem, id, title: `Учение ${id}`, state: 'SEALED', lastSessionId: lastSessionState ? `s-${id}` : null, lastSessionState });
+    render(<LibraryView items={[sealed('a', 'ACTIVE'), sealed('c', 'COMPLETED'), sealed('x', 'ABORTED'), sealed('n', null), { ...fullItem, id: 'd', title: 'Учение d', state: 'DRAFT' }]}
+      onRestart={onRestart} onReopen={onReopen} />);
+    expect(screen.queryByRole('button', { name: 'Запустить заново Учение a' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Запустить заново Учение n' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Запустить заново Учение x' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить заново Учение c' }));
+    expect(onRestart).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }));
+    expect(screen.queryByRole('button', { name: 'Вернуть в подготовку Учение d' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть в подготовку Учение a' }));
+    expect(onReopen).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+  });
+
   it('передаёт поиск и фильтры в серверный клиент', () => {
     const onFiltersChange = vi.fn();
     render(<LibraryView items={[]} onFiltersChange={onFiltersChange} />);

@@ -30,11 +30,15 @@ export function createCommandOperationSource(command: CommandSessionService, sto
       if (!final || !exerciseId) return null;
       const bundle = await draft.load(organizationId, exerciseId, sessionId);
       if (!bundle?.commandMode) return null;
+      const playerSideId = bundle.commandMode === 'TEAM_VS_COMPUTER'
+        ? Object.entries(final.sideControl ?? {}).find(([, controller]) => controller === 'HUMAN')?.[0]
+        : undefined;
       return createOperation({
         sessionId,
         mode: bundle.commandMode,
         draft: bundle.draft,
         seed: final.rng.seed,
+        ...(playerSideId ? { playerSideId } : {}),
       });
     },
   };
@@ -155,13 +159,13 @@ export class CommandDebriefService {
 
   async ensure(organizationId: string, exerciseId: string, sessionId: string): Promise<StoredDebrief> {
     const final = await this.requireFinal(organizationId, exerciseId, sessionId);
+    const seq = journalSeq(final);
+    const cached = await this.deps.repository.find(organizationId, sessionId);
+    if (cached && cached.journalSeq === seq) return cached;
     const initial = await this.requireInitial(organizationId, exerciseId, sessionId);
     if (!verifyJournalReplay(initial, final)) {
       throw new HttpError(409, 'journal_mismatch', 'journal_mismatch: журнал не воспроизводит итог операции');
     }
-    const seq = journalSeq(final);
-    const cached = await this.deps.repository.find(organizationId, sessionId);
-    if (cached && cached.journalSeq === seq) return cached;
     this.deps.onBuild?.();
     const debrief = buildCommandDebrief(final, initial);
     return this.deps.repository.save(organizationId, sessionId, debrief, seq, this.deps.now().toISOString());

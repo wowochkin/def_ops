@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { confirmAsync } from '../../dialogs';
 import {
   ExerciseClient, isExerciseAccessLost, KshviHttpError,
   type AdminOverview,
@@ -438,7 +439,7 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     if (activeTab === 'replay' && session && selectedExercise) {
       let current = true;
       setSectionLoading(true);
-      void client.replay(selectedExercise.id, session.id, { cursor: session.confirmedRevision, perspective: 'PARTICIPANT' })
+      void client.replay(selectedExercise.id, session.id, { cursor: session.confirmedRevision, perspective: can('TRUTH_READ') ? 'TRUTH' : 'PARTICIPANT' })
         .then(frame => { if (current) setReplayFrame(frame); })
         .catch(cause => { if (current) setError(errorText(cause)); })
         .finally(() => { if (current) setSectionLoading(false); });
@@ -579,6 +580,15 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     }, 'Копия создана и подтверждена сервером');
   }
 
+  async function reopenExercise(item: LibraryExercise): Promise<void> {
+    const running = item.lastSessionState === 'ACTIVE' || item.lastSessionState === 'PAUSED';
+    if (running && !await confirmAsync(`Идущий сеанс учения «${item.title}» будет прерван, учение вернётся в подготовку. Продолжить?`, { ok: 'Вернуть в подготовку', danger: true })) return;
+    await perform(async () => {
+      const card = await client.reopenPreparation(item.id, { expectedRevision: item.revision });
+      selectExercise(card, 'preparation');
+    }, 'Учение возвращено в подготовку');
+  }
+
   async function startOfficialSession(): Promise<void> {
     if (!selectedExercise || !acceptsSelectedCard?.() || !can('exercise:conduct') || busy || pendingPreparation.current) return;
     if (selectedExercise.state !== 'SEALED') {
@@ -587,21 +597,39 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     }
     setBusy(true);
     setError('');
+    try { await launchSession(selectedExercise, acceptsSelectedCard); }
+    catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
+
+  /** Идущий сеанс открывается; после завершённого или прерванного начинается новый на той же редакции. */
+  async function launchSession(card: ExerciseCard, accepts: () => boolean): Promise<void> {
+    if (card.lastSessionId && (card.lastSessionState === 'ACTIVE' || card.lastSessionState === 'PAUSED')) {
+      await openCardSession(card, accepts);
+      return;
+    }
+    if (commandModesOf(card) !== null) {
+      if (card.id !== selectedExercise?.id || session) selectExercise(card, 'conduct', 'launch');
+      else selectTab('conduct');
+      setCommandLaunchPending(true);
+      return;
+    }
+    const started = await client.createSession(card.id, { revision: card.revision });
+    if (!accepts()) return;
+    selectExercise({ ...card, lastSessionId: started.id, lastSessionState: started.state }, 'conduct', 'launch', started);
+  }
+
+  async function restartExercise(item: LibraryExercise): Promise<void> {
+    if (!can('exercise:conduct') || busy) return;
+    setBusy(true);
+    setError('');
+    const accepts = trackCardResponse(item.id);
     try {
-      if (selectedExercise.lastSessionId) {
-        await openCardSession(selectedExercise, acceptsSelectedCard);
-        return;
-      }
-      const modes = commandModesOf(selectedExercise);
-      if (modes !== null) {
-        setCommandLaunchPending(true);
-        selectTab('conduct');
-        return;
-      }
-      const started = await client.createSession(selectedExercise.id, { revision: selectedExercise.revision });
-      if (!acceptsSelectedCard()) return;
-      selectExercise({ ...selectedExercise, lastSessionId: started.id, lastSessionState: started.state }, 'conduct', 'launch', started);
-    } catch (cause) { setError(errorText(cause)); }
+      const card = await client.getCard(item.id);
+      if (!accepts()) return;
+      if (card.state !== 'SEALED') throw new Error('Запуск доступен после серверной фиксации сценария.');
+      await launchSession(card, accepts);
+    } catch (cause) { if (accepts()) setError(errorText(cause)); }
     finally { setBusy(false); }
   }
 
@@ -677,6 +705,18 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     finally { setBusy(false); }
   }
 
+  /** Архив сеанса для показа; карточка учения остаётся в библиотеке, и сценарий можно запустить заново. */
+  async function archiveForExposition(): Promise<void> {
+    if (!session || !selectedExercise || session.state !== 'COMPLETED') return;
+    if (archiveRecord?.sessionId === session.id) { selectTab('exposition'); return; }
+    await perform(async () => {
+      const archive = await client.createArchive(selectedExercise.id, session.id);
+      if (!acceptsSelectedCard?.()) return;
+      setArchiveRecord(archive);
+      selectTab('exposition');
+    }, 'Архив сеанса сформирован на сервере');
+  }
+
   async function exportArchive(): Promise<void> {
     if (!archiveRecord) return;
     await perform(async () => {
@@ -707,6 +747,8 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     onCreate={!archiveMode && can('exercise:create') ? create : undefined}
     onCopy={can('exercise:copy') ? item => void copyExercise(item) : undefined}
     onCompare={can('exercise:read') ? item => void compare(item) : undefined}
+    onRestart={!archiveMode && can('exercise:conduct') ? item => void restartExercise(item) : undefined}
+    onReopen={!archiveMode && can('exercise:revise') ? item => void reopenExercise(item) : undefined}
     onArchive={!archiveMode && can('exercise:archive') ? item => void perform(() => client.archive(item.id, item.revision), 'Учение архивировано на сервере') : undefined}
     onHideArchive={archiveMode && can('exercise:archive') ? (item, title, reason) => void perform(async () => {
       const accepts = trackCardResponse(item.id);
@@ -898,11 +940,16 @@ export function KshviView({ client: providedClient, authorities: providedAuthori
     /> : !sectionLoading && <section><h2>Реплей</h2><p>Завершите команду в официальном сеансе и откройте сохранённую серверную проекцию.</p></section>)}
     {activeTab === 'review' && (session && selectedExercise
       ? (session.commandMode
-        ? <DebriefFacilitator
-          exerciseId={selectedExercise.id}
-          sessionId={session.id}
-          canReadTruth={can('TRUTH_READ')}
-        />
+        ? <>
+          <DebriefFacilitator
+            exerciseId={selectedExercise.id}
+            sessionId={session.id}
+            canReadTruth={can('TRUTH_READ')}
+          />
+          {session.state === 'COMPLETED' && can('archive.export') && <p><button type="button" disabled={busy} onClick={() => void archiveForExposition()}>
+            {archiveRecord?.sessionId === session.id ? 'Открыть показ' : 'Сформировать архив для показа'}
+          </button></p>}
+        </>
         : debrief
           ? <ReviewWorkspace
             debrief={debrief} canApprove={can('TRUTH_READ') && (role === 'LEADER' || role === 'DIRECTOR')}

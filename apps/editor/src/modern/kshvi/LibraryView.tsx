@@ -39,13 +39,15 @@ type Props = {
   onCompare?: (item: LibraryExercise) => void;
   onHideArchive?: (item: LibraryExercise, title: string, reason: string) => void;
   onArchive?: (item: LibraryExercise) => void;
+  onReopen?: (item: LibraryExercise) => void;
+  onRestart?: (item: LibraryExercise) => void;
   onOpenSession?: (item: LibraryExercise) => void;
   onPrimaryAction?: (item: LibraryExercise, action: LibraryPrimaryAction) => void;
 };
 
 export function LibraryView({
   items, filters = {}, busy = false, loading = false, notice = '', error = '', archiveMode = false,
-  onFiltersChange, onCreate, onCopy, onCompare, onArchive, onHideArchive, onOpenSession, onPrimaryAction,
+  onFiltersChange, onCreate, onCopy, onCompare, onArchive, onReopen, onRestart, onHideArchive, onOpenSession, onPrimaryAction,
 }: Props) {
   const uid = useId().replaceAll(':', '');
   const [query, setQuery] = useState(filters.query ?? '');
@@ -200,6 +202,8 @@ export function LibraryView({
             {onCompare && <button type="button" disabled={busy} aria-label={`Сравнить редакции ${item.title}`} onClick={() => onCompare(item)}>Редакции</button>}
             {onOpenSession && item.lastSessionId && primary.id !== 'CONDUCT' && primary.id !== 'DEBRIEF' && <button type="button" disabled={busy} aria-label={`Перейти к последнему сеансу ${item.title}`} onClick={() => onOpenSession(item)}>Последний сеанс</button>}
             {onCopy && <button type="button" disabled={busy} aria-label={`${copyLabel} ${item.title}`} onClick={() => onCopy(item)}>{copyLabel}</button>}
+            {onRestart && item.state === 'SEALED' && (item.lastSessionState === 'COMPLETED' || item.lastSessionState === 'ABORTED') && <button type="button" disabled={busy} aria-label={`Запустить заново ${item.title}`} onClick={() => onRestart(item)}>Запустить заново</button>}
+            {onReopen && item.state === 'SEALED' && <button type="button" disabled={busy} aria-label={`Вернуть в подготовку ${item.title}`} onClick={() => onReopen(item)}>Вернуть в подготовку</button>}
             {onArchive && item.state !== 'ARCHIVED' && <button className="kshvi-danger" type="button" disabled={busy} aria-label={`Архивировать ${item.title}`} onClick={() => onArchive(item)}>Архивировать</button>}
             {archiveMode && onHideArchive && <button type="button" disabled={busy} onClick={() => setHide({ id: item.id, revision: item.revision, title: '', reason: '' })}>Удалить из архива</button>}
           </div>

@@ -52,8 +52,8 @@ it('ведёт выбранное учение через подготовку, 
       session = { ...session, state: command === 'PAUSE' ? 'PAUSED' : command === 'RESUME' ? 'ACTIVE' : 'COMPLETED', confirmedRevision: session.confirmedRevision + 1 };
       return json(session);
     }
-    if (url.endsWith('/exercises/e1/sessions/s1/replay?cursor=3&perspective=PARTICIPANT')) return json({
-      sequence: 3, operationalAt: '2030-01-01T03:00:00Z', wallClockAt: '2030-01-01T09:00:00Z', perspective: 'PARTICIPANT',
+    if (url.endsWith('/exercises/e1/sessions/s1/replay?cursor=3&perspective=TRUTH')) return json({
+      sequence: 3, operationalAt: '2030-01-01T03:00:00Z', wallClockAt: '2030-01-01T09:00:00Z', perspective: 'TRUTH',
       source: 'RECORDED_PARTICIPANT_PROJECTION', stateHash: 'a'.repeat(64), domains: { Map: { sequence: 3 }, Weather: { sequence: 3 } },
       events: [{ eventId: 'event-3', type: 'time.change', sequence: 3 }], maxSequence: 3,
     });

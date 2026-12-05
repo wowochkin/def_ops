@@ -56,6 +56,10 @@ export function DebriefFacilitator(props: Readonly<{
           setMessage('Бой ещё идёт: разбор откроется после завершения');
           return;
         }
+        if (error instanceof DebriefHttpError && error.code === 'debrief_not_opened') {
+          setMessage('Руководитель ещё не открыл разбор комнате. Откройте его под ролью руководителя или директора учения.');
+          return;
+        }
         setMessage('Разбор недоступен');
       } finally {
         if (!cancelled) setLoading(false);

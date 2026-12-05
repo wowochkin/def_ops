@@ -390,6 +390,46 @@ describe('HTTP API библиотеки', () => {
     expect((await call('?state=ARCHIVED')).body.items).toEqual([]);
     expect((await call(`/${created.body.id}`)).body.revisions).toHaveLength(2);
   });
+
+  it('копия проводимого учения — в подготовке, а само учение возвращается в подготовку с прерыванием сеанса', async () => {
+    const store = new InMemoryExerciseStore({ evidence: serverExerciseEvidence() });
+    const sessions = new SessionManager({ store: new InMemorySessionStore() });
+    await sessions.createAccount({
+      userId: actor.userId, username: 'author', password: 'secret123', organizationId: actor.organizationId,
+      roles: [{ id: 'author-role', role: 'DIRECTOR', sideId: null, authorities: ['exercise:read', 'exercise:copy', 'exercise:revise', 'exercise:conduct', 'scenario.seal', 'TRUTH_READ'] }],
+    });
+    const login = await sessions.login('author', 'secret123');
+    await sessions.selectRole(login.token, 'author-role');
+    const transitions: Array<{ id: string; state: string }> = [];
+    const lifecycle = { onTransition: async (session: { id: string; state: string }) => { transitions.push({ id: session.id, state: session.state }); } };
+    const router = new Router();
+    registerExerciseRoutes(router, { store, sessions, lifecycle: lifecycle as never });
+    const service = createService({ name: 'kshvi-exercises-reopen-test', version: '0', port: 0, router });
+    const port = await service.listen();
+    closers.push(service.close);
+    const call = async (path: string, body: unknown) => {
+      const response = await fetch(`http://127.0.0.1:${port}/kshvi/exercises${path}`, {
+        method: 'POST', body: JSON.stringify(body),
+        headers: { Authorization: `Bearer ${login.token}`, 'X-CSRF-Token': login.csrfToken, 'Content-Type': 'application/json' },
+      });
+      return { status: response.status, body: await response.json() };
+    };
+
+    const exercise = await store.create(actor, { ...input, payload: linkedPayload() });
+    const sealed = await sealApprovedExercise(store, director, exercise);
+    const session = await store.createSession(actor, exercise.id, { revision: sealed.revision });
+    expect(session.state).toBe('ACTIVE');
+
+    const copied = await call(`/${exercise.id}/copies`, {});
+    expect(copied.status).toBe(201);
+    expect(copied.body).toMatchObject({ state: 'DRAFT', sessions: [], lastSessionId: null, lastSessionState: null });
+
+    const reopened = await call(`/${exercise.id}/reopen-preparation`, { expectedRevision: sealed.revision });
+    expect(reopened.status).toBe(201);
+    expect(reopened.body.state).toBe('DRAFT');
+    expect((await store.getSession(actor.organizationId, exercise.id, session.id))?.state).toBe('ABORTED');
+    expect(transitions).toEqual([{ id: session.id, state: 'ABORTED' }]);
+  });
 });
 
 const databaseIntegration = process.env.TEST_DATABASE_URL ? it : it.skip;

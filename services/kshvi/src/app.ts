@@ -1,3 +1,4 @@
+import { stopOperation } from '@def-ops/kshvi/command';
 import {localLoginConfig,type LocalLoginConfiguration} from './auth/local-login';
 import {registerLocalAuthRoutes} from './http/local-auth-routes';
 import { HttpError, Router, reply, type Ctx } from '@def-ops/service-kit';
@@ -118,6 +119,13 @@ export function createCommandSessionLifecycle(
           idempotencyKey: `clock-complete-${sessionId}`,
         },
       );
+    },
+    stopOperation: async sessionId => {
+      const meta = lifecycleRef.sessionContext(sessionId);
+      if (!meta) return;
+      const current = await command.loadOperation(meta.organizationId, sessionId);
+      if (!current || current.status === 'COMPLETED') return;
+      await command.mutate(meta.organizationId, meta.exerciseId, sessionId, stopOperation);
     },
     onClockCreated: sessionId => {
       command.indicatorFeed(sessionId);

@@ -282,6 +282,7 @@ export {
   movementSpeedKmh,
   commsDeliveryDelayMinutes,
   replayOperation,
+  stopOperation,
   replayRng,
   subtreeStrength,
   upsertContact,

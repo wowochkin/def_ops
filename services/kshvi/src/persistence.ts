@@ -8,6 +8,8 @@ import {
   InMemoryExerciseEvidenceService, PgExerciseEvidenceService,
   type ExerciseEnvironmentLoader, type ExerciseEvidenceService,
 } from './store/exercise-evidence-service';
+import { dirname, join } from 'node:path';
+import { FileCommandDebriefRepository, FileCommandOperationStore } from './command/file-command-stores';
 import { InMemoryCommandOperationStore, PgCommandOperationStore, type CommandOperationStore } from './command/operation-store';
 import { InMemoryCommandDebriefRepository, PgCommandDebriefRepository, type CommandDebriefRepository } from './command/command-debrief-repository';
 
@@ -45,12 +47,13 @@ export async function createKshviPersistence(env: PersistenceEnvironment, option
       : env.KSHVI_LIBRARY_FILE ? openFileExerciseStore({ file: env.KSHVI_LIBRARY_FILE, evidence, environment })
         : new InMemoryExerciseStore({ evidence, environment });
     if (exerciseStore instanceof PgExerciseStore) await exerciseStore.init();
+    const commandDir = env.KSHVI_LIBRARY_FILE ? join(dirname(env.KSHVI_LIBRARY_FILE), 'command') : null;
     const commandOperations = pool
       ? new PgCommandOperationStore({ pool, schema })
-      : new InMemoryCommandOperationStore();
+      : commandDir ? new FileCommandOperationStore(commandDir) : new InMemoryCommandOperationStore();
     const commandDebriefs = pool
       ? new PgCommandDebriefRepository({ pool, schema })
-      : new InMemoryCommandDebriefRepository();
+      : commandDir ? new FileCommandDebriefRepository(commandDir) : new InMemoryCommandDebriefRepository();
     return { pool, sessionStore, exerciseStore, evidence, eventStore, schema, commandOperations, commandDebriefs };
   } catch (error) {
     if (pool) await pool.end();

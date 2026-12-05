@@ -34,11 +34,12 @@ export function DebriefMapScrubber(props: Readonly<{
   bus?: CommandBus;
 }>): JSX.Element {
   const side = sideDebriefOf(props.debrief, props.sideId);
-  const replay = useOperationReplay(props.operation);
-  const initialSeq = props.debrief.checkpoints[0]?.seq ?? replay.maxSeq;
+  const lastSeq = props.operation?.facts.at(-1)?.seq ?? props.operation?.initial.journal.at(-1)?.seq ?? 0;
+  const initialSeq = props.debrief.checkpoints[0]?.seq ?? lastSeq;
 
   const [mode, setMode] = useState<'KNOWLEDGE' | 'TRUTH'>('KNOWLEDGE');
   const [seq, setSeq] = useState(initialSeq);
+  const replay = useOperationReplay(props.operation, seq);
 
   useEffect(() => {
     if (!props.bus) return;
@@ -55,7 +56,7 @@ export function DebriefMapScrubber(props: Readonly<{
     [props.bus],
   );
 
-  const operationState = props.operation ? replay.stateAt(seq) : null;
+  const operationState = replay.state;
   const projection = useMemo(
     () => (operationState ? debriefFrameProjection(operationState, props.sideId, mode) : null),
     [mode, operationState, props.sideId],

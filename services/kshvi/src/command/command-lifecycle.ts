@@ -15,6 +15,8 @@ export type CommandSessionLifecycleOptions = Readonly<{
   loadOperation(sessionId: string): Promise<OperationState | null>;
   createPort(sessionId: string): CommandClockPort;
   completeSession(sessionId: string): Promise<void>;
+  /** Завершение сеанса руководителем до конца операции: операция помечается остановленной. */
+  stopOperation?(sessionId: string): Promise<void>;
   onClockCreated?(sessionId: string): void;
   clockFactory?(initial: OperationState, options: CommandClockOptions): CommandClock;
   clockExtras?(sessionId: string): Partial<Omit<CommandClockOptions, 'port' | 'onCompleted'>>;
@@ -79,7 +81,10 @@ export class CommandSessionLifecycle {
 
   async onTransition(session: CommandSessionRef): Promise<void> {
     const entry = this.clocks.get(session.id);
-    if (!entry) return;
+    if (!entry) {
+      if (session.state === 'COMPLETED' && this.commandSessions.has(session.id)) await this.options.stopOperation?.(session.id);
+      return;
+    }
     if (session.state === 'PAUSED') {
       await entry.clock.pause('TECHNICAL_STOP');
       entry.paused = true;
@@ -95,6 +100,7 @@ export class CommandSessionLifecycle {
     if (session.state === 'COMPLETED' || session.state === 'ABORTED') {
       await entry.clock.stop();
       this.clocks.delete(session.id);
+      if (session.state === 'COMPLETED') await this.options.stopOperation?.(session.id);
     }
   }
 

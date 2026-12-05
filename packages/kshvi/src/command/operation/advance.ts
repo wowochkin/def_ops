@@ -176,7 +176,20 @@ function applyAgentIntentFact(state: OperationState, fact: OperationFact): Opera
   return { ...withAgents, journal: [...withAgents.journal, fact] };
 }
 
+function applyStoppedFact(state: OperationState, fact: OperationFact): OperationState {
+  return { ...state, status: 'COMPLETED', journal: [...state.journal, fact] };
+}
+
+/** Досрочное завершение операции руководителем: отдельная запись журнала, которую повтор воспроизводит. */
+export function stopOperation(state: OperationState): OperationState {
+  if (state.status === 'COMPLETED') return state;
+  const last = state.journal.at(-1);
+  const fact: OperationFact = { seq: last ? last.seq + 1 : 1, at: state.clock.now, type: 'operation.stopped', sideId: null, payload: { reason: 'STOPPED' } };
+  return applyStoppedFact(state, fact);
+}
+
 export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
+  'operation.stopped': applyStoppedFact,
   break: applyBreakFact,
   room: applyRoomFact,
   'decision.assembled': applyDecisionCommandFact,

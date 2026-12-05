@@ -17,7 +17,7 @@ import {
   type SavePreparationInput,
 } from '../store/exercise-store';
 import type { CommandSessionLifecycle } from '../command/command-lifecycle';
-import { exercisePayloadAccess, projectExerciseCard } from '../store/exercise-projection';
+import { exercisePayloadAccess, hasTruthAccess, projectExerciseCard } from '../store/exercise-projection';
 import type { ExerciseConfirmationInput, ExerciseEvidenceService } from '../store/exercise-evidence-service';
 import type { InitialSituationMapModel } from '@def-ops/kshvi';
 import { KSHVI_ROUTE_PREFIX } from './router';
@@ -199,6 +199,17 @@ export function registerExerciseRoutes(router: Router, options: {
     const card = await store.get(actor.organizationId, exerciseId(ctx));
     if (!card) throw new HttpError(404, 'not_found', 'Учение не найдено');
     const access = projectExerciseCard(card, actor.participant).payloadAccess;
+    if (card.state === 'SEALED' && access === 'FULL' && hasTruthAccess(actor)) {
+      // Возврат проводимого учения в подготовку прерывает идущий сеанс и останавливает его часы.
+      for (const running of card.sessions.filter(session => session.state === 'ACTIVE' || session.state === 'PAUSED')) {
+        const aborted = await store.transitionSession(actor, card.id, running.id, {
+          command: 'ABORT',
+          expectedRevision: running.confirmedRevision,
+          idempotencyKey: `reopen-preparation-${running.id}-${running.confirmedRevision}`,
+        });
+        if (lifecycle) await lifecycle.onTransition({ ...aborted, organizationId: actor.organizationId });
+      }
+    }
     return reply(201, projectExerciseCard(await store.reopenSealed(actor, exerciseId(ctx), { expectedRevision: body.expectedRevision }, access), actor.participant));
   }));
 
