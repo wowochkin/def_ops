@@ -22,10 +22,23 @@ export function compareVariants(
   }
 
   const label = (id: string): string => labels[id] ?? id;
+  const losses = (r: VariantResult): number | null => {
+    const killed = num(r.rows['own.killed']);
+    const wounded = num(r.rows['own.wounded']);
+    return killed === null || wounded === null ? null : killed + wounded;
+  };
   const taken = results
-    .flatMap(r => { const t = r.rows['day.taken']; return typeof t === 'string' && TIME.test(t) ? [{ id: r.arrowId, t }] : []; })
-    .sort((a, b) => a.t.localeCompare(b.t));
-  if (taken.length) return { best, summary: `Вариант ${label(taken[0]!.id)}: рубеж взят к ${taken[0]!.t} при наименьших потерях` };
+    .flatMap(r => { const at = r.lineTakenAt ? Date.parse(r.lineTakenAt) : NaN; return Number.isNaN(at) ? [] : [{ r, at }]; })
+    .sort((x, y) => x.at - y.at);
+  if (taken.length) {
+    const { r } = taken[0]!;
+    const time = typeof r.rows['day.taken'] === 'string' && TIME.test(r.rows['day.taken']) ? r.rows['day.taken'] : null;
+    const head = `Вариант ${label(r.arrowId)}: рубеж взят${time ? ` к ${time}` : ''}`;
+    const own = losses(r);
+    const all = results.flatMap(x => { const l = losses(x); return l === null ? [] : [l]; });
+    if (own === null || !all.length) return { best, summary: head };
+    return { best, summary: own === Math.min(...all) ? `${head} при наименьших потерях` : `${head}, потери ${fmt(own)} чел.` };
+  }
 
   const scored = results
     .flatMap(r => { const depth = num(r.rows['day.depth']); return depth === null ? [] : [{ id: r.arrowId, depth, kept: num(r.rows['pot.own.kept']) ?? -Infinity }]; })
