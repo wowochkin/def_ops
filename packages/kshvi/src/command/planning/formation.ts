@@ -9,6 +9,14 @@ import type { Formation, StrikeArrow } from './types';
 const MANEUVER_ACTIONS = /^(attack|regroup|withdraw|commit-)/;
 const BY_ID = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+function lostText(count: number): string {
+  const last = count % 10;
+  const teen = count % 100 >= 11 && count % 100 <= 14;
+  if (last === 1 && !teen) return `${count} часть без связи не вошла в построение`;
+  const noun = last >= 2 && last <= 4 && !teen ? 'части' : 'частей';
+  return `${count} ${noun} без связи не вошли в построение`;
+}
+
 /** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны. */
 function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
   if (unit.route && unit.route.length > 0) return true;
@@ -36,7 +44,8 @@ export function buildFormation(state: OperationState, sideId: string, arrow: Str
     const taken: typeof candidates[number][] = [];
     let sum = 0;
     for (const row of pool) {
-      if (sum >= share * total && !(atLeastOne && taken.length === 0)) break;
+      const enough = sum >= share * total && (!atLeastOne || taken.length > 0);
+      if (enough) break;
       taken.push(row);
       sum += row.potential;
     }
@@ -58,9 +67,10 @@ export function buildFormation(state: OperationState, sideId: string, arrow: Str
   const air = own.filter(unit => unit.service === 'AIR' && unit.comms !== 'LOST').map(unit => unit.id).sort(BY_ID);
 
   const issues: string[] = [];
-  if (strike.length <= 1) issues.push('Ударная группировка — одна часть: у начала стрелки мало сил');
+  if (strike.length === 0) issues.push('Ударной группировки нет: у начала стрелки нет своих частей');
+  else if (strike.length === 1) issues.push('Ударная группировка — одна часть: у начала стрелки мало сил');
   if (artillery.length === 0) issues.push('Артиллерии с боезапасом нет');
-  if (lost.length > 0) issues.push(`${lost.length} частей без связи не вошли в построение`);
+  if (lost.length > 0) issues.push(lostText(lost.length));
 
   const task = dayTaskLine(state, sideId, arrow);
   return {

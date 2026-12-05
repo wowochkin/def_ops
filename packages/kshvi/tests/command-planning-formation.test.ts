@@ -47,7 +47,7 @@ describe('построение по стрелке', () => {
     const all = [...f.strikeGroup, ...f.secondEchelon, ...f.reserve, ...f.pinning];
     expect(all).not.toContain('g00');
     expect(all).toHaveLength(9);
-    expect(f.issues).toContain('1 частей без связи не вошли в построение');
+    expect(f.issues).toContain('1 часть без связи не вошла в построение');
   });
 
   it('части дальше радиуса от начала стрелки — не ударная группировка, а сковывающие', () => {
@@ -91,5 +91,42 @@ describe('построение по стрелке', () => {
     expect(reversed).toEqual(forward);
     expect(forward.air).toEqual(['air']);
     expect(forward.strikeGroup).toEqual(['g00', 'g01', 'g02', 'g03', 'g04']);
+  });
+
+  it('нет частей в радиусе — ударной группировки нет, текст для оператора', () => {
+    const units = Array.from({ length: 3 }, (_, i) => ground(`far${i}`, 30.6 + i * 0.01));
+    const f = buildFormation(setup(units), 'red', ARROW);
+    expect(f.strikeGroup).toEqual([]);
+    expect(f.issues).toContain('Ударной группировки нет: у начала стрелки нет своих частей');
+    expect(f.issues.some(text => text.includes('одна часть'))).toBe(false);
+  });
+
+  it('доли считаются по потенциалу, а не по числу частей', () => {
+    const big = ground('big', 30.0, { personnel: { strength: 40000, authorized: 40000, killed: 0, wounded: 0 } });
+    const weak = Array.from({ length: 6 }, (_, i) => ground(`w${i}`, 30.02 + i * 0.01));
+    const f = buildFormation(setup([big, ...weak]), 'red', ARROW);
+    expect(f.strikeGroup).toEqual(['big']);
+    expect(f.potential.strike).toBeGreaterThanOrEqual(0.5 * (f.potential.strike + f.potential.secondEchelon + f.potential.reserve + f.potential.pinning));
+    expect([...f.secondEchelon, ...f.reserve, ...f.pinning]).toEqual(['w0', 'w1', 'w2', 'w3', 'w4', 'w5']);
+  });
+
+  it('далёкие части входят в общий потенциал, ударная группа набирается только из радиуса', () => {
+    const near = Array.from({ length: 4 }, (_, i) => ground(`n${i}`, 30.0 + i * 0.01));
+    const far = Array.from({ length: 4 }, (_, i) => ground(`f${i}`, 30.6 + i * 0.01));
+    const f = buildFormation(setup([...near, ...far]), 'red', ARROW);
+    expect(f.strikeGroup).toEqual(['n0', 'n1', 'n2', 'n3']);
+    expect(f.secondEchelon).toEqual(['f0', 'f1']);
+    expect(f.reserve).toEqual(['f2']);
+    expect(f.pinning).toEqual(['f3']);
+  });
+
+  it('число частей без связи — по-русски в нужной форме', () => {
+    const lostIds = (count: number) => Array.from({ length: count }, (_, i) => ground(`l${i}`, 30.0, { comms: 'LOST' }));
+    const text = (count: number) => buildFormation(setup([ground('ok', 30.0), ...lostIds(count)]), 'red', ARROW).issues
+      .find(issue => issue.includes('без связи'));
+    expect(text(2)).toBe('2 части без связи не вошли в построение');
+    expect(text(5)).toBe('5 частей без связи не вошли в построение');
+    expect(text(11)).toBe('11 частей без связи не вошли в построение');
+    expect(text(21)).toBe('21 часть без связи не вошла в построение');
   });
 });
