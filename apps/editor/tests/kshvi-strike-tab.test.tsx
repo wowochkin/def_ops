@@ -49,6 +49,13 @@ function setup(over: Partial<Record<string, unknown>> = {}, windows?: unknown) {
   return { client, win, seen, view };
 }
 
+async function openResults() {
+  fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Синие' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Открыть планирование' }));
+  await screen.findByRole('button', { name: 'Изменить варианты' });
+}
+
 async function openPlanning() {
   fireEvent.click(await screen.findByRole('button', { name: /Белгород/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Синие' }));
@@ -95,7 +102,7 @@ it('во время расчёта показан ход вариантов, п�
   act(() => emit({ event: 'progress', data: { arrowId: 'a1', modelAt: '2030-01-01T09:00:00Z', fraction: 0.4, phase: 'ASSAULT', note: 'Прорыв первой линии' } }));
   await screen.findByText('Прорыв первой линии');
   expect(screen.getByRole('progressbar', { name: 'Вар. 1' }).getAttribute('aria-valuenow')).toBe('40');
-  expect(seen.some((m) => m.type === 'strikeState' && m.stage === 'COMPUTING' && m.progress.a1?.fraction === 0.4)).toBe(true);
+  await waitFor(() => expect(seen.some((m) => m.type === 'strikeState' && m.stage === 'COMPUTING' && m.progress.a1?.fraction === 0.4)).toBe(true));
   await act(async () => { finish(viewOf(['a1', 'a2'], [], [])); });
   await screen.findByText(/Расчёт завершён/);
   expect(seen.some((m) => m.type === 'strikeState' && m.stage === 'RESULTS')).toBe(true);
@@ -227,4 +234,37 @@ it('initialSession открывает этап нанесения сразу, с
   expect(await screen.findByText('Овладеть рубежом Н')).toBeTruthy();
   expect(planningGet).toHaveBeenCalledWith('e1', 's1');
   expect(screen.queryByRole('button', { name: 'Открыть планирование' })).toBeNull();
+});
+
+const okResult = (arrowId: string) => ({ arrowId, rows: {}, potential: { own: [1, 1], enemy: [1, 1], directionRatio: [null, null] }, breakdowns: { start: {}, end: {} }, achievedLine: [], lineTakenAt: null, mainEffort: null, timeline: [] }) as never;
+
+it('после расчёта выбор не подставляется; выбор и развёртка другого варианта переключают экран 3', async () => {
+  const results = [okResult('a1'), okResult('a2')];
+  const { win, seen } = setup({ planningGet: vi.fn().mockResolvedValue(viewOf(['a1', 'a2'], [], results)) });
+  await openResults();
+  const last = () => [...seen].reverse().find((m) => m.type === 'strikeState') as Extract<CommandBusMsg, { type: 'strikeState' }>;
+  await waitFor(() => expect(last()?.stage).toBe('RESULTS'));
+  expect(last().selectedArrowId).toBeNull();
+  act(() => win.send({ type: 'strikeBreakdown', arrowId: 'a1', open: true }));
+  await waitFor(() => expect(last().breakdown?.arrowId).toBe('a1'));
+  act(() => win.send({ type: 'strikeSelect', arrowId: 'a2' }));
+  await waitFor(() => expect(last().selectedArrowId).toBe('a2'));
+  expect(last().breakdown).toBeNull();
+});
+
+it('«Изменить варианты» возвращает к нанесению', async () => {
+  const results = [okResult('a1'), okResult('a2')];
+  setup({ planningGet: vi.fn().mockResolvedValue(viewOf(['a1', 'a2'], [], results)) });
+  await openResults();
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить варианты' }));
+  expect(await screen.findByRole('button', { name: 'Просчитать' })).toBeTruthy();
+});
+
+it('при открытых окнах встроенные панели 2 и 3 не монтируются', async () => {
+  const windows = { open: vi.fn().mockResolvedValue(undefined), isOpen: vi.fn().mockReturnValue(true), focus: vi.fn(), closeAll: vi.fn().mockResolvedValue(undefined) };
+  setup({}, windows);
+  await openPlanning();
+  fireEvent.click(screen.getByRole('button', { name: 'Раскрыть экраны 2 и 3' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).toBeNull());
+  expect(screen.queryByRole('button', { name: '3' })).toBeNull();
 });

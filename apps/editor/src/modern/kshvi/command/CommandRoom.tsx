@@ -1,6 +1,6 @@
 import { COMMAND_MODE_LABELS } from '@def-ops/kshvi/command';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { ExerciseSession } from '../kshvi-api';
+import { KshviHttpError, type ExerciseSession } from '../kshvi-api';
 import type { KshviClient } from '../kshvi-api';
 import { readSessionCsrf } from '../session-csrf';
 import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
@@ -390,23 +390,30 @@ export function CommandRoom(
   };
   /** Сутки N, на которые ждёт планирование, пока часы стоят на паузе в конце суток; иначе `null`. */
   const [planningDay, setPlanningDay] = useState<number | null>(null);
-  const lastPlanningAsk = useRef(0);
   const pausedNow = pace?.paused ?? false;
   useEffect(() => {
     const read = props.client.planningGet?.bind(props.client);
     if (!pausedNow || !read || !props.onReturnToPlanning) { setPlanningDay(null); return; }
-    const now = Date.now();
-    if (now - lastPlanningAsk.current < 5000) return;
-    lastPlanningAsk.current = now;
     let cancelled = false;
-    Promise.resolve(read(props.exerciseId, props.session.id))
-      .then(got => {
-        if (cancelled) return;
-        const { phase, dayIndex } = got.record;
-        setPlanningDay(phase === 'PLANNING' && dayIndex > 1 ? dayIndex : null);
-      })
-      .catch(() => { if (!cancelled) setPlanningDay(null); });
-    return () => { cancelled = true; };
+    let timer: number | null = null;
+    const stop = () => { if (timer !== null) { window.clearInterval(timer); timer = null; } };
+    // Плашка появляется, когда сервер перевёл сеанс в планирование: пока её нет, спрашиваем раз в 3 с.
+    const poll = () => {
+      Promise.resolve(read(props.exerciseId, props.session.id))
+        .then(got => {
+          if (cancelled) return;
+          const { phase, dayIndex } = got.record;
+          if (phase === 'PLANNING' && dayIndex > 1) { setPlanningDay(dayIndex); stop(); } else setPlanningDay(null);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setPlanningDay(null);
+          if (error instanceof KshviHttpError && error.status === 404) stop();
+        });
+    };
+    poll();
+    timer = window.setInterval(poll, 3000);
+    return () => { cancelled = true; stop(); };
   }, [pausedNow, props.client, props.exerciseId, props.session.id, props.onReturnToPlanning]);
 
   const clockCreated = pace !== null && pace.tempo !== null;

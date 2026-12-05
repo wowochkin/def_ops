@@ -221,3 +221,9 @@ it('развёртка по стороне с запасами сходится 
   expect(row.textContent).toContain('+6,0');
   expect(screen.getByText('+ запасы стороны (без поправок)').closest('tr')!.textContent).toContain('20,0');
 });
+
+it('без выбранного варианта экран 3 просит выбрать и не предлагает принять', async () => {
+  mountWindow(stateOf({ selectedArrowId: null }));
+  expect(await screen.findByText('Выберите вариант на экране 1 или 2')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Принять вариант и начать КШВИ' })).toBeNull();
+});

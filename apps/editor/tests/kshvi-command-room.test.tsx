@@ -570,3 +570,18 @@ it('пауза без планирования у сеанса (404): плашк
   expect(planningGet).toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Перейти к планированию' })).toBeNull();
 });
+
+it('плашка конца суток появляется опросом, пока часы на паузе', async () => {
+  vi.useFakeTimers();
+  try {
+    const planningGet = vi.fn()
+      .mockResolvedValueOnce(planningRecord('CONDUCT', 1))
+      .mockResolvedValue(planningRecord('PLANNING', 2));
+    const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: true }), planningGet };
+    render(<CommandRoom {...roomProps({ client, onReturnToPlanning: vi.fn() })} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.queryByRole('button', { name: 'Перейти к планированию' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(screen.getByRole('button', { name: 'Перейти к планированию' })).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});

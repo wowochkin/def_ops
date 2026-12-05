@@ -53,11 +53,13 @@ export function StrikePlanningTab(props: Readonly<{
   const [pickedSide, setPickedSide] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
+  const [resuming, setResuming] = useState(!!props.initialSession);
 
   const initialExercise = props.initialSession?.exerciseId;
   const initialSessionId = props.initialSession?.sessionId;
   useEffect(() => {
-    if (!initialExercise || !initialSessionId) return;
+    if (!initialExercise || !initialSessionId) { setResuming(false); return; }
+    setResuming(true);
     let current = true;
     void (async () => {
       try {
@@ -68,6 +70,8 @@ export function StrikePlanningTab(props: Readonly<{
         setOpen({ exerciseId: initialExercise, sessionId: initialSessionId, sideId, title: card.title, isBlue: props.scenarioInfo(card)?.isBlue(sideId) ?? false });
       } catch (cause) {
         if (current) setError(errorText(cause));
+      } finally {
+        if (current) setResuming(false);
       }
     })();
     return () => { current = false; };
@@ -108,6 +112,8 @@ export function StrikePlanningTab(props: Readonly<{
   }
 
   if (open) return <StrikeWorkspace key={open.sessionId} client={client} open={open} bus={props.bus} windows={props.windows} onAccepted={props.onAccepted} onClose={() => setOpen(null)} />;
+
+  if (resuming) return <section className="strike-tab" aria-label="Планирование удара"><p role="status">Загружаем планирование…</p></section>;
 
   return <section className="strike-tab" aria-label="Планирование удара">
     <h2>Планирование удара</h2>
@@ -161,7 +167,8 @@ function StrikeWorkspace(props: Readonly<{
   const [hostLocal, panelBus] = useMemo(() => memoryCommandBus(), []);
   const bus = useMemo(() => fanBus(ownBus, hostLocal), [ownBus, hostLocal]);
 
-  const stage: StrikeStage = computing ? 'COMPUTING' : view?.record.results ? 'RESULTS' : 'DRAW';
+  const [editing, setEditing] = useState(false);
+  const stage: StrikeStage = computing ? 'COMPUTING' : view?.record.results && !editing ? 'RESULTS' : 'DRAW';
   const [breakdown, setBreakdown] = useState<StrikeState['breakdown']>(null);
   const [accept, setAccept] = useState<NonNullable<StrikeState['accept']>>({ busy: false, error: null });
   const acceptingRef = useRef(false);
@@ -222,6 +229,7 @@ function StrikeWorkspace(props: Readonly<{
 
   const select = useCallback((arrowId: string | null, announce: boolean) => {
     setSelectedArrowId(arrowId);
+    setBreakdown((prev) => (prev && prev.arrowId !== arrowId ? null : prev));
     if (announce) bus.send({ type: 'strikeSelect', arrowId });
   }, [bus]);
 
@@ -229,9 +237,22 @@ function StrikeWorkspace(props: Readonly<{
   const showBreakdown = useCallback((arrowId: string, rowId?: string) => {
     setBreakdown((prev) => ({ arrowId, ...(rowId ? { rowId } : {}), seq: (prev?.seq ?? 0) + 1 }));
     setSelectedArrowId(arrowId || null);
+    // Развёртка открыта в отдельном окне — главное окно остаётся на своём экране.
+    if (windows.isOpen(3)) return;
     setShown(3);
     setVisited((all) => new Set([...all, 3]));
-  }, []);
+  }, [windows]);
+
+  useEffect(() => () => { void Promise.resolve(windows.closeAll()).catch(() => undefined); }, [windows]);
+  const [winOpen, setWinOpen] = useState<Readonly<{ 2: boolean; 3: boolean }>>({ 2: false, 3: false });
+  const syncWindows = useCallback(() => {
+    const next = { 2: !!windows.isOpen(2), 3: !!windows.isOpen(3) };
+    setWinOpen((prev) => (prev[2] === next[2] && prev[3] === next[3] ? prev : next));
+  }, [windows]);
+  useEffect(() => {
+    const timer = window.setInterval(syncWindows, 1000);
+    return () => window.clearInterval(timer);
+  }, [syncWindows]);
 
   /** Принятие и переход — отдельные шаги: если переход не удался, повтор не отправляет принятие второй раз. */
   const acceptedRef = useRef<string | null>(null);
@@ -248,7 +269,8 @@ function StrikeWorkspace(props: Readonly<{
     try {
       if (acceptedRef.current === null) {
         try {
-          await client.planningAccept(exerciseId, sessionId, arrowId);
+          const accepted = await client.planningAccept(exerciseId, sessionId, arrowId);
+          if (mounted.current && accepted) setView(accepted);
         } catch (cause) {
           if (mounted.current) setAccept({ busy: false, error: errorText(cause) });
           return;
@@ -257,12 +279,12 @@ function StrikeWorkspace(props: Readonly<{
         writeRoomSide(sessionId, sideId);
       }
       try {
+        await Promise.resolve(windows.closeAll()).catch(() => undefined);
         await props.onAccepted?.({ exerciseId, sessionId });
       } catch {
         if (mounted.current) setAccept({ busy: false, accepted: true, error: 'Принято, но не удалось открыть Проведение' });
         return;
       }
-      void Promise.resolve(windows.closeAll()).catch(() => undefined);
       if (mounted.current) setAccept({ busy: false, error: null });
     } finally {
       acceptingRef.current = false;
@@ -277,7 +299,15 @@ function StrikeWorkspace(props: Readonly<{
   }), [bus, saveArrows, select, showBreakdown, acceptVariant]);
 
   // Окно, открытое раньше экрана 1, не ждёт strikeHello: состояние уходит при каждой правке.
-  useEffect(() => { bus.send(strikeStateMsg(state)); }, [bus, state]);
+  // Ход расчёта сыплет событиями: во время расчёта состояние уходит не чаще ~4 раз в секунду, итоговое — сразу.
+  const lastSent = useRef(0);
+  useEffect(() => {
+    const send = () => { lastSent.current = Date.now(); bus.send(strikeStateMsg(stateRef.current)); };
+    const wait = 250 - (Date.now() - lastSent.current);
+    if (stage !== 'COMPUTING' || wait <= 0) { send(); return; }
+    const timer = window.setTimeout(send, wait);
+    return () => window.clearTimeout(timer);
+  }, [bus, state, stage]);
 
   async function compute(): Promise<void> {
     if (computingRef.current || !client.planningCompute) return;
@@ -289,6 +319,9 @@ function StrikeWorkspace(props: Readonly<{
     setError(null);
     setProgress({});
     setNotes([]);
+    setEditing(false);
+    setSelectedArrowId(null);
+    setBreakdown(null);
     const onEvent = (event: PlanningEvent) => {
       if (!mounted.current) return;
       if (event.event === 'progress' && isProgress(event.data)) {
@@ -309,7 +342,7 @@ function StrikeWorkspace(props: Readonly<{
       await queue.current;
       if (controller.signal.aborted) return;
       const done = await client.planningCompute(exerciseId, sessionId, onEvent, controller.signal);
-      if (mounted.current) setView(done);
+      if (mounted.current) { setView(done); setSelectedArrowId(null); setBreakdown(null); }
     } catch (cause) {
       const aborted = controller.signal.aborted || (cause instanceof Error && cause.name === 'AbortError');
       if (!aborted && mounted.current) setError(errorText(cause));
@@ -325,6 +358,7 @@ function StrikeWorkspace(props: Readonly<{
     setWindowsNotice(null);
     const ref: Omit<CommandWindowRef, 'screen'> = { exerciseId, sessionId, sideId, mode: 'strike' };
     Promise.resolve(windows.open([2, 3], ref)).then(() => {
+      if (mounted.current) { syncWindows(); setShown((n) => (n !== 1 && windows.isOpen(n) ? 1 : n)); }
       // Браузер при заблокированном всплывающем окне молчит: об этом говорит только isOpen.
       if (mounted.current && !(windows.isOpen(2) && windows.isOpen(3))) setWindowsNotice(POPUP_BLOCKED);
     }).catch((cause: unknown) => { if (mounted.current) setWindowsNotice(errorText(cause)); });
@@ -337,8 +371,9 @@ function StrikeWorkspace(props: Readonly<{
       <h2>Планирование удара · {open.title}</h2>
       {view && view.record.dayIndex > 0 && <span className="strike-tab__day">Сутки {view.record.dayIndex}</span>}
       <nav className="strike-tab__screens" aria-label="Экраны планирования">
-        {([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={shown === n} onClick={() => show(n)}>{n}</button>)}
+        {([1, 2, 3] as const).map((n) => (n === 1 || !winOpen[n]) && <button key={n} type="button" aria-pressed={shown === n} onClick={() => show(n)}>{n}</button>)}
       </nav>
+      {stage === 'RESULTS' && !view?.record.acceptedArrowId && <button type="button" onClick={() => setEditing(true)}>Изменить варианты</button>}
       <button type="button" onClick={openScreens} title="Отдельные окна — для трёх мониторов. На одном мониторе экраны переключаются кнопками 1, 2, 3.">Раскрыть экраны 2 и 3</button>
       <button type="button" onClick={props.onClose}>К выбору сценария</button>
     </header>
@@ -363,8 +398,8 @@ function StrikeWorkspace(props: Readonly<{
         />
         : error ? <p role="alert">{error}</p> : <p role="status">Загружаем планирование…</p>}
     </div>
-    {([2, 3] as const).map((n) => visited.has(n) && <div key={n} className="strike-tab__pane" hidden={shown !== n}>
-      <StrikeScreenWindow windowRef={refOf(n)} bus={panelBus} />
+    {([2, 3] as const).map((n) => visited.has(n) && !winOpen[n] && <div key={n} className="strike-tab__pane" hidden={shown !== n}>
+      <StrikeScreenWindow windowRef={refOf(n)} bus={panelBus} client={client} />
     </div>)}
   </section>;
 }

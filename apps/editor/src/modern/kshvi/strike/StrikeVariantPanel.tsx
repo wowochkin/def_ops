@@ -36,8 +36,7 @@ export function StrikeVariantPanel(props: Readonly<{ state: StrikeState; bus: Co
   const view = state.view;
   const outcomes = view?.record.results ?? [];
   const arrows = view?.record.arrows ?? [];
-  const wanted = state.breakdown?.arrowId || state.selectedArrowId;
-  const outcome = outcomes.find((o) => o.arrowId === wanted) ?? outcomes.find(isResult) ?? outcomes[0] ?? null;
+  const outcome = outcomes.find((o) => o.arrowId === state.selectedArrowId) ?? null;
   const arrowId = outcome?.arrowId ?? null;
   const index = arrows.findIndex((a) => a.id === arrowId);
   const result = outcome && isResult(outcome) ? outcome : null;
@@ -58,7 +57,8 @@ export function StrikeVariantPanel(props: Readonly<{ state: StrikeState; bus: Co
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
-  if (!view || !outcome) return <section className="strike-variant"><p role="status">Нет результатов расчёта</p></section>;
+  if (!view || outcomes.length === 0) return <section className="strike-variant"><p role="status">Нет результатов расчёта</p></section>;
+  if (!outcome) return <section className="strike-variant"><p role="status">Выберите вариант на экране 1 или 2</p></section>;
   const groups = GROUPS[side];
   const activeGroup = groups.some(([g]) => g === group) ? group : groups[0]![0];
   const accept = state.accept ?? { busy: false, error: null };
