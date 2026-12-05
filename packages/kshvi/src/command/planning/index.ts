@@ -1,5 +1,5 @@
 export { PLANNING, PLANNING_NORM_ROWS } from './coefficients';
 export { arrowLengthKm, dayTaskLine, distanceAlongArrowKm, pointInStrip, stripPolygon } from './geometry';
 export { buildFormation } from './formation';
-export type { ArrowIssue, Formation, StrikeArrow } from './types';
+export type { ArrowIssue, Formation, StrikeArrow, StrikePlan } from './types';
 export { validateArrows } from './validate';

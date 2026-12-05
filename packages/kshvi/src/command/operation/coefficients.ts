@@ -18,6 +18,7 @@ export const OPERATION_COEFFICIENTS = {
     fuelKmPerKm: 1,
   },
   combat: {
+    directFireRangeKm: 10,
     engagementRangeKm: { GROUND: 5, ARTILLERY: 25, AIR_DEFENSE: 10, SPECIAL: 5, DRONES: 10, ENGINEERS: 3, LOGISTICS: 3, SIGNALS: 3, EW: 3, PROTECTION: 3, MISSILE: 0, AIR: 0, NAVY: 0 },
     lossPerHourAtParity: 0.002, ratioMin: 0.25, ratioMax: 4, luckMin: 0.5, luckSpan: 1,
     killedShare: 0.25, equipmentDamagedShare: 0.6667, ammoSalvosPerHourInContact: 0.5,

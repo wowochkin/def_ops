@@ -137,7 +137,9 @@ export const combatSystem: OperationSystem = {
         units[id] = unit;
         continue;
       }
-      if (canStrikeEnemy(unit, snapshot)) unit = spendAmmo(unit, hours);
+      if (coeffs.engagementRangeKm[unit.service] <= coeffs.directFireRangeKm && canStrikeEnemy(unit, snapshot)) {
+        unit = spendAmmo(unit, hours);
+      }
       const f = lossFactor.get(id);
       if (f !== undefined) unit = applyLosses(unit, f);
       units[id] = unit;

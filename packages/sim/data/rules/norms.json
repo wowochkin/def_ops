@@ -3902,6 +3902,7 @@
       "description": "Доля потерь за час при паритете, соотношение убитых и раненых 1 : 3, техники 2 : 1, радиусы вовлечённости по роду; сила стороны — боевой потенциал частей (см. kshvi-potential-*).",
       "source": "Учебное допущение OP-COMMAND-V1",
       "parameters": {
+        "directFireRangeKm": 10,
         "engagementRangeKm": {
           "GROUND": 5,
           "ARTILLERY": 25,

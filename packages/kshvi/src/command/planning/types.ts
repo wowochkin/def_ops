@@ -15,3 +15,10 @@ export type Formation = Readonly<{
   potential: Readonly<{ strike: number; secondEchelon: number; reserve: number; pinning: number }>;
   issues: readonly string[];
 }>;
+
+export type StrikePlan = Readonly<{
+  sideId: string; arrow: StrikeArrow; formation: Formation; acceptedAt: string;
+  assaultAt: string;
+  phase: 'PREPARATION' | 'ASSAULT' | 'EXPLOITATION' | 'DONE';
+  issuedDecisionIds: readonly string[];
+}>;
