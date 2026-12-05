@@ -54,6 +54,7 @@ export type OperationClock = Readonly<{
 
 import type { Bounds, InitialSituationMap } from '../../scenario/initial-map';
 import type { CommandMoraleState } from '../morale/types';
+import type { DefenseState } from '../defense/types';
 import type { ModernWarState, SkyState, TerrainOverlay } from '../modern-war/types';
 export type {
   SkyArea,
@@ -120,6 +121,7 @@ export type OperationState = Readonly<{
   /** Боевой потенциал каждой стороны на старте операции, sideId → усл. ед. */
   potentialStart?: Readonly<Record<string, number>>;
   morale?: CommandMoraleState;
+  defense?: DefenseState;
   sideControl?: Readonly<Record<string, SideController>>;
   agents?: Readonly<Record<string, AgentSideMemory>>;
   /** Участник без стороны в роли: один раз выбранная сторона сеанса, userId → sideId. */

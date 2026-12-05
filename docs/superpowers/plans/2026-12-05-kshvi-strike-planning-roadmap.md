@@ -58,9 +58,16 @@ function sidePotential(state: OperationState, sideId: string): number;
 
 // часть 02 — packages/kshvi/src/command/defense/
 type DefensePosition = Readonly<{ id: string; sideId: string; center: LonLat; radiusKm: number;
-  occupiedBy: string | null; preparation: number /* 0..1 */; suppression: number /* 0..1 */; lost: boolean }>;
-// OperationState.defense?: Readonly<{ positions: Readonly<Record<string, DefensePosition>> }>
+  occupiedBy: string | null; preparation: number /* 0..1 */; lost: boolean; since: string }>;
+type DefenseState = Readonly<{
+  positions: Readonly<Record<string, DefensePosition>>;
+  suppression: Readonly<Record<string, number>>; // unitId → 0..max
+  nextPositionN: number;
+}>;
+// OperationState.defense?: DefenseState
 function defenseMultiplier(unit: CommandUnit, state: OperationState): number;
+function densitySupport(unit: CommandUnit, state: OperationState, inContact: ReadonlySet<string>): number;
+function applySuppression(state: OperationState, input: SuppressionInput): OperationState; // задачи 3–4
 
 // часть 03 — packages/kshvi/src/command/agents/main-effort.ts
 type MainEffortDecision = Readonly<{ sideId: string; directionId: string | null; sectorCenter: LonLat;

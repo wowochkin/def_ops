@@ -4016,6 +4016,59 @@
       "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
+      "id": "kshvi-defense-positions",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Позиции обороны (учебное допущение)",
+      "description": "Радиус позиции, время инженерного оборудования до полной готовности, начальная готовность, предел усиления обороны, ускорение работой инженеров и радиус захвата позиции.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 2.5,
+        "prepHoursToFull": 6,
+        "initialPreparation": 0.5,
+        "maxMultiplier": 1.8,
+        "engineerBoost": 2,
+        "engineerRadiusKm": 3,
+        "captureRadiusKm": 2.5,
+        "services": ["GROUND", "SPECIAL"]
+      },
+      "limitations": "Множители и сроки — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-suppression",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Подавление огнём (учебное допущение)",
+      "description": "Прирост подавления от залпа артиллерии, РСЗО, удара с воздуха и дронов, радиус действия, предел, период полураспада и потери силы и готовности при полном подавлении.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "artilleryPerSalvo": 0.25,
+        "mlrsFactor": 1.5,
+        "airHit": 0.2,
+        "droneHit": 0.1,
+        "radiusKm": 2,
+        "max": 0.9,
+        "halfLifeMinutes": 45,
+        "powerLossAtFull": 0.6,
+        "prepLossAtFull": 1
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-density",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Плотность обороны (учебное допущение)",
+      "description": "Радиус учёта соседних частей, доля их вклада в оборону и предел отношения поддержки к собственной силе.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 6,
+        "supportShare": 0.3,
+        "maxSupportRatio": 0.5
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
       "id": "kshvi-operation-knowledge",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/knowledge.ts",

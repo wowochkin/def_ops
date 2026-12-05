@@ -288,6 +288,7 @@ export {
   upsertContact,
 } from './operation';
 export * from './potential';
+export * from './defense';
 export type { ModernWarState } from './modern-war/types';
 export type { SideProjection } from './operation';
 export type {
