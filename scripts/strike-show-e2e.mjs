@@ -20,6 +20,7 @@ import { CartographyEnvironmentProvider } from '../services/kshvi/src/environmen
 import { EnvironmentSnapshotStore } from '../services/kshvi/src/environment/snapshot-store.ts';
 import { buildTask52Router } from '../services/kshvi/src/http/contracts.ts';
 import { createKshviPersistence } from '../services/kshvi/src/persistence.ts';
+import { copyExerciseLibrary } from '../services/kshvi/src/store/file-exercise-store.ts';
 import { CommandSessionService, exerciseDraftSource } from '../services/kshvi/src/command/command-session-service.ts';
 import { createProductionCommandSessionLifecycle, restoreCommandSessions } from '../services/kshvi/src/app.ts';
 
@@ -32,7 +33,10 @@ const TOTAL_BUDGET_S = 180;
 
 async function firstExisting(label, candidates) {
   for (const candidate of candidates.filter(Boolean)) {
-    try { await stat(candidate); return resolve(candidate); } catch { /* следующий */ }
+    // Библиотека — либо старый файл, либо каталог kshvi-library рядом с ним.
+    for (const probe of [candidate, join(dirname(candidate), 'kshvi-library/index.json')]) {
+      try { await stat(probe); return resolve(candidate); } catch { /* следующий */ }
+    }
   }
   throw new Error(`${label}: не найден ни один из путей: ${candidates.filter(Boolean).join(', ')}`);
 }
@@ -105,8 +109,8 @@ try {
   await step('копия библиотеки и снимков среды', async () => {
     const dataDir = join(tempRoot, 'kshvi');
     await mkdir(dataDir, { recursive: true });
-    // Копия с клонированием файлов (APFS) — быстро и без лишнего места.
-    await cp(sourceLibrary, join(dataDir, 'library.json'), { mode: 1 });
+    // Копия с клонированием файлов (APFS) — быстро и без лишнего места; переносит и каталог v2, и старый файл.
+    await copyExerciseLibrary(sourceLibrary, join(dataDir, 'library.json'));
     await cp(sourceEnvironment, join(tempRoot, 'environment'), { recursive: true, mode: 1 });
     try { await cp(join(dirname(sourceLibrary), 'command'), join(dataDir, 'command'), { recursive: true, mode: 1 }); } catch { /* без операций */ }
   });

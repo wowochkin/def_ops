@@ -1,12 +1,13 @@
 /**
  * Заготовка «Белгорода» для документации: из копии библиотеки открыть планирование за синих, нанести три стрелки,
  * рассчитать и сохранить в apps/editor/tests/fixtures/strike-belgorod.json то, что видят экраны 1–3.
- * Запуск: npx tsx scripts/strike-fixture.ts [путь к library.json]
+ * Запуск: npx tsx scripts/strike-fixture.ts [путь к library.json — рядом может лежать каталог kshvi-library]
  */
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createKshviPersistence } from '../services/kshvi/src/persistence';
+import { copyExerciseLibrary } from '../services/kshvi/src/store/file-exercise-store';
 import { CommandSessionService, exerciseDraftSource } from '../services/kshvi/src/command/command-session-service';
 import { createProductionCommandSessionLifecycle } from '../services/kshvi/src/app';
 import { PlanningService } from '../services/kshvi/src/command/planning/planning-service';
@@ -34,7 +35,7 @@ const arrows = [good, bad, third];
 
 const dir = mkdtempSync(join(tmpdir(), 'strike-fixture-'));
 const library = join(dir, 'library.json');
-copyFileSync(SOURCE, library);
+await copyExerciseLibrary(SOURCE, library);
 const persistence = await createKshviPersistence({ KSHVI_LIBRARY_FILE: library } as NodeJS.ProcessEnv);
 const exercises = persistence.exerciseStore;
 const card = (await exercises.list(ORG, {})).find(item => item.title === 'Белгород' && item.state === 'SEALED');
