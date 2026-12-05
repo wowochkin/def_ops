@@ -16,6 +16,7 @@ import {
   type AgentToolSlot,
 } from './agent-tools';
 import { planDefense } from './defense-plan';
+import { planStrikeCycle } from './strike-plan';
 import { bearingRad, insideSheet } from './geometry';
 import { isDefendingSide } from './roles';
 import { chooseTargets } from './target-choice';
@@ -34,7 +35,10 @@ import type {
 const TASK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
 
 // Решения «по плану», не занимающие места среди одновременных решений командира.
-const STANDING_PLAN_PREFIXES = ['agent-task-', 'agent-reserve-', 'agent-fire-'] as const;
+const STANDING_PLAN_PREFIXES = ['agent-task-', 'agent-reserve-', 'agent-fire-', 'agent-strike-'] as const;
+
+const STRIKE_SLOTS: ReadonlySet<AgentToolSlot> = new Set(['STRIKE_ADVANCE', 'STRIKE_ECHELON', 'FIRE_PREP', 'AIR_PREP', 'ARTY_MOVE']);
+const HOLDING_STATUSES = new Set(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
 
 const TASK_ORDER_ATTEMPTS = COMMAND_AGENTS.tasks.orderAttempts;
 
@@ -141,6 +145,9 @@ export function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: 
   if (blows > 0) return `Нанесено решений: ${intent.decisions.length}, главных ударов: ${blows}`;
   if (intent.decisions.every(d => d.slot === 'RESERVE' || d.slot === 'DEFENSIVE_FIRE')) {
     return `Оборона: резерв и огонь, ${intent.decisions.length} решений`;
+  }
+  if (intent.decisions.every(d => STRIKE_SLOTS.has(d.slot))) {
+    return `Ведение плана удара: ${intent.decisions.length} решений`;
   }
   return `Разведка и пробы: ${intent.decisions.length} решений`;
 }
@@ -284,6 +291,21 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
   }
 
+  // Принятый план удара ведётся независимо от позиции движка; его решения не расходуют средства цикла.
+  const strike = state.strikePlan?.sideId === sideId
+    ? planStrikeCycle(state, sideId, view, { cycleIndex, busyUnits, rejectedKeys })
+    : null;
+  // Секции живых решений плана: решение позиции в них оборвало бы решение плана.
+  const strikeSections = new Set<string>();
+  if (strike) {
+    skipped.push(...strike.reasons.filter(reason => !strike.decisions.some(row => row.reasons.includes(reason))));
+    for (const id of strike.planAfter.issuedDecisionIds) {
+      const row = state.decisions[id];
+      if (row && HOLDING_STATUSES.has(row.status)) strikeSections.add(row.sectionId);
+    }
+    for (const row of strike.decisions) strikeSections.add(row.command.draft.sectionId);
+  }
+
   // Оборона назначает направление основных усилий независимо от позиции движка; её решения не расходуют
   // средства цикла и не считаются в одновременных.
   const defense = isDefendingSide(state, sideId)
@@ -358,6 +380,11 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       skipped.push('нет открытой секции');
       return false;
     }
+    if (strikeSections.has(command.draft.sectionId)) {
+      const reason = 'Решение не выдано: секция занята решением плана удара';
+      if (!skipped.includes(reason)) skipped.push(reason);
+      return false;
+    }
 
     for (const unitId of picked.unitIds) busyUnits.add(unitId);
     spent += cost;
@@ -419,6 +446,8 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
   }
 
   if (defense) decisions.push(...defense.decisions);
+  // Решения плана применяются первыми: они раньше других получают части и ресурс.
+  if (strike) decisions.unshift(...strike.decisions);
 
   const finalPressure = nextPressure(pressureBefore, {
     boldness: memory.boldness,
@@ -474,7 +503,7 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     ...(defense ? { mainEffort: defense.mainEffort } : {}),
   };
 
-  return { sideId, cycleIndex, at, memoryAfter, decisions, intent };
+  return { sideId, cycleIndex, at, memoryAfter, decisions, intent, ...(strike ? { strikePlanAfter: strike.planAfter } : {}) };
 }
 
 export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): OperationState {
@@ -533,12 +562,16 @@ export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): Ope
 
   const intent: AgentIntent = { ...plan.intent, skipped };
   const memoryAfter: AgentSideMemory = { ...plan.memoryAfter, rejectedKeys };
+  // Отказанное до сборки решение в журнале не появилось — в плане его нет.
+  const planAfter = plan.strikePlanAfter
+    ? { ...plan.strikePlanAfter, issuedDecisionIds: plan.strikePlanAfter.issuedDecisionIds.filter(id => working.decisions[id] !== undefined) }
+    : null;
   working = appendOperationFact(working, {
     at: working.clock.now,
     type: 'agent.intent',
     sideId,
-    payload: { ...intent, memoryAfter },
+    payload: { ...intent, memoryAfter, ...(planAfter ? { planAfter } : {}) },
   });
 
-  return { ...working, agents: { ...working.agents, [sideId]: memoryAfter } };
+  return { ...working, agents: { ...working.agents, [sideId]: memoryAfter }, ...(planAfter ? { strikePlan: planAfter } : {}) };
 }

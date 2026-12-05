@@ -3,7 +3,7 @@ export const PLANNING = {
   arrow: { minLengthKm: 3, maxStartFromOwnKm: 10, maxVariants: 4, minVariants: 2, duplicateKm: 2 },
   formation: {
     strikeRadiusKm: 25, strikeShare: 0.5, secondEchelonShare: 0.2, reserveShare: 0.1,
-    strikeAreaKm: 3, echelonTriggerKm: 6,
+    strikeAreaKm: 3, echelonTriggerKm: 6, dayTaskReachedKm: 2,
   },
   fires: {
     stripHalfWidthKm: 3, prepMinutes: 60, depthStepKm: 5, firesPerCycle: 3, airPerCycle: 1,

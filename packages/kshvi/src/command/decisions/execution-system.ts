@@ -1,3 +1,4 @@
+import { MODERN_ACTION_MAP } from '../modern-war/orders';
 import { decisionMoraleEffect, truncateRoute } from '../morale/effects';
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
@@ -244,6 +245,10 @@ function finishPreviousActive(
   if (!prevId || prevId === nextActiveId) return { state, decisions };
   const prev = decisions[prevId];
   if (!prev || prev.status === 'DONE' || prev.status === 'FAILED' || prev.status === 'REJECTED') {
+    return { state, decisions };
+  }
+  // Удар ещё не нанесён (огонь открывается шагом после начала исполнения): новое решение секции его не снимает.
+  if (state.modernWar && MODERN_ACTION_MAP[prev.actionTypeId] && !state.modernWar.firedDecisionIds.includes(prevId)) {
     return { state, decisions };
   }
 

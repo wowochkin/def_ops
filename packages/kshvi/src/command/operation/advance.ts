@@ -1,6 +1,7 @@
 import type { AgentSideMemory } from '../agents/types';
 import { applyDecisionCommand } from '../decisions/apply-command';
 import type { DecisionActor, DecisionCommand } from '../decisions/types';
+import type { StrikePlan } from '../planning/types';
 import { OPERATION_SYSTEMS } from './systems';
 import { createRng, replayRng } from './rng';
 import type {
@@ -167,10 +168,13 @@ function applyAgentIntentFact(state: OperationState, fact: OperationFact): Opera
   const sideId = fact.sideId;
   if (!sideId) return state;
   const memoryAfter = fact.payload.memoryAfter;
-  const withAgents =
+  const planAfter = fact.payload.planAfter;
+  const withMemory =
     memoryAfter && typeof memoryAfter === 'object'
       ? { ...state, agents: { ...state.agents, [sideId]: memoryAfter as AgentSideMemory } }
       : state;
+  const withAgents =
+    planAfter && typeof planAfter === 'object' ? { ...withMemory, strikePlan: planAfter as StrikePlan } : withMemory;
   const last = withAgents.journal[withAgents.journal.length - 1];
   if (last !== undefined && factKey(last) === factKey(fact)) return withAgents;
   return { ...withAgents, journal: [...withAgents.journal, fact] };

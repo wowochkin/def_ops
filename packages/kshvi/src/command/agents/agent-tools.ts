@@ -1,6 +1,6 @@
 import { actionTypeById } from '../decisions/action-types';
 import type { ActionType } from '../decisions/types';
-import { STANDING_DECISION_USER, type DecisionCommand } from '../decisions/types';
+import { STANDING_DECISION_USER, type DecisionCommand, type DecisionGeometry } from '../decisions/types';
 import type { AgentBoldness } from '../command-scenario';
 import type { CommandUnit, LonLat } from '../operation/types';
 import { distanceKm, offsetKm } from '../operation/geo';
@@ -20,7 +20,12 @@ export type AgentToolSlot =
   | 'ATTACK'
   | 'DEMONSTRATE'
   | 'RESERVE'
-  | 'DEFENSIVE_FIRE';
+  | 'DEFENSIVE_FIRE'
+  | 'STRIKE_ADVANCE'
+  | 'STRIKE_ECHELON'
+  | 'FIRE_PREP'
+  | 'AIR_PREP'
+  | 'ARTY_MOVE';
 
 export type AgentToolCost = 'PROBE' | 'STRIKE' | 'MAIN_BLOW';
 
@@ -38,6 +43,11 @@ export const AGENT_TOOLS: Readonly<Record<AgentToolSlot, Readonly<{ service: Com
   DEMONSTRATE: { service: 'EW', cost: 'PROBE', defaultActionTypeId: DEMONSTRATION_ACTION_TYPE_ID },
   RESERVE: { service: 'GROUND', cost: 'PROBE', defaultActionTypeId: 'commit-strategic-reserve' },
   DEFENSIVE_FIRE: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'artillery-fire-area' },
+  STRIKE_ADVANCE: { service: 'GROUND', cost: 'PROBE', defaultActionTypeId: 'attack' },
+  STRIKE_ECHELON: { service: 'GROUND', cost: 'PROBE', defaultActionTypeId: 'commit-second-echelon' },
+  FIRE_PREP: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'artillery-fire-area' },
+  AIR_PREP: { service: 'AIR', cost: 'PROBE', defaultActionTypeId: 'air-strike' },
+  ARTY_MOVE: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'regroup' },
 };
 
 export const TOOLS_BY_TARGET: Readonly<Record<AgentTargetKind, readonly AgentToolSlot[]>> = {
@@ -58,7 +68,11 @@ function servicesForSlot(slot: AgentToolSlot): readonly CommandUnit['service'][]
 }
 
 function isFireSlot(slot: AgentToolSlot): boolean {
-  return slot === 'STRIKE_NODE' || slot === 'ARTILLERY_FIRE' || slot === 'DEFENSIVE_FIRE';
+  return slot === 'STRIKE_NODE' || isAreaFireSlot(slot);
+}
+
+function isAreaFireSlot(slot: AgentToolSlot): boolean {
+  return slot === 'ARTILLERY_FIRE' || slot === 'DEFENSIVE_FIRE' || slot === 'FIRE_PREP';
 }
 
 // Принятое решение ещё не дошло до части (activeDecisionId пуст), но часть уже за ним закреплена.
@@ -186,7 +200,7 @@ function aimPoint(view: SideProjection, target: ScoredTarget): LonLat {
 }
 
 // Вершины по часовой, первая — северо-западная.
-function squareArea(center: LonLat, sideKm: number): Readonly<{ kind: 'AREA'; coordinates: LonLat[] }> {
+export function squareArea(center: LonLat, sideKm: number): Readonly<{ kind: 'AREA'; coordinates: LonLat[] }> {
   const halfDiagonalKm = (sideKm / 2) * Math.SQRT2;
   return {
     kind: 'AREA',
@@ -207,6 +221,10 @@ export function assembleAgentCommand(
     mainBlow: boolean;
     /** Направление секции решения; без него — направление первой выбранной части. */
     sectionDirectionId?: string | null;
+    /** Решения плана удара задают район, начало и количество ресурса сами. */
+    geometry?: DecisionGeometry;
+    startAt?: string;
+    resourceAmount?: number | null;
   }>,
 ): Extract<DecisionCommand, { type: 'assemble' }> | null {
   const actionType = resolveActionType(input.slot);
@@ -215,11 +233,11 @@ export function assembleAgentCommand(
   const sectionId = openSectionForArea(view, actionType.area, input.sectionDirectionId ?? selected[0]?.directionId ?? null);
   if (!sectionId) return null;
 
-  const position = input.slot === 'ARTILLERY_FIRE' || input.slot === 'DEFENSIVE_FIRE'
+  const position = isAreaFireSlot(input.slot)
     ? aimPoint(view, input.target)
     : input.target.target.position;
   const radiusKm = COMMAND_AGENTS.deception.radiusKm;
-  const geometry =
+  const geometry = input.geometry ?? (
     input.slot === 'DEMONSTRATE'
       ? {
           kind: 'AREA' as const,
@@ -227,13 +245,13 @@ export function assembleAgentCommand(
             offsetKm(position, bearing, radiusKm * Math.SQRT2),
           ),
         }
-      : input.slot === 'ARTILLERY_FIRE' || input.slot === 'DEFENSIVE_FIRE' || input.slot === 'EW_SUPPRESS'
+      : isAreaFireSlot(input.slot) || input.slot === 'EW_SUPPRESS'
         ? squareArea(position, COMMAND_AGENTS.choice.fireAreaKm)
         : input.slot === 'RESERVE'
           ? squareArea(position, COMMAND_AGENTS.mainEffort.reserveAreaKm)
           : input.slot === 'ATTACK'
             ? squareArea(position, COMMAND_AGENTS.choice.attackAreaKm)
-            : { kind: 'POINT' as const, coordinates: [position] };
+            : { kind: 'POINT' as const, coordinates: [position] });
 
   return {
     type: 'assemble',
@@ -244,8 +262,10 @@ export function assembleAgentCommand(
       actionTypeId: actionType.id,
       unitIds: [...input.unitIds],
       geometry,
-      startAt: view.clock.now,
-      resourceAmount: resourceAmount(actionType, selected, input.boldness, input.mainBlow),
+      startAt: input.startAt ?? view.clock.now,
+      resourceAmount: input.resourceAmount !== undefined
+        ? input.resourceAmount
+        : resourceAmount(actionType, selected, input.boldness, input.mainBlow),
       assembledBy: {
         userId: `agent:${view.sideId}`,
         role: 'AGENT',

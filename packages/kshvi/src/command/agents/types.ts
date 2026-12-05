@@ -1,6 +1,7 @@
 import type { AgentBoldness } from '../command-scenario';
 import type { DecisionCommand } from '../decisions/types';
 import type { AgentToolSlot } from './agent-tools';
+import type { StrikePlan } from '../planning/types';
 import type { MainEffortDecision } from './main-effort';
 
 export type ContactClass = 'COMMAND_POST' | 'SUPPLY' | 'COMBAT' | 'UNKNOWN';
@@ -95,6 +96,8 @@ export type AgentCyclePlan = Readonly<{
   memoryAfter: AgentSideMemory;
   decisions: readonly PlannedDecision[];
   intent: AgentIntent;
+  /** План удара стороны после цикла (фаза, выданные решения); только у стороны со strikePlan. */
+  strikePlanAfter?: StrikePlan;
 }>;
 
 export type AgentSideMemory = Readonly<{
