@@ -250,6 +250,7 @@ export {
   nextAgentCycleAt,
   planAgentCycle,
   applyAgentPlan,
+  isDefendingSide,
   revealIntents,
   intentReasonsOf,
   type AgentCyclePlan,

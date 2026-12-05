@@ -1,6 +1,7 @@
 export { agentSides, ensureSideAgents, permissiveBounds, resolvePlayerSide, seedAgentControl } from './control';
 export { nextPressure, effortBudget, nextAgentCycleAt } from './pressure';
 export { planAgentCycle, applyAgentPlan } from './agent-cycle';
+export { isDefendingSide } from './roles';
 export { revealIntents, intentReasonsOf } from './intent';
 export { COMMAND_AGENTS, AGENT_NORM_ROWS, unitHash, agentCycleSeed } from './coefficients';
 export { DECEPTION_SYSTEM, decoyContacts } from './deception';

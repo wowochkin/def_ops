@@ -112,6 +112,8 @@ export type OperationState = Readonly<{
     bounds: Bounds | null;
   }> | null;
   initialMap?: InitialSituationMap | null;
+  /** Роли сторон при планировании удара; без них обороняющейся считается сторона без действующих задач на карте. */
+  sideRoles?: Readonly<Record<string, 'ATTACK' | 'DEFEND'>>;
   /** Образцы техники операции: typeId → название, класс, коэффициент боевого потенциала. */
   weaponCatalog?: WeaponCatalog;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
