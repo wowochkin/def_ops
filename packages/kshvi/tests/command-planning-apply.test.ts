@@ -4,9 +4,10 @@ import {
   advanceOperation,
   applyAgentPlan,
   applyStrikePlan,
-  distanceKm,
+  distanceAlongArrowKm,
   planAgentCycle,
   planningPosture,
+  pointInStrip,
   replayOperation,
   type CommandUnit,
   type Contact,
@@ -57,7 +58,7 @@ function run(state: OperationState, untilAt: string): OperationState {
   return current;
 }
 
-const alongKm = (state: OperationState, id: string): number => distanceKm(ARROW.points[0]!, state.units[id]!.position);
+const alongKm = (state: OperationState, id: string): number => distanceAlongArrowKm(ARROW, state.units[id]!.position);
 
 describe('принятие плана по стрелке', () => {
   it('нет ударной группировки: причина, состояние не меняется', () => {
@@ -89,22 +90,49 @@ describe('принятие плана по стрелке', () => {
     expect(after.strikePlan!.issuedDecisionIds.length).toBeGreaterThan(0);
   });
 
-  it('за 6 часов: огонь по полосе, подавление до начала атаки, группировка идёт вдоль стрелки; повтор журнала сходится', () => {
+  it('без командира-компьютера у стороны: план записан, причина — приказы не выдаются', () => {
+    const state = base();
+    const { agents: _agents, ...rest } = state;
+    const result = applyStrikePlan(rest as OperationState, 'red', ARROW);
+    expect(result.issues).toContain('У стороны нет командира-компьютера: приказы плана не выдаются');
+    expect(result.state.strikePlan).toBeDefined();
+    expect(result.state.journal.some(fact => fact.type === 'agent.intent')).toBe(false);
+    expect(applyStrikePlan(state, 'red', ARROW).issues).not.toContain('У стороны нет командира-компьютера: приказы плана не выдаются');
+  });
+
+  it('повторное принятие заменяет прежние план и роли сторон', () => {
+    const first = applyStrikePlan(base(), 'red', ARROW).state;
+    const other: StrikeArrow = { id: 'v3', label: '3', points: [[30, 50], [30.4, 50.05]] };
+    const second = applyStrikePlan(first, 'red', other).state;
+    expect(second.strikePlan!.arrow.id).toBe('v3');
+    expect(second.strikePlan!.acceptedAt).toBe(first.clock.now);
+    expect(second.sideRoles).toEqual({ red: 'ATTACK', blue: 'DEFEND' });
+    expect(second.journal.filter(fact => fact.type === 'plan.accepted')).toHaveLength(2);
+    const replayed = replayOperation(base(), second.journal);
+    expect(replayed.strikePlan).toEqual(second.strikePlan);
+  });
+
+  it('за 6 часов: огонь по полосе, подавление в полосе до начала атаки, продвижение вдоль стрелки; без плана подавления нет', () => {
     const initial = base();
     const accepted = applyStrikePlan(initial, 'red', ARROW).state;
     const assaultAt = accepted.strikePlan!.assaultAt;
+    const startAlong = Object.fromEntries(STRIKE.map(unit => [unit.id, alongKm(accepted, unit.id)]));
+    const inStrip = ENEMIES.filter(unit => pointInStrip(unit.position, ARROW, PLANNING.fires.stripHalfWidthKm));
+    expect(inStrip.length).toBeGreaterThan(0);
+
+    // Контроль: та же обстановка и те же 6 часов без плана и без циклов командира — подавления в полосе нет.
+    const control = advanceOperation(initial, minutes(AT, 6 * 60), 10);
+    for (const unit of inStrip) expect(control.defense?.suppression[unit.id] ?? 0).toBe(0);
 
     const beforeAssault = run(accepted, assaultAt);
     const suppression = beforeAssault.defense?.suppression ?? {};
-    const suppressed = ENEMIES.filter(unit => (suppression[unit.id] ?? 0) > 0);
-    expect(suppressed.length).toBeGreaterThan(0);
+    expect(inStrip.some(unit => (suppression[unit.id] ?? 0) > 0)).toBe(true);
 
     const done = run(beforeAssault, minutes(AT, 6 * 60));
-    const fires = done.journal.filter(fact => fact.type === 'event'
-      && JSON.stringify(fact.payload).includes('ARTILLERY_FIRE'));
+    const fires = done.journal.filter(fact => fact.type === 'event' && fact.payload.kind === 'ARTILLERY_FIRE');
     expect(fires.length).toBeGreaterThanOrEqual(1);
-    const advanced = Math.max(alongKm(done, 'r-s1'), alongKm(done, 'r-s2'));
-    expect(advanced).toBeGreaterThan(1);
+    const gain = Math.max(...STRIKE.map(unit => alongKm(done, unit.id) - startAlong[unit.id]!));
+    expect(gain).toBeGreaterThan(1);
 
     const facts = done.journal.slice(initial.journal.length);
     const replayed = replayOperation(initial, facts);
