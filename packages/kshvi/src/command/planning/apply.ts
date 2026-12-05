@@ -69,9 +69,12 @@ export function applyStrikePlan(
   sideRoles[sideId] = 'ATTACK';
   // Подготовка идёт полный срок после того, как приказы дошли до частей и начали исполняться: атака ждёт и
   // ударную группировку, и артиллерию (задержка её орудий плюс выдвижение на огневые позиции).
+  // Огневой приказ после прибытия артиллерии доходит так же, как приказ на выдвижение: задержка артиллерии — дважды.
+  const artilleryLead = expectedLeadMinutes(state, formation.artillery);
+  const reposition = artilleryRepositionMinutes(state, sideId, { arrow, formation });
   const leadMinutes = Math.max(
     expectedLeadMinutes(state, formation.strikeGroup),
-    expectedLeadMinutes(state, formation.artillery) + artilleryRepositionMinutes(state, sideId, { arrow, formation }),
+    reposition > 0 ? artilleryLead + reposition + artilleryLead : artilleryLead,
   );
   const strikePlan: StrikePlan = {
     sideId, arrow, formation, acceptedAt: now,

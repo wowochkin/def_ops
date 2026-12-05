@@ -182,7 +182,10 @@ describe('принятие плана по стрелке', () => {
   });
 
   it('за 6 часов: огонь по полосе, подавление в полосе до начала атаки, продвижение вдоль стрелки; без плана подавления нет', () => {
-    const initial = base();
+    // Ударная группа сильнее противника в соприкосновении (30 танков против 10): темп боя не нулевой.
+    const heavy = (unit: CommandUnit): CommandUnit => ({ ...unit, equipment: { tank: { ready: 30, damaged: 0, destroyed: 0 } } });
+    const strike = STRIKE.map(heavy);
+    const initial = base([...strike, ...GUNS, ...ENEMIES]);
     const accepted = applyStrikePlan(initial, 'red', ARROW).state;
     const assaultAt = accepted.strikePlan!.assaultAt;
     const startAlong = Object.fromEntries(STRIKE.map(unit => [unit.id, alongKm(accepted, unit.id)]));
@@ -205,6 +208,11 @@ describe('принятие плана по стрелке', () => {
     // стрелки, либо ещё идёт в соприкосновении с противником (темп снижен) и атака остаётся исполняемой.
     const attackId = done.strikePlan!.issuedDecisionIds.find(id => done.decisions[id]?.actionTypeId === 'attack')!;
     expect(gain > 1 || done.decisions[attackId]!.status === 'EXECUTING').toBe(true);
+    // Атака — не только статус: ударная часть реально сместилась вдоль стрелки по решению атаки плана.
+    expect(done.decisions[attackId]!.status).toBe('EXECUTING');
+    const moved = STRIKE.filter(unit => alongKm(done, unit.id) - startAlong[unit.id]! > 0.2
+      && done.units[unit.id]!.activeDecisionId === attackId);
+    expect(moved.length).toBeGreaterThan(0);
 
     const facts = done.journal.slice(initial.journal.length);
     const replayed = replayOperation(initial, facts);
@@ -252,7 +260,8 @@ describe('срок атаки плана: честная оценка задер
     const [lon, lat] = move.geometry!.coordinates.reduce((sum, point) => [sum[0]! + point[0]! / move.geometry!.coordinates.length, sum[1]! + point[1]! / move.geometry!.coordinates.length], [0, 0]);
     const marchMinutes = (distanceKm(far.position, [lon!, lat!]) / movementSpeedKmh(state, far)) * 60;
     expect(marchMinutes).toBeGreaterThan(60);
-    const lead = Math.max(expectedLeadMinutes(state, ['r-s1', 'r-s2']), expectedLeadMinutes(state, ['r-a1']) + marchMinutes);
+    const artilleryLead = expectedLeadMinutes(state, ['r-a1']);
+    const lead = Math.max(expectedLeadMinutes(state, ['r-s1', 'r-s2']), artilleryLead + marchMinutes + artilleryLead);
     expect(Date.parse(after.strikePlan!.assaultAt)).toBeCloseTo(Date.parse(AT) + (lead + PLANNING.fires.prepMinutes) * 60_000, -4);
     expect(Date.parse(after.strikePlan!.assaultAt)).toBeGreaterThan(Date.parse(assaultAtOf(base())));
   });

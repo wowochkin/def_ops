@@ -167,7 +167,10 @@ export function artilleryRepositionMinutes(state: OperationState, sideId: string
   const forwardKm = frontKmOf(arrow, strikeUnits);
   const point = pointAlongArrow(arrow, standAlongKm(targets, 0, forwardKm));
   let minutes = 0;
-  for (const unit of alive(formation.artillery).filter(row => row.service === 'ARTILLERY')) {
+  // Как в цикле: связь потеряна или МПС ниже порога отказа — орудие не выдвигается.
+  const movable = (row: CommandUnit): boolean => row.service === 'ARTILLERY' && row.comms !== 'LOST'
+    && !(row.morale !== null && row.morale < REFUSAL_MORALE);
+  for (const unit of alive(formation.artillery).filter(movable)) {
     if (targets.some(row => distanceKm(unit.position, row.position) <= REACH_KM)) continue;
     const km = distanceKm(unit.position, point);
     if (km <= FORMATION.strikeAreaKm) continue;
