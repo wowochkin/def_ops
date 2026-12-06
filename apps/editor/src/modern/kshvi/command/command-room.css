@@ -196,13 +196,14 @@
 /* Переключатель экранов в одном окне — как на стенде экспозиции */
 .command-room__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 1.5rem;
+  gap: 0.5rem 1.5rem;
 }
 
 .command-room__header-main {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 16rem;
+  min-width: 12rem;
 }
 
 .command-room__lenses {

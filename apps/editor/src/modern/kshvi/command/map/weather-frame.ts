@@ -38,3 +38,12 @@ export function buildWeatherRasters(
     return [];
   }
 }
+/** Есть ли погода на оперативный момент (по центру района): без неё слой пуст, и об этом надо сказать, а не молчать. */
+export function weatherCovers(weather: EnvironmentWeather, bounds: Bounds, nowIso: string): boolean {
+  try {
+    const sample = weatherAtOperational(weather, { lon: (bounds[0] + bounds[2]) / 2, lat: (bounds[1] + bounds[3]) / 2, operationalAt: nowIso });
+    return sample.quality.status !== 'NO_DATA';
+  } catch {
+    return false;
+  }
+}

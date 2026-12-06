@@ -70,7 +70,7 @@ import {
   useCommandSheet,
   useEnvironmentSnapshot,
 } from '../map/useEnvironmentSnapshot';
-import { buildWeatherRasters } from '../map/weather-frame';
+import { buildWeatherRasters, weatherCovers } from '../map/weather-frame';
 import type { KshviClient } from '../../kshvi-api';
 import { Quantity } from '../Quantity';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
@@ -303,6 +303,11 @@ export function OperationMapScreen(props: Readonly<{
     environment?.bounds,
     props.projection,
   ]);
+
+  const weatherMissing = useMemo(() => {
+    if (snapshotState.status !== 'ready' || !props.projection || !environment?.bounds || !ui.visibility.WEATHER) return false;
+    return !weatherCovers(snapshotState.weather, environment.bounds, props.projection.clock.now);
+  }, [snapshotState, props.projection?.clock.now, ui.visibility.WEATHER, environment?.bounds, props.projection]);
 
   const syncLiveRef = useCallback(() => {
     liveState.current.sheetIndex = buildSheetIndex(fullSheet && fullSheet !== 'error' ? fullSheet : null);
@@ -758,6 +763,12 @@ export function OperationMapScreen(props: Readonly<{
             label="Карта операции"
           />
         </div>
+      )}
+
+      {showMap && weatherMissing && (
+        <p className="kshvi-opmap__weather-note" role="status">
+          Погоды на это оперативное время в сценарии нет: слой пуст. Период погодного сценария не покрывает дату операции — задайте его в подготовке.
+        </p>
       )}
 
       {showMap && (
