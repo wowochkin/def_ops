@@ -20,7 +20,7 @@ function lostText(count: number): string {
 }
 
 /** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны; приказ по листу план заменяет. */
-function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
+export function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
   if (unit.activeDecisionId?.startsWith(SHEET_TASK_PREFIX)) return false;
   if (unit.route && unit.route.length > 0) return true;
   const decision = unit.activeDecisionId ? state.decisions[unit.activeDecisionId] : undefined;

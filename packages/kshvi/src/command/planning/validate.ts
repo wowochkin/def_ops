@@ -2,6 +2,7 @@ import { insideSheet } from '../agents/geometry';
 import { distanceKm } from '../operation/geo';
 import type { LonLat, OperationState } from '../operation/types';
 import { PLANNING } from './coefficients';
+import { maneuversForeign } from './formation';
 import { arrowLengthKm } from './geometry';
 import type { ArrowIssue, StrikeArrow } from './types';
 
@@ -44,6 +45,16 @@ export function validateArrows(
       const nearest = own.reduce((best, unit) => Math.min(best, distanceKm(start, unit.position)), Infinity);
       if (nearest > norm.maxStartFromOwnKm) {
         add('FAR_FROM_OWN', `начало стрелки дальше ${norm.maxStartFromOwnKm} км от своих войск`);
+      } else if (arrow.points.length >= 2) {
+        // Ударную группировку берут из сухопутных частей на связи, не занятых чужим манёвром, в пределах радиуса от начала.
+        const free = own.filter(unit => (unit.service === 'GROUND' || unit.service === 'SPECIAL') && unit.comms !== 'LOST' && !maneuversForeign(state, unit));
+        const closest = free.reduce((best, unit) => Math.min(best, distanceKm(start, unit.position)), Infinity);
+        if (closest > PLANNING.formation.strikeRadiusKm) {
+          const radius = PLANNING.formation.strikeRadiusKm;
+          add('NO_STRIKE_GROUP', free.length === 0
+            ? 'нет свободных сухопутных частей на связи — ударную группировку взять не из чего'
+            : `у начала стрелки нет свободных сухопутных частей на связи в пределах ${radius} км (ближайшая — ${Math.round(closest)} км); начните стрелку ближе к своим войскам`);
+        }
       }
     }
   });

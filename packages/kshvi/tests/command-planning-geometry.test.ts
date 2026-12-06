@@ -198,7 +198,16 @@ describe('проверка вариантов стрелки', () => {
     expect(validateArrows(emptied, 'red', [good('a')]).map(issue => issue.code)).toEqual(['FAR_FROM_OWN']);
 
     const guns = withUnit(emptied, 'r-log', { personnel: { strength: 100 }, service: 'ARTILLERY' });
-    expect(validateArrows(guns, 'red', [good('a')])).toEqual([]);
+    // Рядом только артиллерия: до начала своих войск близко, но ударную группировку взять не из чего.
+    expect(validateArrows(guns, 'red', [good('a')])).toEqual([
+      { arrowId: 'a', code: 'NO_STRIKE_GROUP', message: 'Вариант 1: нет свободных сухопутных частей на связи — ударную группировку взять не из чего' },
+    ]);
+    // Сухопутные части без связи в группировку не идут.
+    let lost = state;
+    for (const unit of Object.values(state.units)) {
+      if (unit.sideId === 'red' && unit.service === 'GROUND') lost = withUnit(lost, unit.id, { comms: 'LOST' });
+    }
+    expect(validateArrows(lost, 'red', [good('a')]).map(issue => issue.code)).toEqual(['NO_STRIKE_GROUP']);
   });
 
   it('DUPLICATE: концы и середины ближе 2 км', () => {

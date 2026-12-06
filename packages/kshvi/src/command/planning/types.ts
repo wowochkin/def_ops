@@ -4,7 +4,7 @@ export type StrikeArrow = Readonly<{ id: string; label: string; points: readonly
 
 export type ArrowIssue = Readonly<{
   arrowId: string;
-  code: 'TOO_SHORT' | 'ONE_POINT' | 'OUTSIDE_SHEET' | 'FAR_FROM_OWN' | 'DUPLICATE' | 'TOO_MANY';
+  code: 'TOO_SHORT' | 'ONE_POINT' | 'OUTSIDE_SHEET' | 'FAR_FROM_OWN' | 'NO_STRIKE_GROUP' | 'DUPLICATE' | 'TOO_MANY';
   message: string;
 }>;
 
