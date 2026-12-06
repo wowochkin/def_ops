@@ -157,8 +157,11 @@ export function strikeLayerSpecs(font: string[] | null): readonly LayerSpecifica
 export type SheetMode = 'full' | 'muted' | 'hidden';
 
 export type StrikeLayerHandle = Readonly<{
-  /** Знаки листа и подписи частей: общая прозрачность, кроме знаков с перечисленными `markerId`. */
-  setSheetMode(mode: SheetMode, brightMarkerIds: readonly string[]): void;
+  /**
+   * Знаки листа и подписи частей: общая прозрачность, кроме знаков с перечисленными `markerId`;
+   * знаки из `hiddenWhenMutedIds` (стрелки ударов листа) в режиме «приглушены» не показываются совсем.
+   */
+  setSheetMode(mode: SheetMode, brightMarkerIds: readonly string[], hiddenWhenMutedIds?: readonly string[]): void;
   /** Цвета сторон для знаков без образа (запасные кружки). */
   setSideColors(own: string, enemy: string): void;
   setData(id: StrikeSourceId, data: GeoJSON.FeatureCollection): void;
@@ -221,15 +224,20 @@ export function installStrikeLayers(canvas: MapLibreMap, font: string[] | null):
   const push = (id: StrikeSourceId, data: GeoJSON.FeatureCollection): void => {
     (canvas.getSource(src(id)) as GeoJSONSource | undefined)?.setData(data);
   };
-  const sheet = { mode: 'muted' as SheetMode, ids: [] as readonly string[] };
+  const sheet = { mode: 'muted' as SheetMode, ids: [] as readonly string[], gone: [] as readonly string[] };
   const raise = (): void => {
     for (const spec of specs) if (canvas.getLayer(spec.id)) canvas.moveLayer(spec.id);
   };
   const sheetFactor = (): ExpressionSpecification | number => {
     if (sheet.mode === 'full') return 1;
     const level = sheet.mode === 'muted' ? MUTED_OPACITY : 0;
-    if (sheet.ids.length === 0) return level;
-    return ['case', ['in', ['to-string', ['get', 'markerId']], ['literal', [...sheet.ids]]], 1, level];
+    const id: ExpressionSpecification = ['to-string', ['get', 'markerId']];
+    const gone = sheet.mode === 'muted' && sheet.gone.length > 0;
+    if (sheet.ids.length === 0 && !gone) return level;
+    return ['case',
+      ...(sheet.ids.length > 0 ? [['in', id, ['literal', [...sheet.ids]]], 1] : []),
+      ...(gone ? [['in', id, ['literal', [...sheet.gone]]], 0] : []),
+      level] as unknown as ExpressionSpecification;
   };
   /** Знаки листа догружаются позже слоёв удара и сами сбрасывают часть красок: прозрачность и порядок слоёв сверяются при простое карты. */
   const sync = (): void => {
@@ -253,9 +261,10 @@ export function installStrikeLayers(canvas: MapLibreMap, font: string[] | null):
   };
   canvas.on('idle', sync);
   return {
-    setSheetMode(mode, ids) {
+    setSheetMode(mode, ids, hiddenWhenMutedIds = []) {
       sheet.mode = mode;
       sheet.ids = ids;
+      sheet.gone = hiddenWhenMutedIds;
       sync();
     },
     setSideColors(own, enemy) {

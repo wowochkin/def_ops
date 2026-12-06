@@ -1,4 +1,5 @@
 import { PLANNING, type LonLat, type StrikeArrow } from '@def-ops/kshvi/command';
+import { getSymbol, lineSignPattern, signMode } from '@def-ops/tactical-symbols';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { InitialMapCanvas, ensureSymbolImages, type MapReadyTools } from '../preparation/InitialMapCanvas';
@@ -220,7 +221,15 @@ export function StrikeMapScreen(props: Readonly<{
     for (const contact of projection?.contacts ?? []) bright.add(contact.unitId);
     return (shownSheet?.markers ?? []).filter(m => m.links.forceId && bright.has(m.links.forceId)).map(m => m.id);
   }, [shownSheet, formationIds, projection?.contacts]);
-  useEffect(() => { handle?.setSheetMode(sheetMode, brightMarkerIds); }, [handle, sheetMode, brightMarkerIds, sheet]);
+  // Стрелки ударов исходного листа (двубортные стрелы и направления) в приглушённом режиме не показываются: они спорят с вариантами.
+  const strikeSignIds = useMemo(() => (shownSheet?.markers ?? []).filter(marker => {
+    try {
+      const definition = getSymbol(marker.symbol.id);
+      const pattern = signMode(definition) === 'point' ? null : lineSignPattern(definition);
+      return !!pattern && (!!pattern.taperedArrow || !!pattern.head);
+    } catch { return false; }
+  }).map(marker => marker.id), [shownSheet]);
+  useEffect(() => { handle?.setSheetMode(sheetMode, brightMarkerIds, strikeSignIds); }, [handle, sheetMode, brightMarkerIds, strikeSignIds, sheet]);
 
   useEffect(() => { handle?.setSideColors(colors.own, colors.enemy); }, [handle, colors]);
 
