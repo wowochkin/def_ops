@@ -1,31 +1,18 @@
 import { moraleAdjustedLosses } from '../../morale/effects';
 import { OPERATION_COEFFICIENTS } from '../coefficients';
 import { distanceKm } from '../geo';
+import { DEFENSE } from '../../defense/coefficients';
+import { defenseMultiplier, densitySupport } from '../../defense/multipliers';
+import { seedDefense } from '../../defense/positions';
+import { unitPotential } from '../../potential/potential';
 import type { CommandUnit, OperationSystem, StepContext } from '../types';
 
 const coeffs = OPERATION_COEFFICIENTS.combat;
 const EPS = 1e-9;
+const W = DEFENSE.withdrawal;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-
-function readyShare(unit: CommandUnit): number {
-  let ready = 0;
-  let total = 0;
-  for (const bucket of Object.values(unit.equipment)) {
-    ready += bucket.ready;
-    total += bucket.ready + bucket.damaged + bucket.destroyed;
-  }
-  return total > 0 ? ready / total : 1;
-}
-
-export function combatPower(unit: CommandUnit): number {
-  const { strength } = unit.personnel;
-  const weight = coeffs.serviceWeight[unit.service];
-  const readiness = coeffs.readinessFloor + (1 - coeffs.readinessFloor) * readyShare(unit);
-  const ammoFactor = unit.stocks.ammoSalvos === 0 ? coeffs.noAmmoPowerFactor : 1;
-  return strength * weight * readiness * ammoFactor;
 }
 
 function opponents(unit: CommandUnit, units: Readonly<Record<string, CommandUnit>>): CommandUnit[] {
@@ -33,13 +20,14 @@ function opponents(unit: CommandUnit, units: Readonly<Record<string, CommandUnit
   for (const other of Object.values(units)) {
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     const range = coeffs.engagementRangeKm[other.service];
-    if (distanceKm(unit.position, other.position) <= range) result.push(other);
+    if (range > 0 && distanceKm(unit.position, other.position) <= range) result.push(other);
   }
   return result;
 }
 
 function canStrikeEnemy(unit: CommandUnit, units: Readonly<Record<string, CommandUnit>>): boolean {
   const range = coeffs.engagementRangeKm[unit.service];
+  if (range <= 0) return false;
   for (const other of Object.values(units)) {
     if (other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
     if (distanceKm(unit.position, other.position) <= range) return true;
@@ -98,16 +86,46 @@ export const combatSystem: OperationSystem = {
     const snapshot = state.units;
     const sortedIds = Object.keys(snapshot).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const lossFactor = new Map<string, number>();
+    const pressed = new Set<string>();
 
+    const contacts = new Map<string, CommandUnit[]>();
+    const engaged = new Set<string>();
+    const base = new Map<string, number>();
+    const basePower = (unit: CommandUnit): number => {
+      let value = base.get(unit.id);
+      if (value === undefined) {
+        value = unitPotential(unit, state) * defenseMultiplier(unit, state);
+        base.set(unit.id, value);
+      }
+      return value;
+    };
     for (const id of sortedIds) {
       const unit = snapshot[id]!;
       if (unit.personnel.strength <= 0) continue;
+      if (canStrikeEnemy(unit, snapshot)) engaged.add(id);
       const enemyUnits = opponents(unit, snapshot);
       if (enemyUnits.length === 0) continue;
+      contacts.set(id, enemyUnits);
+    }
+    const powers = new Map<string, number>();
+    const powerOf = (unit: CommandUnit): number => {
+      let power = powers.get(unit.id);
+      if (power === undefined) {
+        power = basePower(unit) + densitySupport(unit, state, engaged, basePower);
+        powers.set(unit.id, power);
+      }
+      return power;
+    };
 
-      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + combatPower(enemy), 0);
-      const power = combatPower(unit);
-      const ratio = clamp(enemyPower / Math.max(power, EPS), coeffs.ratioMin, coeffs.ratioMax);
+    for (const id of sortedIds) {
+      const enemyUnits = contacts.get(id);
+      if (!enemyUnits) continue;
+      const unit = snapshot[id]!;
+      const enemyPower = enemyUnits.reduce((sum, enemy) => sum + powerOf(enemy), 0);
+      const power = powerOf(unit);
+      const rawRatio = enemyPower / Math.max(power, EPS);
+      if (rawRatio >= W.ratio) pressed.add(id);
+      const ratio = clamp(rawRatio, coeffs.ratioMin, coeffs.ratioMax);
       const luck = coeffs.luckMin + coeffs.luckSpan * drawsLuck(ctx, id);
       const f = Math.min(1, coeffs.lossPerHourAtParity * hours * ratio * luck);
       lossFactor.set(id, f);
@@ -120,12 +138,25 @@ export const combatSystem: OperationSystem = {
         units[id] = unit;
         continue;
       }
-      if (canStrikeEnemy(unit, snapshot)) unit = spendAmmo(unit, hours);
+      if (coeffs.engagementRangeKm[unit.service] <= coeffs.directFireRangeKm && canStrikeEnemy(unit, snapshot)) {
+        unit = spendAmmo(unit, hours);
+      }
       const f = lossFactor.get(id);
       if (f !== undefined) unit = applyLosses(unit, f);
       units[id] = unit;
     }
 
-    return { ...state, units };
+    const seeded = state.defense ? state : seedDefense(state);
+    const previous = seeded.defense!.pressure ?? {};
+    const pressure: Record<string, number> = {};
+    for (const position of Object.values(seeded.defense!.positions)) {
+      const holder = position.occupiedBy;
+      if (!holder || !pressed.has(holder)) continue;
+      pressure[holder] = (previous[holder] ?? 0) + ctx.dtMinutes;
+    }
+    const idle = Object.keys(previous).length === 0 && Object.keys(pressure).length === 0;
+    const defense = idle ? seeded.defense! : { ...seeded.defense!, pressure };
+
+    return { ...seeded, units, defense };
   },
 };

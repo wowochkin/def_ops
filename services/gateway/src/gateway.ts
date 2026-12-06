@@ -246,6 +246,7 @@ export function createGateway(cfg: GatewayConfig) {
     const headers: http.OutgoingHttpHeaders = { ...req.headers };
     delete headers['x-api-key'];
     delete headers.host;
+    delete headers.connection; // hop-by-hop: соединение с сервисом шлюз ведёт сам, а не клиент
     headers['x-tenant-id'] = tenant;
     headers['x-request-id'] = requestId;
     headers['x-forwarded-for'] = req.socket.remoteAddress;

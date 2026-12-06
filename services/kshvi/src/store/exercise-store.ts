@@ -137,12 +137,23 @@ export type ExerciseStoreSnapshot = Readonly<{
     record: SessionCommandRecord;
   }>])[];
 }>;
+export type SessionCommandEntry = Readonly<{ request: string; session: ExerciseSession; record: SessionCommandRecord }>;
+/** Что изменилось: ключи учений и живые карты хранилища (без копий) — читать можно только до возврата из обработчика. */
+export type ExerciseStoreChange = Readonly<{
+  changedRecords: readonly string[];
+  records: ReadonlyMap<string, ExerciseCard>;
+  sessionCommands: ReadonlyMap<string, SessionCommandEntry>;
+}>;
 export type ExerciseStoreOptions = Readonly<{
   now?: () => Date;
   evidence?: ExerciseEvidenceProvider;
   environment?: ExerciseEnvironmentLoader;
   snapshot?: ExerciseStoreSnapshot;
+  /** Снимок принадлежит хранилищу: объекты не копируются при загрузке (читатель файла больше их не трогает). */
+  adoptSnapshot?: true;
   onSnapshot?(snapshot: ExerciseStoreSnapshot): void;
+  /** Сообщает только об изменённых учениях — без копирования всей библиотеки. */
+  onChange?(change: ExerciseStoreChange): void;
 }>;
 export type ExerciseLifecycleInput = Readonly<{ expectedRevision: number; command: 'SUBMIT' | 'APPROVE' }>;
 
@@ -947,14 +958,19 @@ export class InMemoryExerciseStore implements ExerciseStore {
   private readonly evidence?: ExerciseEvidenceProvider;
   private readonly environment?: ExerciseEnvironmentLoader;
   private readonly onSnapshot?: ExerciseStoreOptions['onSnapshot'];
+  private readonly onChange?: ExerciseStoreOptions['onChange'];
   constructor(options: ExerciseStoreOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.evidence = options.evidence;
     this.environment = options.environment;
     this.onSnapshot = options.onSnapshot;
-    for (const [key, record] of options.snapshot?.records ?? []) this.records.set(key, normalizeExerciseCard(record));
+    this.onChange = options.onChange;
+    const adopt = options.adoptSnapshot === true;
+    for (const [key, record] of options.snapshot?.records ?? []) {
+      this.records.set(key, adopt ? { ...record, sessions: record.sessions.map(normalizeExerciseSession) } : normalizeExerciseCard(record));
+    }
     for (const [key, command] of options.snapshot?.sessionCommands ?? []) {
-      this.sessionCommands.set(key, { ...clone(command), session: normalizeExerciseSession(command.session) });
+      this.sessionCommands.set(key, { ...(adopt ? command : clone(command)), session: normalizeExerciseSession(command.session) });
     }
   }
   private key(organizationId: string, exerciseId: string): string { return `${organizationId}/${exerciseId}`; }
@@ -963,7 +979,8 @@ export class InMemoryExerciseStore implements ExerciseStore {
     if (!record) fail('NOT_FOUND', 'Учение не найдено');
     return record;
   }
-  private changed(): void {
+  private changed(...changedRecords: string[]): void {
+    this.onChange?.({ changedRecords, records: this.records, sessionCommands: this.sessionCommands });
     this.onSnapshot?.({
       version: 1,
       records: [...this.records.entries()].map(([key, record]) => [key, clone(record)] as const),
@@ -1001,7 +1018,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
       sessions: [],
     };
     this.records.set(this.key(actor.organizationId, exerciseId), record);
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return publicCard(record);
   }
 
@@ -1024,7 +1041,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     const source = publicCard(this.required(actor.organizationId, exerciseId));
     const copy = copiedCard(source, actor, this.now().toISOString(), title);
     this.records.set(this.key(actor.organizationId, copy.id), copy);
-    this.changed();
+    this.changed(this.key(actor.organizationId, copy.id));
     return publicCard(copy);
   }
 
@@ -1035,7 +1052,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
       card.archiveHiddenAt = this.now().toISOString();
       card.archiveHiddenBy = actor.userId;
       card.archiveHiddenReason = reason;
-      this.changed();
+      this.changed(this.key(actor.organizationId, exerciseId));
     }
     return publicCard(card);
   }
@@ -1048,7 +1065,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.state = 'ARCHIVED';
     record.archivedAt = now;
     record.updatedAt = now;
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return publicCard(record);
   }
 
@@ -1119,7 +1136,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.updatedAt = now;
     (record.revisions as ExerciseRevision[]).push(revision);
     await carryApprovedMapIfUnchanged(this.evidence, previous, revision, actor.organizationId, exerciseId);
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return cardWithApprovedMapStatus(publicCard(record), actor.organizationId, this.evidence);
   }
 
@@ -1130,7 +1147,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.state = state;
     record.updatedAt = this.now().toISOString();
     revision.state = state;
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return cardWithApprovedMapStatus(publicCard(record), actor.organizationId, this.evidence);
   }
 
@@ -1151,7 +1168,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     record.updatedAt = now;
     revision.state = 'SEALED';
     revision.sealedArtifact = artifact;
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return publicCard(record);
   }
 
@@ -1179,7 +1196,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
     (record.sessions as ExerciseSession[]).push(session);
     record.lastSessionId = session.id;
     record.updatedAt = session.createdAt;
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return clone(session);
   }
 
@@ -1204,7 +1221,7 @@ export class InMemoryExerciseStore implements ExerciseStore {
       request, session: clone(session),
       record: { sessionId, command: input.command, idempotencyKey: input.idempotencyKey, confirmedRevision: session.confirmedRevision, state: session.state, createdAt: record.updatedAt },
     });
-    this.changed();
+    this.changed(this.key(actor.organizationId, exerciseId));
     return clone(session);
   }
 

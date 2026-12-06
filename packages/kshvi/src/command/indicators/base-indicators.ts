@@ -1,4 +1,7 @@
 import type { CommandUnit, Contact, OperationState } from '../operation/types';
+import { DEFENSE } from '../defense/coefficients';
+import { suppressionOf } from '../defense/suppression';
+import { sidePotential } from '../potential/potential';
 
 export type IndicatorComputeInput = Readonly<{
   state: OperationState;
@@ -95,6 +98,20 @@ function contactConfidence(contacts: readonly Contact[]): number | null {
 }
 
 export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer>> = {
+  'engineering.fortifications': {
+    unit: 'ед.',
+    compute: ({ state, sideId }) => Object.values(state.defense?.positions ?? {})
+      .filter(p => p.sideId === sideId && !p.lost && p.preparation >= DEFENSE.indicators.fortifiedPreparation).length,
+  },
+  'engineering.positions-lost': {
+    unit: 'ед.',
+    compute: ({ state, sideId }) => Object.values(state.defense?.positions ?? {})
+      .filter(p => p.sideId === sideId && p.lost).length,
+  },
+  'fires.suppressed-units': {
+    unit: 'ед.',
+    compute: ({ state, own }) => own.filter(unit => suppressionOf(unit, state) >= DEFENSE.indicators.suppressedThreshold).length,
+  },
   'personnel.strength': {
     unit: 'чел.',
     compute: ({ own }) => sumStrength(own),
@@ -142,5 +159,16 @@ export const BASE_INDICATOR_COMPUTERS: Readonly<Record<string, IndicatorComputer
   'intel.contactConfidence': {
     unit: '%',
     compute: ({ contacts }) => contactConfidence(contacts),
+  },
+  'potential.total': {
+    unit: 'усл. ед.',
+    compute: ({ state, sideId }) => sidePotential(state, sideId),
+  },
+  'potential.share': {
+    unit: '%',
+    compute: ({ state, sideId }) => {
+      const start = state.potentialStart?.[sideId];
+      return start && start > 0 ? (sidePotential(state, sideId) / start) * 100 : null;
+    },
   },
 };

@@ -137,6 +137,7 @@ describe('плитки и обзор', () => {
       OVERVIEW: { breaks: 2, highlighted: 1 },
       SITUATION: { breaks: 0, highlighted: 0 },
       TASKS: { breaks: 0, highlighted: 0 },
+      INTENT: { breaks: 0, highlighted: 0 },
     };
     const { container } = render(
       <PageTabs pages={PAGES} active="OVERVIEW" badges={badges} onSelect={() => undefined} />,

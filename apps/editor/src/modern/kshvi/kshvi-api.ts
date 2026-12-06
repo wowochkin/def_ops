@@ -6,7 +6,7 @@ import type { AtlasMeta, EnvironmentSelection, EnvironmentSnapshot, EnvironmentW
 import type { InitialSituationMap } from '../../../../../packages/kshvi/src/scenario/initial-map';
 import type { SealedScenario } from '../../../../../packages/kshvi/src/scenario/sealing';
 import type { PreparationDraft } from '@def-ops/kshvi/preparation-draft';
-import type { AssembledDecision, CommandMode, DecisionCommand, IndicatorHistory, SideProjection } from '@def-ops/kshvi/command';
+import type { ArrowIssue, AssembledDecision, CommandMode, DecisionCommand, EnemyEstimateResult, IndicatorHistory, IntentAssessment, PotentialBreakdown, LonLat, SideProjection, StrikeArrow, VariantResult, WeaponClass } from '@def-ops/kshvi/command';
 import type { ModernImportSource, ModernKnowledgeScenarioCopy, ScenarioValue } from '../../../../../packages/kshvi/src/forces/modern-import';
 import type { AutonomyProfile } from '../../../../../packages/kshvi-events/src/profile/autonomy-profile';
 import type { CatalogManifest } from '../../../../../packages/kshvi-events/src/catalog-manifest';
@@ -241,6 +241,13 @@ export interface KshviClient {
   getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
+  planningStart?(exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }>;
+  planningGet?(exerciseId: string, sessionId: string): Promise<PlanningView>;
+  planningIntent?(exerciseId: string, sessionId: string): Promise<IntentAssessment>;
+  commandPotential?(exerciseId: string, sessionId: string, sideId: string): Promise<CommandPotential>;
+  planningSaveArrows?(exerciseId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView>;
+  planningCompute?(exerciseId: string, sessionId: string, onEvent?: (event: PlanningEvent) => void, signal?: AbortSignal): Promise<PlanningView>;
+  planningAccept?(exerciseId: string, sessionId: string, arrowId: string): Promise<PlanningView>;
   replay(exerciseId: string, sessionId: string, input?: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' }): Promise<ReplayFrame>;
   debrief(exerciseId: string, sessionId: string, scope: 'GENERAL' | 'PRIVATE'): Promise<DebriefRecord>;
   getCommandDebrief(exerciseId: string, sessionId: string): Promise<CommandDebriefResponse>;
@@ -264,6 +271,47 @@ export type ExerciseClientOptions = {
   csrfToken?: () => string;
   headers?: () => Readonly<Record<string, string>>;
 };
+
+export type PlanningPhase = 'PLANNING' | 'COMPUTING' | 'CONDUCT';
+export type PlanningOutcome = VariantResult | Readonly<{ arrowId: string; failed: string }>;
+export type PlanningRecord = Readonly<{
+  organizationId: string; sessionId: string; exerciseId: string; sideId: string;
+  phase: PlanningPhase; dayIndex: number; dayStartAt: string;
+  arrows: readonly StrikeArrow[]; results: readonly PlanningOutcome[] | null;
+  summary: string | null; best: Readonly<Record<string, readonly string[]>> | null;
+  acceptedArrowId: string | null; updatedAt: string;
+}>;
+/** Потенциал стороны в проведении: своя развёртка, оценка противника по разведке, соотношение на направлении принятого плана. */
+export type CommandPotential = Readonly<{
+  sideId: string; own: PotentialBreakdown; enemy: EnemyEstimateResult; ratio: number | null;
+  /** Есть только у стороны с принятым планом удара. */
+  groups?: Readonly<{ strike: PotentialBreakdown; secondEchelon: PotentialBreakdown }>;
+}>;
+export type PlanningView = Readonly<{
+  record: PlanningRecord;
+  issues: readonly ArrowIssue[];
+  enemy: Readonly<{
+    sideIds: readonly string[];
+    units?: number;
+    potential: Readonly<{ low: number; mid: number; high: number }>;
+    confidence: number;
+    byClass: Readonly<Record<'COMBAT' | 'SUPPLY' | 'COMMAND_POST' | 'UNKNOWN', number>>;
+  }>;
+  own: Readonly<{ potential: number; byClass: Readonly<Record<WeaponClass | 'personnel', number>> }>;
+  dayTask: Readonly<{ line: readonly LonLat[] | null; label: string | null }>;
+  formations: Readonly<Record<string, PlanningFormation>>;
+}>;
+export type PlanningUnitRef = Readonly<{ id: string; name: string; position: LonLat }>;
+export type PlanningFormation = Readonly<{
+  strike: readonly PlanningUnitRef[]; echelon: readonly PlanningUnitRef[]; reserve: readonly PlanningUnitRef[];
+  fires: readonly PlanningUnitRef[]; dayLine: readonly LonLat[] | null;
+}>;
+export type PlanningEvent =
+  | Readonly<{ event: 'progress'; data: unknown }>
+  | Readonly<{ event: 'variant'; data: Readonly<{ arrowId: string; result: VariantResult }> }>
+  | Readonly<{ event: 'failed'; data: Readonly<{ arrowId: string; reason: string }> }>
+  | Readonly<{ event: 'done'; data: PlanningView }>
+  | Readonly<{ event: 'error'; data: Readonly<{ code: string; message: string }> }>;
 
 export class KshviHttpError extends Error{
  constructor(readonly status: number, message: string, readonly code?: string) { super(message); this.name = 'KshviHttpError'; }
@@ -496,6 +544,73 @@ export class ExerciseClient implements KshviClient {
     return this.request('POST', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/decisions?${query}`, command, {
       'Idempotency-Key': crypto.randomUUID(),
     });
+  }
+  private planningPath(exerciseId: string, sessionId: string, tail = ''): string {
+    return `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/planning${tail}`;
+  }
+  planningStart(exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }> {
+    return this.request('POST', '/planning/start', { exerciseId, sideId });
+  }
+  planningGet(exerciseId: string, sessionId: string): Promise<PlanningView> {
+    return this.request('GET', this.planningPath(exerciseId, sessionId));
+  }
+  planningIntent(exerciseId: string, sessionId: string): Promise<IntentAssessment> {
+    return this.request('GET', this.planningPath(exerciseId, sessionId, '/intent'));
+  }
+  commandPotential(exerciseId: string, sessionId: string, sideId: string): Promise<CommandPotential> {
+    const query = new URLSearchParams({ side: sideId });
+    return this.request('GET', `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/command/potential?${query}`);
+  }
+  planningSaveArrows(exerciseId: string, sessionId: string, arrows: readonly StrikeArrow[]): Promise<PlanningView> {
+    return this.request('PUT', this.planningPath(exerciseId, sessionId, '/arrows'), { arrows });
+  }
+  planningAccept(exerciseId: string, sessionId: string, arrowId: string): Promise<PlanningView> {
+    return this.request('POST', this.planningPath(exerciseId, sessionId, '/accept'), { arrowId });
+  }
+  /** Расчёт приходит потоком (POST, поэтому fetch, а не EventSource); возвращает итог `done`. */
+  async planningCompute(exerciseId: string, sessionId: string, onEvent: (event: PlanningEvent) => void = () => undefined, signal?: AbortSignal): Promise<PlanningView> {
+    const response = await this.fetcher(`${this.baseUrl}${this.planningPath(exerciseId, sessionId, '/compute')}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { ...this.extraHeaders(), 'X-Source-System': 'kshvi-editor', 'X-CSRF-Token': this.sessionCsrfToken || this.csrfToken() },
+      signal,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      const code = typeof data?.error?.code === 'string' ? data.error.code : undefined;
+      throw new KshviHttpError(response.status,
+        data?.error?.message ?? `Сервис КШВИ недоступен (${response.status}). Повторите действие после восстановления связи.`, code);
+    }
+    if (!response.body) throw new KshviHttpError(502, 'Сервис не передал ход расчёта');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let final: PlanningView | null = null;
+    const handle = (frame: string): void => {
+      const name = /^event: (.*)$/m.exec(frame)?.[1];
+      const data = /^data: (.*)$/m.exec(frame)?.[1];
+      if (!name || data === undefined) return;
+      const event = { event: name, data: JSON.parse(data) } as PlanningEvent;
+      if (event.event === 'error') throw new KshviHttpError(409, event.data.message, event.data.code);
+      onEvent(event);
+      if (event.event === 'done') final = event.data;
+    };
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        for (let cut = buffer.indexOf('\n\n'); cut >= 0; cut = buffer.indexOf('\n\n')) {
+          const frame = buffer.slice(0, cut);
+          buffer = buffer.slice(cut + 2);
+          handle(frame);
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    if (!final) throw new KshviHttpError(502, 'Расчёт прервался, не дойдя до итога');
+    return final;
   }
   replay(exerciseId: string, sessionId: string, input: { cursor?: number; perspective?: 'PARTICIPANT' | 'TRUTH' } = {}): Promise<ReplayFrame> {
     const query = new URLSearchParams({ cursor: String(input.cursor ?? 0), perspective: input.perspective ?? 'PARTICIPANT' });

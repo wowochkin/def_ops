@@ -1,3 +1,4 @@
+import type { WeaponCatalog } from '../potential/catalog';
 import type { AgentSideMemory, ContactClass, SideController } from '../agents/types';
 import type { CommandMode, CommandScenario, StaffAreaId } from '../command-scenario';
 import type { CommandFlowState, EventMapMark, EventSeverity, EventUnitChange } from '../time/types';
@@ -42,7 +43,7 @@ export type OperationFact = Readonly<{
   type: 'tick' | 'checkpoint' | 'event' | 'report' | 'random' | 'decision.assembled' | 'decision.proposed'
     | 'decision.accepted' | 'decision.rejected' | 'decision.delivered' | 'decision.executed' | 'decision.failed'
     | 'agent.intent' | 'room' | 'section.opened' | 'section.closed' | 'area.bounds' | 'area.assigned' | 'completed' | 'break'
-    | 'morale.changed' | 'operation.stopped';
+    | 'morale.changed' | 'operation.stopped' | 'plan.accepted';
   sideId: string | null; payload: Readonly<Record<string, unknown>>;
 }>;
 
@@ -53,6 +54,8 @@ export type OperationClock = Readonly<{
 
 import type { Bounds, InitialSituationMap } from '../../scenario/initial-map';
 import type { CommandMoraleState } from '../morale/types';
+import type { DefenseState } from '../defense/types';
+import type { StrikePlan } from '../planning/types';
 import type { ModernWarState, SkyState, TerrainOverlay } from '../modern-war/types';
 export type {
   SkyArea,
@@ -102,6 +105,8 @@ export type OperationState = Readonly<{
   areaAssignments: Readonly<Record<string, readonly AreaAssignment[]>>;
   rng: Readonly<{ seed: string; counter: number }>;
   journal: readonly OperationFact[];
+  /** Форк для расчёта планирования удара: экран решений не нужен, прогнозы типовых вариантов не считаются. */
+  planningRun?: true;
   weather: OperationWeather | null;
   environment?: Readonly<{
     snapshotId: string | null;
@@ -110,11 +115,20 @@ export type OperationState = Readonly<{
     bounds: Bounds | null;
   }> | null;
   initialMap?: InitialSituationMap | null;
+  /** Роли сторон при планировании удара; без них обороняющейся считается сторона без действующих задач на карте. */
+  sideRoles?: Readonly<Record<string, 'ATTACK' | 'DEFEND'>>;
+  /** Образцы техники операции: typeId → название, класс, коэффициент боевого потенциала. */
+  weaponCatalog?: WeaponCatalog;
   supplyCaps: Readonly<Record<string, Readonly<{ fuelKm: number | null; ammoSalvos: number | null }>>>;
   commsJam: Readonly<Record<string, CommsState>>;
   flow?: CommandFlowState;
   modernWar?: ModernWarState;
+  /** Боевой потенциал каждой стороны на старте операции, sideId → усл. ед. */
+  potentialStart?: Readonly<Record<string, number>>;
   morale?: CommandMoraleState;
+  defense?: DefenseState;
+  /** Принятый план удара стороны: ведёт её решения вместо боевых задач листа. */
+  strikePlan?: StrikePlan;
   sideControl?: Readonly<Record<string, SideController>>;
   agents?: Readonly<Record<string, AgentSideMemory>>;
   /** Участник без стороны в роли: один раз выбранная сторона сеанса, userId → sideId. */

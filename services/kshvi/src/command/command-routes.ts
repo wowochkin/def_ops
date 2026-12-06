@@ -1,5 +1,5 @@
 import { HttpError, reply, type Ctx, type Router } from '@def-ops/service-kit';
-import { sheetForSide, type SideProjection } from '@def-ops/kshvi/command';
+import { assessIntent, estimateEnemy, groupPotential, sheetForSide, sidePotentialBreakdown, type SideProjection } from '@def-ops/kshvi/command';
 import { authorize, type ParticipantContext } from '../auth/authorize';
 import type { SessionManager } from '../auth/sessions';
 import { COMMAND_AREA, COMMAND_DECIDE } from '../auth/command-roles';
@@ -35,7 +35,14 @@ function writeProjectionFrame(ctx: Ctx, projection: SideProjection): void {
   ctx.res.write(`event: projection\ndata: ${JSON.stringify(projection)}\n\n`);
 }
 
-export function registerCommandRoutes(router: Router, options: { sessions: SessionManager; command: CommandSessionService; lifecycle?: CommandSessionLifecycle; decisions?: DecisionCommandService }): void {
+export function registerCommandRoutes(router: Router, options: {
+  sessions: SessionManager;
+  command: CommandSessionService;
+  lifecycle?: CommandSessionLifecycle;
+  decisions?: DecisionCommandService;
+  /** Идёт ли планирование сеанса: пока идёт, время сеанса стоит, и темп его не снимает. */
+  planningHold?: (organizationId: string, sessionId: string) => Promise<boolean>;
+}): void {
   const { sessions, command, lifecycle } = options;
   const decisions = options.decisions ?? new DecisionCommandService({ sessions: command });
 
@@ -53,7 +60,7 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     }));
 
     router.post(`${base}/pace`, routeHandler(async ctx => {
-      await routeParticipant(ctx, sessions, 'command:decide');
+      const participant = await routeParticipant(ctx, sessions, 'command:decide');
       const body = await ctx.json<{ tempo?: unknown; paused?: unknown; playMinutes?: unknown }>();
       const playMinutes = body.playMinutes === undefined ? undefined : Number(body.playMinutes);
       if (playMinutes !== undefined && !(Number.isFinite(playMinutes) && playMinutes >= 5 && playMinutes <= 2880)) {
@@ -65,6 +72,9 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
       }
       if (body.paused !== undefined && typeof body.paused !== 'boolean') {
         throw new HttpError(422, 'invalid_pause', 'Пауза задаётся значением «да» или «нет»');
+      }
+      if ((body.paused === false || playMinutes !== undefined) && await options.planningHold?.(participant.organizationId, ctx.params.sessionId)) {
+        throw new HttpError(409, 'planning_hold', 'Идёт планирование — время пойдёт после принятия варианта');
       }
       const pace = await lifecycle.setPace(ctx.params.sessionId, { tempo, paused: body.paused as boolean | undefined, playMinutes });
       if (!pace) throw new HttpError(409, 'command_not_started', 'Операция ещё не начата');
@@ -89,6 +99,28 @@ export function registerCommandRoutes(router: Router, options: { sessions: Sessi
     const sheet = sheetForSide(opened.state, opened.sideId);
     if (!sheet) throw new HttpError(404, 'command_sheet_missing', 'Исходный лист сеанса недоступен');
     return reply(200, sheet);
+  }));
+
+  router.get(`${base}/potential`, routeHandler(async ctx => {
+    const participant = await routeParticipant(ctx, sessions, 'projection:read');
+    const actor = toCommandActor(participant);
+    const opened = await command.openSide(actor, ctx.params.exerciseId, ctx.params.sessionId, requestedSide(ctx));
+    authorizeCommandAction(participant, 'projection:read', participant.organizationId, opened.sideId);
+    const { state, sideId } = opened;
+    // Группы развёртки — только у стороны с принятым планом: ударная группировка и второй эшелон из состава плана.
+    const plan = state.strikePlan?.sideId === sideId ? state.strikePlan : null;
+    const alive = (ids: readonly string[]) => ids.filter(id => (state.units[id]?.personnel.strength ?? 0) > 0);
+    return reply(200, {
+      sideId,
+      own: sidePotentialBreakdown(state, sideId),
+      ...(plan ? { groups: {
+        strike: groupPotential(alive(plan.formation.strikeGroup), state),
+        secondEchelon: groupPotential(alive(plan.formation.secondEchelon), state),
+      } } : {}),
+      enemy: estimateEnemy(state, sideId),
+      // Соотношение на направлении — только у стороны с принятым планом.
+      ratio: assessIntent(state, sideId)?.ratio.now ?? null,
+    });
   }));
 
   router.get(`${base}/indicator-history`, routeHandler(async ctx => {

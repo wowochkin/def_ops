@@ -28,7 +28,7 @@ export const CHART_PAGE_GROUPS: Readonly<Record<ChartPageId, readonly CommandInd
   FIRE_SUPPLY: ['Огонь', 'ГСМ и подвоз', 'Инженерия', 'Медицина'],
   SKY_COMMS: ['Небо', 'ПВО', 'РЭБ и связь'],
   INTEL_WEATHER: ['Разведка и осведомлённость', 'Противник по своим сведениям', 'Погода и местность'],
-  PLAN_STAFF: ['Темп и план', 'Нагрузка штаба'],
+  PLAN_STAFF: ['Темп и план', 'Нагрузка штаба', 'Боевой потенциал'],
 };
 
 export type ChartSource = 'HISTORY' | 'UNITS' | 'CONTACTS' | 'OBJECTIVES';

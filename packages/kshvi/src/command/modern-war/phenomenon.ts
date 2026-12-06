@@ -16,6 +16,7 @@ export type PhenomenonKind =
   | 'SKY_CHANGE'
   | 'MISSILE_STRIKE'
   | 'ARTILLERY_FIRE'
+  | 'FIRE_NO_TARGET'
   | 'COUNTER_BATTERY'
   | 'DRONE_STRIKE'
   | 'LOITERING_STRIKE'
@@ -25,6 +26,7 @@ export type PhenomenonKind =
   | 'DEMINING'
   | 'EW_ZONE'
   | 'SABOTAGE_GROUP'
+  | 'WITHDRAWAL'
   | 'SCRIPTED_INCIDENT';
 
 export type Phenomenon = Readonly<{

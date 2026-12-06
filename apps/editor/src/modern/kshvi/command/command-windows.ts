@@ -34,7 +34,9 @@ export function commandWindowRef(search: string): CommandWindowRef | null {
     return null;
   }
   if (!exerciseId || !sessionId || !sideId) return null;
-  return { screen, exerciseId, sessionId, sideId };
+  return params.get('kshviScreenMode') === 'strike'
+    ? { screen, exerciseId, sessionId, sideId, mode: 'strike' }
+    : { screen, exerciseId, sessionId, sideId };
 }
 
 export function commandWindowUrl(base: string, ref: CommandWindowRef): string {
@@ -43,6 +45,8 @@ export function commandWindowUrl(base: string, ref: CommandWindowRef): string {
   u.searchParams.set('exercise', ref.exerciseId);
   u.searchParams.set('session', ref.sessionId);
   u.searchParams.set('side', ref.sideId);
+  if (ref.mode === 'strike') u.searchParams.set('kshviScreenMode', 'strike');
+  else u.searchParams.delete('kshviScreenMode');
   return u.toString();
 }
 
@@ -52,12 +56,14 @@ function applyMainParams(w: Window, ref: Omit<CommandWindowRef, 'screen'>): void
   u.searchParams.set('session', ref.sessionId);
   u.searchParams.set('side', ref.sideId);
   u.searchParams.delete('kshviCommandScreen');
+  if (ref.mode === 'strike') u.searchParams.set('kshviScreenMode', 'strike');
+  else u.searchParams.delete('kshviScreenMode');
   w.history.replaceState(null, '', u.toString());
 }
 
 function clearMainParams(w: Window): void {
   const u = new URL(w.location.href);
-  for (const k of ['exercise', 'session', 'side', 'kshviCommandScreen']) u.searchParams.delete(k);
+  for (const k of ['exercise', 'session', 'side', 'kshviCommandScreen', 'kshviScreenMode']) u.searchParams.delete(k);
   w.history.replaceState(null, '', u.toString());
 }
 

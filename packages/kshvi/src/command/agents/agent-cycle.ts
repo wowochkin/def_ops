@@ -1,5 +1,6 @@
 import { applyDecisionCommand } from '../decisions/apply-command';
-import { STANDING_DECISION_USER, type DecisionActor } from '../decisions/types';
+import { HARD_ISSUE_CODES, decisionFeasibility } from '../decisions/feasibility';
+import { STANDING_DECISION_USER, type AssembledDecision, type DecisionActor, type FeasibilityIssue } from '../decisions/types';
 import { escalationIntensityAt } from '../time/profile';
 import { appendOperationFact } from '../operation/facts';
 import { offsetKm } from '../operation/geo';
@@ -8,11 +9,16 @@ import type { LonLat, OperationState } from '../operation/types';
 import {
   AGENT_TOOLS,
   assembleAgentCommand,
+  fireAmmoShort,
   pickForSlot,
   pickTool,
   type AgentToolCost,
   type AgentToolSlot,
 } from './agent-tools';
+import { planDefense } from './defense-plan';
+import { planStrikeCycle } from './strike-plan';
+import { bearingRad, insideSheet } from './geometry';
+import { isDefendingSide } from './roles';
 import { chooseTargets } from './target-choice';
 import { COMMAND_AGENTS, unitHash } from './coefficients';
 import { effortBudget, nextAgentCycleAt, nextPressure } from './pressure';
@@ -27,6 +33,12 @@ import type {
 } from './types';
 
 const TASK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
+
+// Решения «по плану», не занимающие места среди одновременных решений командира.
+const STANDING_PLAN_PREFIXES = ['agent-task-', 'agent-reserve-', 'agent-fire-', 'agent-strike-'] as const;
+
+const STRIKE_SLOTS: ReadonlySet<AgentToolSlot> = new Set(['STRIKE_ADVANCE', 'STRIKE_ECHELON', 'FIRE_PREP', 'AIR_PREP', 'ARTY_MOVE']);
+const HOLDING_STATUSES = new Set(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
 
 const TASK_ORDER_ATTEMPTS = COMMAND_AGENTS.tasks.orderAttempts;
 
@@ -58,12 +70,30 @@ function activeDecisionCount(memory: AgentSideMemory, view: SideProjection): num
 
 function skippedReasonFromApplyError(message: string): string | null {
   if (message.includes('неисполним')) {
-    return 'Решение неисполнимо по ограничениям выполнимости.';
+    const detail = message.split('неисполнимо:')[1]?.trim();
+    return detail ? `Решение неисполнимо: ${detail}` : 'Решение неисполнимо по ограничениям выполнимости.';
   }
   if (message.includes('Секция') || message.startsWith('403')) {
     return 'нет открытой секции';
   }
   return null;
+}
+
+function draftDecision(planned: PlannedDecision): AssembledDecision {
+  const { draft } = planned.command;
+  return {
+    ...draft,
+    id: draft.id!,
+    status: 'DRAFT',
+    forecast: null,
+    feasibility: [],
+    conflictsWith: [],
+    acceptedBy: null,
+  };
+}
+
+function hardIssues(state: OperationState, decision: AssembledDecision): readonly FeasibilityIssue[] {
+  return decisionFeasibility(state, decision).filter(item => HARD_ISSUE_CODES.includes(item.code));
 }
 
 function postureAllowsSlot(posture: AgentPostureKind, cost: number, pressure: number, boldness: AgentSideMemory['boldness']): boolean {
@@ -97,15 +127,6 @@ function ownCenter(units: SideProjection['ownUnits']): LonLat | null {
   return [lon / units.length, lat / units.length];
 }
 
-function bearingRad(from: LonLat, to: LonLat): number {
-  const lat1 = (from[1] * Math.PI) / 180;
-  const lat2 = (to[1] * Math.PI) / 180;
-  const dLon = ((to[0] - from[0]) * Math.PI) / 180;
-  const y = Math.sin(dLon) * Math.cos(lat2);
-  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-  return Math.atan2(y, x);
-}
-
 function falseDemonstration(view: SideProjection, target: ScoredTarget): ScoredTarget {
   const origin = ownCenter(view.ownUnits) ?? target.target.position;
   const bearing = bearingRad(origin, target.target.position) + Math.PI / 2;
@@ -113,7 +134,7 @@ function falseDemonstration(view: SideProjection, target: ScoredTarget): ScoredT
   return { ...target, target: { ...target.target, position } };
 }
 
-function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIntent['decisions']; skipped: readonly string[] }>): string {
+export function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIntent['decisions']; skipped: readonly string[] }>): string {
   if (intent.decisions.length === 0) {
     if (intent.skipped.some(s => s.includes('давление ниже порога'))) {
       return 'Цикл ожидания: давление ниже порога главного удара';
@@ -122,15 +143,13 @@ function summaryFor(intent: Readonly<{ posture: AgentPosture; decisions: AgentIn
   }
   const blows = intent.decisions.filter(d => d.cost === COMMAND_AGENTS.budget.cost.MAIN_BLOW).length;
   if (blows > 0) return `Нанесено решений: ${intent.decisions.length}, главных ударов: ${blows}`;
+  if (intent.decisions.every(d => d.slot === 'RESERVE' || d.slot === 'DEFENSIVE_FIRE')) {
+    return `Оборона: резерв и огонь, ${intent.decisions.length} решений`;
+  }
+  if (intent.decisions.every(d => STRIKE_SLOTS.has(d.slot))) {
+    return `Ведение плана удара: ${intent.decisions.length} решений`;
+  }
   return `Разведка и пробы: ${intent.decisions.length} решений`;
-}
-
-function insideSheet(point: LonLat, bounds: readonly number[]): boolean {
-  const [west, south, east, north] = bounds as [number, number, number, number];
-  const insetLon = (east - west) * 0.05;
-  const insetLat = (north - south) * 0.05;
-  return point[0] >= west + insetLon && point[0] <= east - insetLon
-    && point[1] >= south + insetLat && point[1] <= north - insetLat;
 }
 
 export function planAgentCycle(state: OperationState, sideId: string, posture: AgentPosture): AgentCyclePlan {
@@ -175,11 +194,13 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
   let mainBlowTarget = null as ScoredTarget | null;
   let mainBlowPlanned = false;
   const maxConcurrent = COMMAND_AGENTS.budget.maxConcurrent[memory.boldness];
+  const rejectedKeys = new Set(memory.rejectedKeys ?? []);
 
   // Боевые задачи листа: по каждому направлению — один приказ на наступление всем частям с задачей
   // и их подчинённым. Район — концы линий задач: каждая часть идёт к ближайшему из них.
-  // Приказ выдаётся независимо от позиции агента: задача поставлена планом операции.
-  {
+  // Приказ выдаётся независимо от позиции агента: задача поставлена планом операции. Пока идёт
+  // принятый план удара стороны, лист заменён им; после завершения плана сторона снова ведёт лист.
+  if (!isDefendingSide(state, sideId) && (state.strikePlan?.sideId !== sideId || state.strikePlan.phase === 'DONE')) {
     const ends = new Map<string, { points: LonLat[]; bearings: number[]; rootIds: string[]; names: string[] }>();
     for (const marker of state.initialMap?.markers ?? []) {
       const forceId = marker.links.forceId;
@@ -207,6 +228,27 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       }
       return false;
     };
+    // Приказ листа, начатый раньше, чем в его секции начало исполняться решение плана удара, и завершённый не по
+    // прибытию (в журнале нет факта выполнения), этим решением вытеснен — пройденным этапом он не считается.
+    // Приказ, честно выполненный до плана, остаётся этапом.
+    const planStarts = new Map<string, number[]>();
+    const finishedHonestly = new Set<string>();
+    if (state.strikePlan?.sideId === sideId) {
+      for (const id of state.strikePlan.issuedDecisionIds) {
+        const row = state.decisions[id];
+        const since = row?.dispatch?.executingSince;
+        if (!row || !since) continue;
+        planStarts.set(row.sectionId, [...(planStarts.get(row.sectionId) ?? []), Date.parse(since)]);
+      }
+      if (planStarts.size > 0) {
+        for (const fact of state.journal) {
+          if (fact.type === 'decision.executed' && fact.payload.phase === 'DONE') finishedHonestly.add(String(fact.payload.decisionId));
+        }
+      }
+    }
+    const displacedByPlan = (decision: AssembledDecision): boolean =>
+      !finishedHonestly.has(decision.id)
+      && (planStarts.get(decision.sectionId) ?? []).some(since => Date.parse(decision.startAt) < since);
     for (const [directionId, row] of [...ends.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const prefix = `agent-task-${sideId}-${directionId}-`;
       const earlier = Object.values(state.decisions).filter(decision => decision.id.startsWith(prefix));
@@ -215,10 +257,11 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       const isFailed = (status: string): boolean => status === 'NOT_DELIVERED' || status === 'REJECTED' || status === 'FAILED';
       const ordered = [...earlier].sort((a, b) => Number(a.id.slice(prefix.length)) - Number(b.id.slice(prefix.length)));
       if (ordered.some(decision => decision.status !== 'DONE' && !isFailed(decision.status))) continue;
-      const done = ordered.filter(decision => decision.status === 'DONE').length;
+      const done = ordered.filter(decision => decision.status === 'DONE' && !displacedByPlan(decision)).length;
       let failedInRow = 0;
       for (let index = ordered.length - 1; index >= 0 && isFailed(ordered[index]!.status); index -= 1) failedInRow += 1;
       if (failedInRow >= TASK_ORDER_ATTEMPTS) continue;
+      if (rejectedKeys.has(`ATTACK:${directionId}`)) continue;
       if (done > COMMAND_AGENTS.tasks.developStages) continue;
       const push = done * COMMAND_AGENTS.tasks.developStepKm;
       const stagePoints = push === 0
@@ -270,6 +313,28 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
   }
 
+  // Принятый план удара ведётся независимо от позиции движка; его решения не расходуют средства цикла.
+  const strike = state.strikePlan?.sideId === sideId
+    ? planStrikeCycle(state, sideId, view, { cycleIndex, busyUnits, rejectedKeys })
+    : null;
+  // Секции живых решений плана: решение позиции в них оборвало бы решение плана.
+  const strikeSections = new Set<string>();
+  if (strike) {
+    skipped.push(...strike.skipped);
+    for (const id of strike.planAfter.issuedDecisionIds) {
+      const row = state.decisions[id];
+      if (row && HOLDING_STATUSES.has(row.status)) strikeSections.add(row.sectionId);
+    }
+    for (const row of strike.decisions) strikeSections.add(row.command.draft.sectionId);
+  }
+
+  // Оборона назначает направление основных усилий независимо от позиции движка; её решения не расходуют
+  // средства цикла и не считаются в одновременных.
+  const defense = isDefendingSide(state, sideId)
+    ? planDefense(state, view, sideId, memory, cycleIndex, busyUnits, rejectedKeys)
+    : null;
+  if (defense) skipped.push(...defense.skipped);
+
   const tryPlan = (
     slot: AgentToolSlot,
     target: ScoredTarget,
@@ -314,6 +379,14 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
       skipped.push('нет средств');
       return false;
     }
+    if (rejectedKeys.has(`${picked.slot}:${target.target.id}`)) {
+      skipped.push(`${picked.slot} по цели ${target.target.id} отклонено в прошлом цикле`);
+      return false;
+    }
+    if (fireAmmoShort(view, picked.slot, picked.unitIds)) {
+      skipped.push('нет боезапаса для огня');
+      return false;
+    }
 
     const decisionId = `agent-${sideId}-${cycleIndex}-${decisionN}`;
     decisionN += 1;
@@ -327,6 +400,11 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     });
     if (!command) {
       skipped.push('нет открытой секции');
+      return false;
+    }
+    if (strikeSections.has(command.draft.sectionId)) {
+      const reason = 'Решение не выдано: секция занята решением плана удара';
+      if (!skipped.includes(reason)) skipped.push(reason);
       return false;
     }
 
@@ -389,6 +467,10 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     }
   }
 
+  if (defense) decisions.push(...defense.decisions);
+  // Решения плана применяются первыми: они раньше других получают части и ресурс.
+  if (strike) decisions.unshift(...strike.decisions);
+
   const finalPressure = nextPressure(pressureBefore, {
     boldness: memory.boldness,
     intensity,
@@ -418,10 +500,10 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     considered,
     decisions: intentDecisions,
     skipped,
-    summary: summaryFor({ posture, decisions: intentDecisions, skipped }),
+    summary: [strike?.note, summaryFor({ posture, decisions: intentDecisions, skipped })].filter(Boolean).join('. '),
   };
 
-  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !id.startsWith('agent-task-'))];
+  const activeIds = [...memory.activeDecisionIds, ...decisions.map(d => d.command.draft.id!).filter(id => !STANDING_PLAN_PREFIXES.some(prefix => id.startsWith(prefix)))];
   const decoyIds = [
     ...memory.decoyDecisionIds,
     ...decisions.filter(d => d.deceptive).map(d => d.command.draft.id!),
@@ -439,9 +521,11 @@ export function planAgentCycle(state: OperationState, sideId: string, posture: A
     focusTargetId,
     activeDecisionIds: activeIds,
     decoyDecisionIds: decoyIds,
+    rejectedKeys: [],
+    ...(defense ? { mainEffort: defense.mainEffort } : {}),
   };
 
-  return { sideId, cycleIndex, at, memoryAfter, decisions, intent };
+  return { sideId, cycleIndex, at, memoryAfter, decisions, intent, ...(strike ? { strikePlanAfter: strike.planAfter } : {}) };
 }
 
 export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): OperationState {
@@ -458,13 +542,29 @@ export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): Ope
 
   let working = state;
   const skipped = [...plan.intent.skipped];
+  const rejectedKeys: string[] = [];
+  const refuse = (planned: PlannedDecision, issues: readonly FeasibilityIssue[]): void => {
+    skipped.push(`Решение неисполнимо: ${issues.map(item => item.text).join('; ')}`);
+    rejectedKeys.push(`${planned.slot}:${planned.targetId}`);
+  };
 
   for (const planned of plan.decisions) {
     const decisionId = planned.command.draft.id!;
+    const before = hardIssues(working, draftDecision(planned));
+    if (before.length > 0) {
+      refuse(planned, before);
+      continue;
+    }
     try {
       working = applyDecisionCommand(working, planned.command, actor);
       const row = working.decisions[decisionId];
       if (row && (row.status === 'DRAFT' || row.status === 'PROPOSED')) {
+        const hard = row.feasibility.filter(item => HARD_ISSUE_CODES.includes(item.code));
+        if (hard.length > 0) {
+          refuse(planned, hard);
+          working = applyDecisionCommand(working, { type: 'reject', decisionId }, actor);
+          continue;
+        }
         working = applyDecisionCommand(working, { type: 'accept', decisionId }, actor);
       }
     } catch (error) {
@@ -472,6 +572,7 @@ export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): Ope
       const reason = skippedReasonFromApplyError(message);
       if (reason) skipped.push(reason);
       if (working.decisions[decisionId]) {
+        rejectedKeys.push(`${planned.slot}:${planned.targetId}`);
         try {
           working = applyDecisionCommand(working, { type: 'reject', decisionId }, actor);
         } catch {
@@ -482,12 +583,17 @@ export function applyAgentPlan(state: OperationState, plan: AgentCyclePlan): Ope
   }
 
   const intent: AgentIntent = { ...plan.intent, skipped };
+  const memoryAfter: AgentSideMemory = { ...plan.memoryAfter, rejectedKeys };
+  // Отказанное до сборки решение в журнале не появилось — в плане его нет.
+  const planAfter = plan.strikePlanAfter
+    ? { ...plan.strikePlanAfter, issuedDecisionIds: plan.strikePlanAfter.issuedDecisionIds.filter(id => working.decisions[id] !== undefined) }
+    : null;
   working = appendOperationFact(working, {
     at: working.clock.now,
     type: 'agent.intent',
     sideId,
-    payload: { ...intent, memoryAfter: plan.memoryAfter },
+    payload: { ...intent, memoryAfter, ...(planAfter ? { planAfter } : {}) },
   });
 
-  return { ...working, agents: { ...working.agents, [sideId]: plan.memoryAfter } };
+  return { ...working, agents: { ...working.agents, [sideId]: memoryAfter }, ...(planAfter ? { strikePlan: planAfter } : {}) };
 }

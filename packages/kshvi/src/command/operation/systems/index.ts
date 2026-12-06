@@ -14,6 +14,7 @@ import { REPORTS_SYSTEM } from '../../time/reports-system';
 import { SECTIONS_SYSTEM } from '../../decisions/sections-system';
 import { CHECKPOINTS_SYSTEM } from '../../time/checkpoints-system';
 import { COMPLETION_SYSTEM } from '../../time/completion-system';
+import { DEFENSE_SYSTEM } from '../../defense/system';
 import { MODERN_WAR_SYSTEMS } from '../../modern-war/systems';
 
 export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
@@ -22,6 +23,7 @@ export const OPERATION_SYSTEMS: readonly OperationSystem[] = [
   ...MODERN_WAR_SYSTEMS,
   DECISION_EXECUTION_SYSTEM,
   movementSystem,
+  DEFENSE_SYSTEM,
   combatSystem,
   supplySystem,
   commsSystem,

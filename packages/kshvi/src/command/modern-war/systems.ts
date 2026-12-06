@@ -1,5 +1,7 @@
 import { distanceKm, pointInPolygon } from '../operation/geo';
 import type { CommandUnit, Contact, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
+import { DEFENSE } from '../defense/coefficients';
+import { applySuppression } from '../defense/suppression';
 import { MODERN_WAR } from './coefficients';
 import { committedDrones, loseDrones } from './drones';
 import { damageUnit, destroyNode, emitPhenomenon } from './phenomenon';
@@ -140,6 +142,12 @@ function executeStrikeDroneOrder(state: OperationState, ctx: StepContext, order:
       personnel: 0,
     });
     working = { ...working, units: { ...working.units, [target.id]: unit } };
+    working = applySuppression(working, {
+      center: target.position,
+      radiusKm: DEFENSE.suppression.radiusKm,
+      amount: DEFENSE.suppression.droneHit,
+      targetSideId: target.sideId,
+    });
     return ensureModernWar(
       emitPhenomenon(working, ctx, {
         id: `drone-strike:${order.decisionId}:${working.clock.tick}`,

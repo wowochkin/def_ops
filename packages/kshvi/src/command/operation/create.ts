@@ -1,12 +1,15 @@
 import type { EnvironmentWeather } from '../../environment/provider';
 import type { CommandMode } from '../command-scenario';
 import { seedAgentControl } from '../agents/control';
+import { seedDefense } from '../defense/positions';
 import { seedOperationMorale } from '../morale/initial-morale';
 import { seedModernWar } from '../modern-war/seed';
 import { COMMAND_MODE_LABELS } from '../command-scenario';
 import type { MapGeometry } from '../../scenario/initial-map';
 import type { PreparationDraft } from '../../scenario/preparation-draft';
 import { reconcileSectionsInner } from '../decisions/sections-system';
+import { buildWeaponCatalog } from '../potential/catalog';
+import { sidePotential } from '../potential/potential';
 import { seedOperationFlow } from '../time/flow-state';
 import { buildFirstFrame } from './first-frame';
 import type { CommandUnit, Contact, LonLat, OperationState, OperationWeather, TerrainZone } from './types';
@@ -181,6 +184,7 @@ export function createOperation(input: Readonly<{
     },
     initialMap: draft.initialMap ?? null,
     supplyCaps: frame.supplyCaps,
+    weaponCatalog: buildWeaponCatalog(draft.equipment),
     commsJam: {},
   };
   const withFlow = reconcileSectionsInner(seedOperationFlow(state, draft));
@@ -191,5 +195,9 @@ export function createOperation(input: Readonly<{
     weather: snapshotWeather,
   }) as OperationState;
   const withMorale = seedOperationMorale(withModern, draft.forces);
-  return seedAgentControl(withMorale, playerSideId);
+  const seeded = seedDefense(seedAgentControl(withMorale, playerSideId));
+  return {
+    ...seeded,
+    potentialStart: Object.fromEntries(scenario.sides.map(side => [side.sideId, sidePotential(seeded, side.sideId)])),
+  };
 }

@@ -4,8 +4,8 @@ import { ACTION_TYPES, AREA_TYPICAL_ACTION_IDS, DECISION_NORM_ROWS, DECISION_RUL
 
 describe('каталог типовых действий', () => {
   it('49 типов, идентификаторы уникальны, у каждой области не меньше четырёх', () => {
-    expect(ACTION_TYPES).toHaveLength(53);
-    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(53);
+    expect(ACTION_TYPES).toHaveLength(54);
+    expect(new Set(ACTION_TYPES.map(item => item.id)).size).toBe(54);
     for (const area of STAFF_AREAS) expect(actionTypesOfArea(area).length).toBeGreaterThanOrEqual(4);
   });
   it('титулы русские, без латиницы', () => {
@@ -27,6 +27,13 @@ describe('каталог типовых действий', () => {
     expect(actionTypeById('evacuate-wounded')).toMatchObject({ area: 'LOGISTICS', target: 'ROUTE' });
     expect(actionTypeById('rotate-for-recovery')).toMatchObject({ area: 'LOGISTICS', target: 'AREA' });
     expect(actionTypeById('нет-такого')).toBeNull();
+  });
+  it('смена огневых позиций — в области «Огонь», по району, обратимая, без ресурса', () => {
+    expect(actionTypeById('artillery-reposition')).toEqual({
+      id: 'artillery-reposition', area: 'FIRES', title: 'Смена огневых позиций', needsUnits: true,
+      target: 'AREA', resource: null, irreversible: false,
+    });
+    expect(actionTypesOfArea('FIRES').map(item => item.id)).toContain('artillery-reposition');
   });
   it('типовые варианты области: три существующих типа своей области с целью точка, район или без цели', () => {
     for (const area of STAFF_AREAS) {

@@ -21,7 +21,7 @@ export { resolveDecisionActor } from './actor';
 export type { DecisionIdentity } from './actor';
 export { applyDecisionCommand } from './apply-command';
 export { forecastDecision } from './forecast';
-export { deliveryDelayMinutes, executeNotBefore, unitDeliveryDelayMinutes } from './delivery';
+export { deliveryDelayMinutes, executeNotBefore, expectedLeadMinutes, unitDeliveryDelayMinutes } from './delivery';
 export { DECISION_EXECUTION_SYSTEM, isIrreversible } from './execution-system';
 export { HARD_ISSUE_CODES, decisionFeasibility } from './feasibility';
 export { ensureTypicalVariants, typicalVariantId } from './typical-variants';

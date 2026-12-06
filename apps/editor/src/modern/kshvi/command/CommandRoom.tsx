@@ -1,6 +1,6 @@
-import { COMMAND_MODE_LABELS } from '@def-ops/kshvi/command';
+import { COMMAND_MODE_LABELS, type IntentAssessment } from '@def-ops/kshvi/command';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { ExerciseSession } from '../kshvi-api';
+import { KshviHttpError, type ExerciseSession } from '../kshvi-api';
 import type { KshviClient } from '../kshvi-api';
 import { readSessionCsrf } from '../session-csrf';
 import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
@@ -28,7 +28,7 @@ import { OperationMapScreen } from './screens/OperationMapScreen';
 import { DecisionsScreen } from './screens/DecisionsScreen';
 import { ScreenGuard } from './ScreenGuard';
 import { formatClockTime } from './screens/decisions/constructor-labels';
-import type { CommandPace, CommandPaceInput } from '../kshvi-api';
+import type { CommandPace, CommandPaceInput, CommandPotential } from '../kshvi-api';
 import { RoomStatusBar } from './RoomStatusBar';
 import { AudioToggle } from './audio/AudioToggle';
 import { CommandAudioProvider } from './audio/CommandAudioProvider';
@@ -73,6 +73,8 @@ export function CommandRoom(
     windows?: CommandWindows;
     bus?: CommandBus;
     feed?: Partial<ProjectionFeedDeps>;
+    /** Сутки плана завершены: открыть вкладку планирования этого сеанса. */
+    onReturnToPlanning?(done: Readonly<{ exerciseId: string; sessionId: string }>): void;
     children?: ReactNode;
   }>,
 ): JSX.Element {
@@ -357,6 +359,23 @@ export function CommandRoom(
     [props.client, props.exerciseId, props.session.id, props.sideId],
   );
 
+  const loadIntent = useCallback(async (): Promise<IntentAssessment | null> => {
+    const read = props.client.planningIntent?.bind(props.client);
+    if (!read) return null;
+    try {
+      return await read(props.exerciseId, props.session.id);
+    } catch (cause) {
+      if (cause instanceof KshviHttpError && cause.status === 404) return null;
+      throw cause;
+    }
+  }, [props.client, props.exerciseId, props.session.id]);
+
+  const loadPotential = useCallback(async (): Promise<CommandPotential | null> => {
+    const read = props.client.commandPotential?.bind(props.client);
+    if (!read) return null;
+    return read(props.exerciseId, props.session.id, props.sideId);
+  }, [props.client, props.exerciseId, props.session.id, props.sideId]);
+
   /** Темп, пауза и идущий интервал: как сервер ответил в последний раз; `null` — ещё не спрашивали. */
   const [pace, setPace] = useState<CommandPace | null>(null);
   const [paceError, setPaceError] = useState<string | null>(null);
@@ -386,6 +405,34 @@ export function CommandRoom(
       .catch((error: unknown) => setStartError(error instanceof Error ? error.message : 'Не удалось начать операцию'))
       .finally(() => setStarting(false));
   };
+  /** Сутки N, на которые ждёт планирование, пока часы стоят на паузе в конце суток; иначе `null`. */
+  const [planningDay, setPlanningDay] = useState<number | null>(null);
+  const pausedNow = pace?.paused ?? false;
+  useEffect(() => {
+    const read = props.client.planningGet?.bind(props.client);
+    if (!pausedNow || !read || !props.onReturnToPlanning) { setPlanningDay(null); return; }
+    let cancelled = false;
+    let timer: number | null = null;
+    const stop = () => { if (timer !== null) { window.clearInterval(timer); timer = null; } };
+    // Плашка появляется, когда сервер перевёл сеанс в планирование: пока её нет, спрашиваем раз в 3 с.
+    const poll = () => {
+      Promise.resolve(read(props.exerciseId, props.session.id))
+        .then(got => {
+          if (cancelled) return;
+          const { phase, dayIndex } = got.record;
+          if (phase === 'PLANNING' && dayIndex > 1) { setPlanningDay(dayIndex); stop(); } else setPlanningDay(null);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setPlanningDay(null);
+          if (error instanceof KshviHttpError && error.status === 404) stop();
+        });
+    };
+    poll();
+    timer = window.setInterval(poll, 3000);
+    return () => { cancelled = true; stop(); };
+  }, [pausedNow, props.client, props.exerciseId, props.session.id, props.onReturnToPlanning]);
+
   const clockCreated = pace !== null && pace.tempo !== null;
   const notStarted = running && projection.clock.tick === 0 && !clockCreated;
   const started = running && !notStarted;
@@ -406,7 +453,7 @@ export function CommandRoom(
   };
 
   const screenProps = projection
-    ? { projection, signals, send, loadHistory }
+    ? { projection, signals, send, loadHistory, loadIntent, loadPotential }
     : null;
   const inline = (screen: 2 | 3) => visited.has(screen) && !detached(screen);
   const registerInlineMap = useCallback((map: { resize?: () => void }) => {
@@ -583,6 +630,20 @@ export function CommandRoom(
                 void Promise.resolve(windows.closeAll()).then(openScreens);
               }}
             />
+          )}
+          {planningDay !== null && props.onReturnToPlanning && (
+            <div className="command-room__planning-return" role="status">
+              <p>Сутки завершены — планирование задачи на {planningDay}-е сутки</p>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onReturnToPlanning?.({ exerciseId: props.exerciseId, sessionId: props.session.id });
+                  void Promise.resolve(windows.closeAll()).catch(() => undefined);
+                }}
+              >
+                Перейти к планированию
+              </button>
+            </div>
           )}
           {props.children}
         </div>

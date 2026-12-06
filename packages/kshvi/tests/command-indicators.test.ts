@@ -10,7 +10,7 @@ const value = (state: ReturnType<typeof fixtureOperation>, side: string, key: st
 describe('базовые показатели', () => {
   it('каждый вычислитель сопоставлен показателю каталога с той же единицей', () => {
     for (const id of ids) expect(COMMAND_INDICATORS.find(i => i.id === id)?.unit, id).toBe(BASE_INDICATOR_COMPUTERS[id]!.unit);
-    expect(ids.length).toBe(12);
+    expect(ids.length).toBe(17);
   });
   it('строка на каждый показатель каталога в его порядке; без вычислителя — null, с единицей', () => {
     const values = computeIndicators(fixtureOperation(), 'red');

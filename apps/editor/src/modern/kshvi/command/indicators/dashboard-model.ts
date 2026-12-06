@@ -19,7 +19,7 @@ export const DASHBOARD_TILES: readonly DashboardTileSpec[] = [
   { id: 'EQUIPMENT', title: 'Техника', groups: ['Техника'], headline: ['equipment.ready'] },
   { id: 'FIRE', title: 'Огонь', groups: ['Огонь'], headline: ['fire.ammoSalvos'] },
   { id: 'SUPPLY', title: 'ГСМ и подвоз', groups: ['ГСМ и подвоз'], headline: ['supply.fuelMinKm', 'supply.convoys'] },
-  { id: 'PLAN', title: 'Темп, план и штаб', groups: ['Темп и план', 'Нагрузка штаба'], headline: ['tempo.plan_percent', 'tempo.advance_kmh'] },
+  { id: 'PLAN', title: 'Темп, план и штаб', groups: ['Темп и план', 'Нагрузка штаба', 'Боевой потенциал'], headline: ['tempo.plan_percent', 'tempo.advance_kmh'] },
   { id: 'SKY', title: 'Небо и ПВО', groups: ['Небо', 'ПВО'], headline: ['ad-readiness', 'sky-density-over-own'] },
   { id: 'COMMS', title: 'РЭБ и связь', groups: ['РЭБ и связь'], headline: ['comms.connectedShare'] },
   { id: 'INTEL', title: 'Разведка', groups: ['Разведка и осведомлённость'], headline: ['intel.contactCount', 'intel.contactAgeMin'] },

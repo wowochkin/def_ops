@@ -1,3 +1,4 @@
+import { COMMAND_AGENTS } from '../agents/coefficients';
 import { decisionMoraleEffect } from '../morale/effects';
 import { commsDeliveryDelayMinutes } from '../operation/systems/comms';
 import type { CommandUnit, OperationState } from '../operation/types';
@@ -33,6 +34,15 @@ export function deliveryDelayMinutes(state: OperationState, decision: Pick<Assem
     max = Math.max(max, delay);
   }
   return any ? max : connectedMinutes;
+}
+
+/**
+ * Ожидаемое время до начала исполнения приказа, который командир решил выдать: ожидание его цикла (в среднем
+ * половина цикла), доставка по связи и задержка по моральному состоянию.
+ */
+export function expectedLeadMinutes(state: OperationState, unitIds: readonly string[]): number {
+  return COMMAND_AGENTS.cycle.baseMinutes / 2
+    + deliveryDelayMinutes(state, { unitIds }) + decisionMoraleEffect(state, { unitIds }).delayMinutes;
 }
 
 export function executeNotBefore(state: OperationState, decision: AssembledDecision): string {

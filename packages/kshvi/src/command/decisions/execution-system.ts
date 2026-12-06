@@ -1,11 +1,17 @@
 import { decisionMoraleEffect, truncateRoute } from '../morale/effects';
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, OperationSystem, StepContext } from '../operation/types';
+import { PLANNING } from '../planning/coefficients';
 import { actionTypeById } from './action-types';
 import { deliveryDelayMinutes, executeNotBefore } from './delivery';
 import { centroid, geometryPoints } from './geo';
 import { DECISION_RULES } from './rules';
 import type { AssembledDecision, DecisionDispatch, DecisionGeometry, DecisionSection } from './types';
+
+const STRIKE_ACTION_IDS: ReadonlySet<string> = new Set([
+  'artillery-fire-area', 'mlrs-salvo', 'air-strike', 'drone-strike', 'loitering-strike', 'missile-strike-node',
+]);
+const REPOSITION_ACTION_ID = 'artillery-reposition';
 
 function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString();
@@ -164,7 +170,17 @@ function offsetPoint(point: LonLat, ctx: StepContext, decisionId: string, unitId
   return [point[0] + offset, point[1] + offset];
 }
 
-function executionTimerMinutes(decision: AssembledDecision): number {
+const PLAN_TIMER_ACTIONS = new Set(['attack', 'commit-second-echelon']);
+
+function executionTimerMinutes(state: OperationState, decision: AssembledDecision): number {
+  // Атака и ввод второго эшелона плана удара завершаются по прибытию частей; таймер прогноза их не обрывает —
+  // он идёт до конца суток плана.
+  const plan = state.strikePlan;
+  if (plan && PLAN_TIMER_ACTIONS.has(decision.actionTypeId) && decision.dispatch?.executingSince
+    && plan.issuedDecisionIds.includes(decision.id)) {
+    const endMs = Date.parse(plan.acceptedAt) + PLANNING.formation.dayTaskHours * 3_600_000;
+    return Math.max(0, Math.ceil((endMs - Date.parse(decision.dispatch.executingSince)) / 60_000));
+  }
   const forecast = decision.forecast;
   const fallback = DECISION_RULES.delivery.connectedMinutes;
   if (!forecast) return fallback;
@@ -244,6 +260,18 @@ function finishPreviousActive(
   if (!prevId || prevId === nextActiveId) return { state, decisions };
   const prev = decisions[prevId];
   if (!prev || prev.status === 'DONE' || prev.status === 'FAILED' || prev.status === 'REJECTED') {
+    return { state, decisions };
+  }
+  // Удар, начатый в этом же шаге, наносится следующим шагом (современная война идёт раньше исполнения):
+  // новое решение секции его не снимает. Не открывший огня удар позже снимается, как любое решение.
+  if (STRIKE_ACTION_IDS.has(prev.actionTypeId) && prev.dispatch?.executingSince === state.clock.now) {
+    return { state, decisions };
+  }
+  // Смена огневых позиций и огонь других орудий секции идут одновременно: орудия доходят и стреляют.
+  const next = decisions[nextActiveId];
+  const disjoint = !prev.unitIds.some(unitId => newUnitIds.includes(unitId));
+  if (disjoint && (prev.actionTypeId === REPOSITION_ACTION_ID
+    || (next?.actionTypeId === REPOSITION_ACTION_ID && STRIKE_ACTION_IDS.has(prev.actionTypeId)))) {
     return { state, decisions };
   }
 
@@ -464,7 +492,7 @@ function stepDecision(
   }
 
   if (decision.status === 'EXECUTING' && dispatch.executingSince !== null) {
-    const endMs = Date.parse(dispatch.executingSince) + executionTimerMinutes(decision) * 60_000;
+    const endMs = Date.parse(dispatch.executingSince) + executionTimerMinutes(state, decision) * 60_000;
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const allLost = deliveredIds.length > 0
       && deliveredIds.every(unitId => (state.units[unitId]?.personnel.strength ?? 0) <= 0);
@@ -492,10 +520,10 @@ function stepDecision(
       });
       return { state, decisions };
     }
-    // Манёвр по направлению выполнен, когда все уцелевшие части дошли: таймер прогноза у большого
-    // наступления может растянуться на дни, а части уже стоят на рубеже.
+    // Манёвр по направлению и смена огневых позиций выполнены, когда все уцелевшие части дошли: таймер прогноза
+    // у большого наступления может растянуться на дни, а части уже стоят на рубеже.
     const arrived = decision.geometry !== null
-      && actionTypeById(decision.actionTypeId)?.area === 'DIRECTIONS'
+      && (actionTypeById(decision.actionTypeId)?.area === 'DIRECTIONS' || decision.actionTypeId === REPOSITION_ACTION_ID)
       && nowMs > Date.parse(dispatch.executingSince)
       && deliveredIds.length > 0
       && deliveredIds.every(unitId => {

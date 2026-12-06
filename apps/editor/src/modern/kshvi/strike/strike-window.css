@@ -1,0 +1,160 @@
+@import '../command/command-tokens.css';
+
+/* Окно экрана 3 «Планирования удара»: тёмная тема командной комнаты, крупно для просмотра с 2–4 м. */
+.strike-window {
+  box-sizing: border-box;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--cmd-room-bg);
+  color: var(--cmd-fg);
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.strike-window[data-screen='3'] > p {
+  margin: 0;
+  padding: 24px 32px;
+  color: var(--cmd-muted);
+  font-size: 22px;
+}
+
+.strike-window h1,
+.strike-window h2,
+.strike-window h3 { margin: 0; font-weight: 700; }
+.strike-window h1 { font-size: 38px; line-height: 1.1; color: var(--cmd-ink); }
+.strike-window h2 {
+  margin-bottom: 8px;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cmd-accent);
+}
+.strike-window h3 { font-size: 20px; color: var(--cmd-ink); }
+.strike-window ul,
+.strike-window ol { margin: 0; padding: 0; list-style: none; }
+
+.strike-variant button {
+  padding: 8px 18px;
+  border: 1px solid var(--cmd-line);
+  border-radius: 8px;
+  background: var(--cmd-surface);
+  color: var(--cmd-fg);
+  font: inherit;
+  cursor: pointer;
+}
+.strike-variant button[aria-pressed='true'] { border-color: var(--cmd-accent); background: var(--cmd-surface-deep); color: var(--cmd-ink); box-shadow: inset 0 -3px 0 var(--cmd-accent); }
+.strike-variant button:hover:not(:disabled) { border-color: var(--cmd-accent); background: var(--cmd-surface-deep); }
+.strike-variant button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Вариант подробно (результаты) */
+.strike-variant {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px 24px;
+  align-content: start;
+  padding: 16px 32px 0;
+}
+.strike-variant > * { min-width: 0; }
+.strike-variant__head,
+.strike-variant__breakdown,
+.strike-variant__footer,
+.strike-variant__failed,
+.strike-variant__error,
+.strike-variant__empty { grid-column: 1 / -1; }
+.strike-variant__head { display: flex; align-items: baseline; gap: 24px; }
+.strike-variant__lead { margin: 0; color: var(--cmd-muted); font-size: 21px; }
+.strike-variant__empty { margin: 0; color: var(--cmd-muted); font-size: 24px; }
+
+.strike-variant__plan,
+.strike-variant__defense,
+.strike-variant__day,
+.strike-variant__breakdown {
+  padding: 12px 18px 14px;
+  border: 1px solid var(--cmd-line);
+  border-radius: 12px;
+  background: var(--cmd-surface);
+}
+.strike-variant__plan { grid-column: 1; }
+.strike-variant__defense { grid-column: 1; }
+.strike-variant__day { grid-column: 2; grid-row: 2 / span 2; align-self: start; }
+
+.strike-variant__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.strike-variant__card { padding: 8px 14px 10px; border-radius: 8px; background: var(--cmd-surface-deep); }
+.strike-variant__card h3 { margin-bottom: 6px; font-size: 19px; color: var(--cmd-accent); }
+.strike-variant__card p { margin: 0; color: var(--cmd-dim); }
+.strike-variant__card ul { font-size: 17px; line-height: 1.3; }
+.strike-variant__card li { padding: 1px 0; break-inside: avoid; }
+.strike-variant__card[data-long='true'] ul { column-count: 2; column-gap: 20px; }
+
+.strike-variant__effort,
+.strike-variant__guess { margin: 0 0 2px; font-size: 21px; }
+.strike-variant__effort strong,
+.strike-variant__guess strong { color: var(--cmd-ink); }
+.strike-variant__defense ul { margin-top: 10px; display: grid; gap: 6px; font-size: 18px; color: var(--cmd-muted); }
+.strike-variant__defense li { padding-left: 16px; position: relative; }
+.strike-variant__defense li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 7px; height: 7px; border-radius: 50%; background: var(--cmd-accent); }
+
+.strike-variant__timeline { display: grid; gap: 10px; }
+.strike-variant__timeline li { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 14px; align-items: baseline; font-size: 18px; }
+.strike-variant__timeline time { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cmd-accent); }
+
+.strike-variant__switches { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-bottom: 14px; }
+.strike-variant__switches [role='group'] { display: inline-flex; gap: 6px; }
+
+.strike-variant__failed,
+.strike-variant__error { margin: 0; color: var(--cmd-room-sync-lost); font-size: 22px; }
+
+.strike-variant__footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 0 20px;
+  background: linear-gradient(to bottom, transparent, var(--cmd-room-bg) 38%);
+}
+.strike-variant .strike-variant__accept {
+  padding: 16px 36px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cmd-decisions-primary-bg);
+  color: var(--cmd-decisions-primary-fg);
+  font-size: 26px;
+  font-weight: 700;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+}
+.strike-variant .strike-variant__accept:hover:not(:disabled) { background: #cdeadd; }
+.strike-variant .strike-variant__accept:disabled { background: var(--cmd-line); color: var(--cmd-muted); box-shadow: none; }
+
+/* Развёртка потенциала — таблица в стиле колонок экрана 1 */
+.strike-window table.potential { width: 100%; border-collapse: collapse; font-size: 20px; font-variant-numeric: tabular-nums; }
+.strike-window table.potential th,
+.strike-window table.potential td { padding: 6px 12px; border-bottom: 1px solid var(--cmd-line); }
+.strike-window table.potential thead th { padding-bottom: 8px; text-align: right; font-size: 17px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--cmd-muted); }
+.strike-window table.potential thead th:first-child,
+.strike-window table.potential tbody td:first-child,
+.strike-window table.potential tbody th { text-align: left; }
+.strike-window table.potential tbody td:not(:first-child) { text-align: right; }
+.strike-window table.potential tbody th { font-weight: 700; color: var(--cmd-ink); }
+.strike-window table.potential tbody th ~ td strong { color: var(--cmd-ink); }
+.strike-window table.potential tbody tr:last-child th,
+.strike-window table.potential tbody tr:last-child td { padding-top: 10px; border-bottom: 0; background: var(--cmd-surface-deep); box-shadow: inset 0 -3px 0 var(--cmd-accent); font-size: 24px; font-weight: 700; color: var(--cmd-ink); }
+.strike-window table.potential tfoot td { padding-top: 12px; color: var(--cmd-muted); font-size: 19px; }
+
+/* Противник — оценка разведки (нанесение и расчёт) */
+.strike-enemy { display: grid; gap: 18px; padding: 28px 32px; align-content: start; }
+.strike-enemy__note { margin: 0; color: var(--cmd-room-sync-lag); font-size: 21px; }
+.strike-enemy > p[role='status'] { margin: 0; color: var(--cmd-muted); font-size: 22px; }
+.strike-enemy__potential { display: grid; gap: 4px; padding: 18px 24px; border: 1px solid var(--cmd-line); border-radius: 12px; background: var(--cmd-surface); color: var(--cmd-muted); font-size: 21px; }
+.strike-enemy__potential strong { font-size: 64px; line-height: 1.05; color: var(--cmd-ink); font-variant-numeric: tabular-nums; }
+.strike-enemy__classes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; padding: 14px 20px; border-radius: 12px; background: var(--cmd-surface); font-size: 22px; font-variant-numeric: tabular-nums; }
+.strike-enemy__classes li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--cmd-line); }
+.strike-enemy__classes li span:last-child { font-weight: 700; color: var(--cmd-ink); }
+.strike-enemy__feed { display: grid; gap: 14px; }
+.strike-enemy__feed > li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 90px; gap: 6px 16px; align-items: center; padding: 12px 18px; border-radius: 12px; background: var(--cmd-surface); }
+.strike-enemy__feed > li > strong { font-size: 26px; color: var(--cmd-ink); }
+.strike-enemy__feed > li > span { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cmd-accent); text-align: right; }
+.strike-enemy__feed > li > ul { grid-column: 1 / -1; display: grid; gap: 2px; font-size: 18px; color: var(--cmd-muted); }
+.strike-window .strike-draw__strip { height: 14px; background: var(--cmd-surface-deep); border-radius: 7px; overflow: hidden; }
+.strike-window .strike-draw__strip i { display: block; height: 100%; background: var(--cmd-own); }
+.strike-enemy__units { margin: 0; font-size: 22px; color: var(--cmd-muted); }
+.strike-enemy h2 { margin: 6px 0 0; }

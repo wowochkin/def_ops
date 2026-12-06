@@ -1,15 +1,17 @@
 import {
+  agentCycleDue,
   agentCycleSeed,
   agentSides,
   applyAgentPlan,
   ensureSideAgents,
-  nextAgentCycleAt,
   planAgentCycle,
   projectSide,
+  type AgentBoldness,
   type AgentPosture,
   type OperationState,
+  type PostureSource,
 } from '@def-ops/kshvi/command';
-import type { AgentEnginePort, AgentEvaluation } from '../../../../../packages/kshvi-agents/src/ports/agent-engine';
+import { evaluateChoices, type AgentEnginePort, type AgentEvaluation } from '../../../../../packages/kshvi-agents/src/ports/agent-engine';
 import { createEvaluationRequest } from '../../../../../packages/kshvi-agents/src/ports/modern-choice';
 import { AgentProcess, type AgentCycleResult } from '../../agents/agent-process';
 import { commandAgentProfile, buildEngineProjection } from './engine-adapter';
@@ -33,7 +35,7 @@ export type CommandAgentRunnerDeps = Readonly<{
   onError?: (sessionId: string, error: unknown) => void;
 }>;
 
-function postureFromEvaluation(evaluation: AgentEvaluation): AgentPosture {
+export function postureFromEvaluation(evaluation: AgentEvaluation): AgentPosture {
   return {
     choiceId: evaluation.selected.id,
     kind: evaluation.selected.kind,
@@ -55,21 +57,42 @@ function holdPostureEngineDown(): AgentPosture {
   };
 }
 
+function cycleRequest(state: OperationState, sideId: string, boldness: AgentBoldness, cycleIndex: number) {
+  return createEvaluationRequest({
+    profile: commandAgentProfile(boldness),
+    seed: agentCycleSeed(state.rng.seed, sideId, cycleIndex),
+    projection: buildEngineProjection(projectSide(state, sideId), {
+      agentId: `agent-${sideId}`,
+      cycleIndex,
+      revision: state.journal.length,
+    }),
+  });
+}
+
+/**
+ * Позиция командира от движка — для прогонов в памяти (варианты удара): тот же запрос и та же свёртка решения, что в
+ * раннере. Отказ движка — осторожная позиция «удерживать»; `onError` узнаёт об отказе.
+ */
+export function enginePostureSource(engine: AgentEnginePort, onError?: (error: unknown) => void): PostureSource {
+  return async (state, sideId) => {
+    const memory = state.agents?.[sideId];
+    try {
+      const request = cycleRequest(state, sideId, memory?.boldness ?? 'BOLD', (memory?.cycleIndex ?? 0) + 1);
+      return postureFromEvaluation(await evaluateChoices(engine, request));
+    } catch (error) {
+      onError?.(error);
+      return holdPostureEngineDown();
+    }
+  };
+}
+
 export class CommandAgentRunner {
   private readonly inFlight = new Set<string>();
 
   constructor(private readonly deps: CommandAgentRunnerDeps) {}
 
   isDue(state: OperationState, sideId: string): boolean {
-    const memory = state.agents?.[sideId];
-    if (!memory) return false;
-  const nextAt = memory.cycleIndex === 0 && memory.nextCycleAt === state.clock.startAt
-      ? nextAgentCycleAt(state.rng.seed, sideId, 1, state.clock.startAt)
-      : memory.nextCycleAt;
-    return (
-      Date.parse(state.clock.now) >= Date.parse(nextAt)
-      || state.clock.checkpointIndex > memory.lastCheckpointIndex
-    );
+    return agentCycleDue(state, sideId);
   }
 
   async runDue(sessionId: string): Promise<readonly AgentCycleOutcome[]> {
@@ -119,16 +142,7 @@ export class CommandAgentRunner {
 
     let result: Awaited<ReturnType<AgentProcess['runOpponentCycle']>>;
     try {
-      const view = projectSide(state, sideId);
-      const request = createEvaluationRequest({
-        profile: commandAgentProfile(memory.boldness),
-        seed: agentCycleSeed(state.rng.seed, sideId, cycleIndex),
-        projection: buildEngineProjection(view, {
-          agentId: `agent-${sideId}`,
-          cycleIndex,
-          revision: state.journal.length,
-        }),
-      });
+      const request = cycleRequest(state, sideId, memory.boldness, cycleIndex);
       result = await process.runOpponentCycle(request);
     } catch (error) {
       this.deps.onError?.(sessionId, error);

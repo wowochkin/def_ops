@@ -4,7 +4,7 @@ import { applyMoraleToForecast, moraleFeasibilityIssues } from '../morale/foreca
 import { detectConflicts } from './conflicts';
 import { decisionFeasibility } from './feasibility';
 import { applyDecisionOptions } from './decision-options';
-import { forecastDecision } from './forecast';
+import { forecastDecision, quickForecast } from './forecast';
 import { sectionUrgency } from './sections-system';
 import { TYPICAL_VARIANT_USER, type AssembledDecision } from './types';
 
@@ -32,10 +32,11 @@ export function evaluateDecision(state: OperationState, decision: AssembledDecis
     feasibility: decisionFeasibility(state, { ...decision, conflictsWith, conflictKinds }),
   };
   const effect = decisionMoraleEffect(state, next);
-  const forecast = applyDecisionOptions(
-    applyMoraleToForecast(forecastDecision(state, next, conflictsWith), effect),
-    decision.options,
-  );
+  // Решения командира компьютера не просчитываются вперёд: сутки с командирами должны считаться за секунды.
+  const base = decision.assembledBy.role === 'AGENT'
+    ? quickForecast(state, next, conflictsWith)
+    : forecastDecision(state, next, conflictsWith);
+  const forecast = applyDecisionOptions(applyMoraleToForecast(base, effect), decision.options);
   next = { ...next, forecast };
   next = {
     ...next,

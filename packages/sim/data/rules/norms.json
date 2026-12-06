@@ -3853,7 +3853,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/movement.ts",
       "title": "Скорость марша частей в операции проведения (учебное допущение)",
-      "description": "Км за шаг = v_базовая(род) × k_уровень × k_местность × k_погода × k_состояние × часы; форма как у advanceMovement; топливо списывается 1:1 с путём.",
+      "description": "Км за шаг = v_базовая(род) × k_уровень × k_местность × k_погода × k_состояние × k_соприкосновение × часы; форма как у advanceMovement; топливо списывается 1:1 с путём. k_соприкосновение: часть с маршрутом, до которой достаёт прямой огонь противника, при соотношении сил ниже stopBelowRatio стоит, с fullAtRatio идёт со скоростью maxFactor, между ними — линейно; замедляются только наземные и специальные части (тыл, артиллерия и прочие рода идут с прежней скоростью); противник рода с дальностью поражения 0 в соприкосновение не входит; отходящая часть и часть без противника рядом — без изменения.",
       "source": "Учебное допущение OP-COMMAND-V1",
       "parameters": {
         "baseSpeedKmh": {
@@ -3890,7 +3890,12 @@
           "veryLowKm": 0.2,
           "veryLowFactor": 0.6
         },
-        "fuelKmPerKm": 1
+        "fuelKmPerKm": 1,
+        "contact": {
+          "stopBelowRatio": 1,
+          "fullAtRatio": 3,
+          "maxFactor": 0.5
+        }
       },
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
     },
@@ -3899,9 +3904,10 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/operation/systems/combat.ts",
       "title": "Бой в операции проведения (учебное допущение)",
-      "description": "Доля потерь за час при паритете, мощность сторон, соотношение убитых и раненых 1 : 3, техники 2 : 1, радиусы вовлечённости по роду.",
+      "description": "Доля потерь за час при паритете, соотношение убитых и раненых 1 : 3, техники 2 : 1, радиусы вовлечённости по роду; сила стороны — боевой потенциал частей (см. kshvi-potential-*).",
       "source": "Учебное допущение OP-COMMAND-V1",
       "parameters": {
+        "directFireRangeKm": 10,
         "engagementRangeKm": {
           "GROUND": 5,
           "ARTILLERY": 25,
@@ -3917,21 +3923,6 @@
           "AIR": 0,
           "NAVY": 0
         },
-        "serviceWeight": {
-          "GROUND": 1,
-          "ARTILLERY": 1.5,
-          "AIR_DEFENSE": 0.6,
-          "SPECIAL": 1.2,
-          "DRONES": 0.5,
-          "ENGINEERS": 0.3,
-          "LOGISTICS": 0.1,
-          "SIGNALS": 0.1,
-          "EW": 0.2,
-          "PROTECTION": 0.1,
-          "MISSILE": 0,
-          "AIR": 0,
-          "NAVY": 0
-        },
         "lossPerHourAtParity": 0.002,
         "ratioMin": 0.25,
         "ratioMax": 4,
@@ -3939,8 +3930,6 @@
         "luckSpan": 1,
         "killedShare": 0.25,
         "equipmentDamagedShare": 0.6667,
-        "readinessFloor": 0.5,
-        "noAmmoPowerFactor": 0.3,
         "ammoSalvosPerHourInContact": 0.5
       },
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
@@ -3975,6 +3964,239 @@
         }
       },
       "limitations": "Только моделируемые силы проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-potential-classes",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/potential/coefficients.ts",
+      "title": "Боевой потенциал: коэффициенты образцов (учебное допущение)",
+      "description": "Коэффициенты боевого потенциала по классам образцов (эталон — танк), поправки для отдельных образцов, вклад личного состава и пулов боевых дронов стороны.",
+      "source": "Открытые публикации о методиках сравнения боевых потенциалов (коэффициенты боевых потенциалов образцов, эталон — танк); учебное допущение CP-COMMAND-V1",
+      "parameters": {
+        "classes": {
+          "TANK": 1,
+          "IFV": 0.5,
+          "APC": 0.3,
+          "ARTILLERY": 0.9,
+          "MLRS": 1.4,
+          "ATGM": 0.35,
+          "SPAAG": 0.4,
+          "SAM": 0.3,
+          "UAV": 0.05,
+          "ATTACK_AIRCRAFT": 2.5,
+          "BOMBER": 3,
+          "FIGHTER": 1.5,
+          "HELICOPTER": 1.6,
+          "COMMAND": 0,
+          "TRANSPORT": 0,
+          "OTHER": 0
+        },
+        "samples": [
+          { "match": "т-90м", "coefficient": 1.3 },
+          { "match": "бмп-3", "coefficient": 0.6 },
+          { "match": "бмп-2", "coefficient": 0.45 }
+        ],
+        "personnelPer1000": 0.8,
+        "sidePools": {
+          "STRIKE_DRONE": 0.08,
+          "LOITERING_MUNITION": 0.05
+        }
+      },
+      "limitations": "Коэффициенты — порядок величин, а не данные испытаний; калибровка не выполнена; часть без введённой техники учитывается только личным составом (0,8 на 1000 человек) — при неполном вводе техники в сценарий такие части слабее реальных"
+    },
+    {
+      "id": "kshvi-potential-corrections",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/potential/coefficients.ts",
+      "title": "Боевой потенциал: поправки (учебное допущение)",
+      "description": "Множители боевого потенциала по моральному состоянию, снабжению, связи и усталости.",
+      "source": "Открытые публикации о методиках сравнения боевых потенциалов (коэффициенты боевых потенциалов образцов, эталон — танк); учебное допущение CP-COMMAND-V1",
+      "parameters": {
+        "corrections": {
+          "morale": { "HIGH": 1, "STABLE": 0.9, "LOW": 0.75, "CRITICAL": 0.5 },
+          "supply": { "ammoFullShare": 0.5, "ammoFloor": 0.4, "noAmmo": 0.3, "noFuel": 0.7 },
+          "comms": { "CONNECTED": 1, "DEGRADED": 0.85, "LOST": 0.6 },
+          "fatigue": { "floor": 0.7, "fullAfterHoursMultiple": 2 }
+        }
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-positions",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Позиции обороны (учебное допущение)",
+      "description": "Радиус позиции, время инженерного оборудования до полной готовности, начальная готовность, предел усиления обороны, ускорение работой инженеров и радиус захвата позиции.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 2.5,
+        "prepHoursToFull": 6,
+        "initialPreparation": 0.5,
+        "maxMultiplier": 1.8,
+        "engineerBoost": 2,
+        "engineerRadiusKm": 3,
+        "captureRadiusKm": 2.5,
+        "services": ["GROUND", "SPECIAL"]
+      },
+      "limitations": "Множители и сроки — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-suppression",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Подавление огнём (учебное допущение)",
+      "description": "Прирост подавления от залпа артиллерии, РСЗО, удара с воздуха и дронов, радиус действия, предел, период полураспада и потери силы и готовности при полном подавлении.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "artilleryPerSalvo": 0.25,
+        "mlrsFactor": 1.5,
+        "airHit": 0.2,
+        "droneHit": 0.1,
+        "radiusKm": 2,
+        "max": 0.9,
+        "halfLifeMinutes": 45,
+        "powerLossAtFull": 0.6,
+        "prepLossAtFull": 1
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-density",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Плотность обороны (учебное допущение)",
+      "description": "Радиус учёта соседних частей, доля их вклада в оборону и предел отношения поддержки к собственной силе.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "radiusKm": 6,
+        "supportShare": 0.3,
+        "maxSupportRatio": 0.5
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-indicators",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Пороги показателей обороны (учебное допущение)",
+      "description": "Подготовка позиции, с которой она считается укреплённой, и подавление, с которого часть считается подавленной; порог подавления не выше одного залпа артиллерии.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "fortifiedPreparation": 0.5,
+        "suppressedThreshold": 0.2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-defense-withdrawal",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/defense/coefficients.ts",
+      "title": "Отход под давлением (учебное допущение)",
+      "description": "Отношение силы противника к силе обороняющейся части, при котором она терпит давление; сколько минут подряд его нужно выдержать до отхода; на сколько километров от противника она отходит.",
+      "source": "Учебное допущение DEF-COMMAND-V1",
+      "parameters": {
+        "ratio": 2.5,
+        "minutes": 60,
+        "withdrawKm": 4
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-arrow",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Стрелка удара (учебное допущение)",
+      "description": "Наименьшая длина стрелки, наибольшее удаление её начала от своих войск, число вариантов, расстояние, ближе которого два варианта считаются одним, и наименьшее расстояние от начала стрелки до рубежа задачи дня.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "minLengthKm": 3,
+        "maxStartFromOwnKm": 10,
+        "maxVariants": 4,
+        "minVariants": 2,
+        "duplicateKm": 2,
+        "minLineDistanceKm": 5
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-formation",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Построение по стрелке (учебное допущение)",
+      "description": "Радиус отбора частей в ударную группу, доли ударной группы, второго эшелона и резерва, зона удара, расстояние передовой части до рубежа задачи дня, с которого вводится второй эшелон, расстояние, на котором рубеж (и конец стрелки для второго эшелона) считается взятым, вес бокового удаления от оси при отборе в ударную группу, срок плана в часах и число циклов командира, раньше которого сорванная отказом по МПС атака или ввод второго эшелона не перевыдаются оставшимися частями.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "strikeRadiusKm": 25,
+        "strikeShare": 0.5,
+        "secondEchelonShare": 0.2,
+        "reserveShare": 0.1,
+        "strikeAreaKm": 3,
+        "echelonTriggerKm": 6,
+        "dayTaskReachedKm": 2,
+        "lateralWeight": 1,
+        "dayTaskHours": 24,
+        "retryCycles": 2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-fires",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Огневая подготовка по стрелке (учебное допущение)",
+      "description": "Половина ширины полосы огня, время огневой подготовки (отсчитывается после доставки приказов), шаг полосы по глубине, число огневых задач и ударов с воздуха за цикл, отход артиллерии от переднего края при отсутствии целей в полосе (artilleryStandoffKm), запас дальности при выдвижении артиллерии к ближайшей цели полосы (reachMarginKm), вынос огневых позиций вперёд не дальше чем на artilleryBehindFrontKm позади передовой части, расстояние, ближе которого позиции бьются одним ударом по центру группы, сторона квадрата района огня подготовки вокруг центра группы (районы огней не перекрываются, в том числе выданных в одном цикле); целями огня служат только контакты не старше maxContactAgeMinutes с уверенностью не ниже minConfidence.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "stripHalfWidthKm": 3,
+        "prepMinutes": 60,
+        "depthStepKm": 5,
+        "firesPerCycle": 3,
+        "airPerCycle": 1,
+        "artilleryStandoffKm": 12,
+        "groupKm": 2,
+        "prepAreaKm": 3,
+        "maxContactAgeMinutes": 60,
+        "minConfidence": 0.5,
+        "reachMarginKm": 5,
+        "artilleryBehindFrontKm": 3
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-intent",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Оценка замысла в проведении: нужное соотношение для прорыва (учебное допущение)",
+      "description": "Соотношение боевых потенциалов своих сил и противника на направлении удара, ниже которого оценка замысла в проведении предупреждает, что для прорыва нужен второй эшелон или огонь. Принято по общему правилу «три к одному» для прорыва подготовленной обороны.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "breakthroughRatio": 3
+      },
+      "limitations": "Значение — порядок величины, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-recon",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Период разведки перед первым планированием (учебное допущение)",
+      "description": "Перед первым планированием модель сама проводит период разведки: разведка и агенты работают, планирование открывается от положения после него; сценарий не меняется.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "reconHours": 2
+      },
+      "limitations": "Длительность — порядок величины, а не данные испытаний; калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-planning-enemy-estimate",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/planning/coefficients.ts",
+      "title": "Оценка противника по штату (учебное допущение)",
+      "description": "Обнаруженная часть оценивается средним штатным потенциалом частей противника того же рода войск (потери не учитываются); диапазон оценки ±20 %.",
+      "source": "Учебное допущение PLAN-COMMAND-V1",
+      "parameters": {
+        "enemyEstimateSpread": 0.2
+      },
+      "limitations": "Множители — порядок величин, а не данные испытаний; калибровка не выполнена"
     },
     {
       "id": "kshvi-operation-knowledge",
@@ -4518,7 +4740,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/agents/coefficients.ts",
       "title": "Выбор цели агентом КШВИ (учебное допущение)",
-      "description": "Веса видов целей, риска, шума и неба по дерзости.",
+      "description": "Веса видов целей, риска, шума и неба по дерзости; сторона квадрата района огня и РЭБ; сторона квадрата района наступления.",
       "source": "Учебное допущение AGENT-COMMAND-V1",
       "parameters": {
         "value": {
@@ -4567,7 +4789,9 @@
           "CAUTIOUS": 0.05,
           "BOLD": 0.1,
           "RECKLESS": 0.2
-        }
+        },
+        "fireAreaKm": 1,
+        "attackAreaKm": 2
       },
       "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
     },
@@ -4632,6 +4856,30 @@
       "parameters": {
         "fuelReferenceKm": 300,
         "strengthCap": 2
+      },
+      "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
+    },
+    {
+      "id": "kshvi-agents-main-effort",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/agents/coefficients.ts",
+      "title": "Основные усилия обороны (учебное допущение)",
+      "description": "Оценка угрозы по направлениям по сведениям стороны (ложные контакты учитываются), гистерезис выбора основного направления с памятью угрозы, затухающей вдвое за цикл, и порогом переноса, доля резерва и огневые задачи за цикл.",
+      "source": "Учебное допущение AGENT-COMMAND-V1",
+      "parameters": {
+        "threatRadiusKm": 20,
+        "minConfidence": 0.3,
+        "contactMaxAgeMinutes": 120,
+        "hysteresis": 1.3,
+        "threatDecay": 0.5,
+        "minThreat": 10,
+        "approachWeight": 0.5,
+        "fireWeight": 0.3,
+        "reserveShare": 0.34,
+        "maxReserveUnits": 3,
+        "reserveRearKm": 4,
+        "reserveAreaKm": 2,
+        "firesPerCycle": 2
       },
       "limitations": "Только системные участники проведения КШВИ; эмпирическая калибровка не выполнена"
     },
@@ -4837,7 +5085,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/modern-war/coefficients.ts",
       "title": "Огневое поражение современной войны КШВИ (учебное допущение)",
-      "description": "Артиллерия, РСЗО и контрбатарейная борьба.",
+      "description": "Артиллерия, РСЗО и контрбатарейная борьба. Цели залпа — в targetRadiusKm от точки приказа; у огня по району — в наибольшем из targetRadiusKm и расстояния от центра района до его вершины (у квадрата — половина диагонали), подавление — в том же расширенном радиусе, но не меньше радиуса подавления.",
       "source": "Учебное допущение MODERN-WAR-COMMAND-V1",
       "parameters": {
         "artilleryReachKm": 25,

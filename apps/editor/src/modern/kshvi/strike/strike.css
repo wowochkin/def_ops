@@ -1,0 +1,132 @@
+@import '../command/command-tokens.css';
+
+.strike-tab {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--cmd-room-bg);
+  color: var(--cmd-fg);
+}
+
+.strike-tab h2,
+.strike-draw h3 { margin: 0; }
+.strike-draw h3 { font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cmd-muted); }
+.strike-tab__lead { margin: 0; color: var(--cmd-muted); }
+
+.strike-tab button {
+  padding: 6px 12px;
+  border: 1px solid var(--cmd-line);
+  border-radius: 6px;
+  background: var(--cmd-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.strike-tab button:hover:not(:disabled) { border-color: var(--cmd-accent); background: var(--cmd-surface-deep); color: var(--cmd-ink); }
+.strike-tab button[aria-pressed='true'] { border-color: var(--cmd-accent); }
+.strike-tab button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.strike-tab__scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.strike-tab__sides { display: flex; gap: 8px; }
+.strike-tab__header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.strike-tab__header h2 { flex: 1 1 auto; }
+.strike-tab__screens { display: flex; gap: 4px; }
+.strike-tab__error,
+.strike-draw__error { color: var(--cmd-room-sync-lost); }
+.strike-tab__notice { margin: 0; color: var(--cmd-room-sync-lag); }
+.strike-tab__pane[hidden] { display: none; }
+
+.strike-draw { display: grid; gap: 10px; max-width: 520px; }
+.strike-draw__block { padding: 8px 10px; border-radius: 6px; background: var(--cmd-surface); }
+.strike-draw__block p { margin: 4px 0 0; }
+.strike-draw__hint { color: var(--cmd-dim); }
+.strike-draw__potential { display: flex; justify-content: space-between; width: 100%; margin-top: 4px; font-size: 15px; }
+.strike-draw__classes { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--cmd-muted); }
+.strike-draw__classes li { display: flex; justify-content: space-between; }
+
+.strike-draw__variants { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.strike-draw__variant { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-left: 3px solid; background: var(--cmd-surface-deep); }
+.strike-draw__variant[data-selected='true'] { outline: 1px solid var(--cmd-accent); }
+.strike-draw__pick { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; }
+.strike-draw__dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 2px solid; border-radius: 50%; font-weight: 700; }
+.strike-draw__progress { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; color: var(--cmd-muted); }
+.strike-draw__strip { flex: 1 1 auto; height: 6px; background: var(--cmd-line); border-radius: 3px; overflow: hidden; }
+.strike-draw__strip i { display: block; height: 100%; }
+.strike-draw__issues { margin: 6px 0 0; padding-left: 18px; color: var(--cmd-plan-broken); }
+.strike-draw__compute { justify-self: start; }
+.strike-draw__done { margin: 0; color: var(--cmd-room-sync-ok); }
+
+.strike-columns { display: grid; gap: 10px; }
+.strike-columns__summary { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--cmd-surface); }
+.strike-columns__summary span { color: var(--cmd-muted); }
+.strike-columns__head { display: grid; gap: 6px; margin-left: 40%; }
+.strike-columns__pick { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.strike-columns__pick[aria-pressed='true'] { border-width: 2px; background: var(--cmd-surface-deep); }
+.strike-columns__badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--cmd-accent); border-radius: 50%; font-size: 12px; }
+.strike-columns__failed { color: var(--cmd-room-sync-lost); font-size: 12px; }
+.strike-columns__reasons { margin: 0; padding-left: 18px; color: var(--cmd-room-sync-lost); }
+.strike-columns__group { padding: 6px 10px; border-radius: 6px; background: var(--cmd-surface); }
+.strike-columns__group h3 { margin-bottom: 4px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cmd-muted); }
+.strike-columns table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.strike-columns th { width: 40%; padding: 3px 0; text-align: left; font-weight: 400; }
+.strike-columns th small { color: var(--cmd-dim); }
+.strike-columns td { padding: 3px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.strike-columns td[data-selected='true'] { background: var(--cmd-surface-deep); }
+.strike-columns td[data-best='true'] { font-weight: 700; box-shadow: inset 0 -2px 0 var(--cmd-accent); color: var(--cmd-ink); }
+.strike-columns__row-open { padding: 0; border: 0; background: none; text-decoration: underline dotted; text-align: left; }
+.strike-columns__cell-open { padding: 0 !important; border: 0 !important; background: none !important; font: inherit; color: inherit; text-decoration: underline dotted; }
+.strike-columns__hint { cursor: help; color: var(--cmd-accent); }
+.strike-columns__notes { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--cmd-muted); }
+.strike-columns__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.strike-tab__day { font-weight: 600; }
+
+/* Открытое планирование: голое правило `header` из styles.css (три столбца, светлый фон) не должно доставаться шапке вкладки. */
+.strike-tab { grid-template-columns: minmax(0, 1fr); }
+.strike-tab > header.strike-tab__header {
+  grid-column: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Встроенные экраны 2 и 3 занимают остаток окна под шапкой: сжатый заголовок КШВИ, шапка вкладки и панель — без прокрутки страницы. */
+/* Рабочая область — колонка (как у картографии): тулбар и навигация сверху, КШВИ занимает остаток без прокрутки. */
+.modern-workspace:has(.strike-tab--open) { display: flex; flex-direction: column; overflow: hidden; }
+.modern-workspace:has(.strike-tab--open) > .workspace-toolbar,
+.modern-workspace:has(.strike-tab--open) > .modern-nav { flex: none; }
+.modern-kshvi:has(.strike-tab--open) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  padding: 8px 20px 12px;
+  overflow: hidden;
+}
+.modern-kshvi:has(.strike-tab--open) > * { flex: none; }
+.modern-kshvi:has(.strike-tab--open) > .kshvi-heading { align-items: center; gap: 16px; margin-bottom: 10px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-heading h1 { font-size: 23px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-kicker,
+.modern-kshvi:has(.strike-tab--open) .kshvi-overview { display: none; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-authority { min-width: 0; padding: 6px 12px; }
+.modern-kshvi:has(.strike-tab--open) .kshvi-tabs { margin-bottom: 8px; }
+.modern-kshvi:has(.strike-tab--open) > .strike-tab--open {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.strike-tab--open > * { flex: none; }
+.strike-tab--open > .strike-tab__pane {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.strike-tab--open > .strike-tab__pane[hidden] { display: none; }
+/* В окне экран 2 — во весь рост окна; во встроенной панели — во весь рост панели. */
+.strike-tab__pane > .strike-window { min-height: 0; }
+.strike-tab__pane > .strike-window[data-screen='2'] { position: absolute; inset: 0; height: auto; }

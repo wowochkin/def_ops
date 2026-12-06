@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import type { IndicatorHistory, SideProjection } from '@def-ops/kshvi/command';
+import type { IndicatorHistory, IntentAssessment, SideProjection } from '@def-ops/kshvi/command';
+import type { CommandPotential } from '../../kshvi-api';
 import type { CommandBusMsg } from '../command-bus';
 import type { RoomSignals } from '../room-signals';
 import { BreakStrip } from '../indicators/BreakStrip';
 import { Dashboard, DashboardDetail } from '../indicators/Dashboard';
 import type { DashboardTileId } from '../indicators/dashboard-model';
+import { IntentPage, useIntentAssessment } from '../indicators/IntentPage';
 import { SituationPage, TasksPage } from '../indicators/SituationPages';
 import { buildIndicatorViews, type IndicatorView } from '../indicators/indicator-model';
 import { formatCommandClock } from './screen-common';
@@ -22,6 +24,9 @@ export type CommandScreenProps = Readonly<{
 
 export type IndicatorsScreenProps = CommandScreenProps & Readonly<{
   loadHistory?: (signal: AbortSignal) => Promise<IndicatorHistory>;
+  /** Оценка замысла; `null` — принятого плана нет, листа «Замысел» нет. */
+  loadIntent?: (signal: AbortSignal) => Promise<IntentAssessment | null>;
+  loadPotential?: (signal: AbortSignal) => Promise<CommandPotential | null>;
 }>;
 
 const JUST_BROKE_TTL_MS = 8_000;
@@ -48,9 +53,7 @@ function pageBadges(
   return badges;
 }
 
-function pageIndexOf(id: PageId): number {
-  return PAGES.findIndex(page => page.id === id);
-}
+const NO_INTENT = async (): Promise<null> => null;
 
 export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
   void props.send;
@@ -63,6 +66,14 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
   const previousViews = useRef<Map<string, IndicatorView> | null>(null);
   const breakTimers = useRef(new Map<string, number>());
   const [activePage, setActivePage] = useState<PageId>('OVERVIEW');
+  const intent = useIntentAssessment(props.loadIntent ?? NO_INTENT, activePage === 'INTENT');
+  const pages = useMemo(
+    () => (intent ? PAGES : PAGES.filter(page => page.id !== 'INTENT')),
+    [intent],
+  );
+  useEffect(() => {
+    if (intent === null && activePage === 'INTENT') setActivePage('OVERVIEW');
+  }, [intent, activePage]);
   const [openTile, setOpenTile] = useState<DashboardTileId | null>(null);
   const closeTile = useCallback(() => setOpenTile(null), []);
   const [flashBroke, setFlashBroke] = useState<ReadonlySet<string>>(() => new Set());
@@ -133,6 +144,9 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
     setOpenTile(null);
   }, []);
 
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -140,19 +154,19 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (target instanceof HTMLElement && target.isContentEditable) return;
 
-      const digit = /^Digit([1-3])$/.exec(e.code);
-      if (digit) {
+      const digit = /^Digit([1-4])$/.exec(e.code);
+      if (digit && pagesRef.current[Number(digit[1]) - 1]) {
         e.preventDefault();
-        setActivePage(PAGES[Number(digit[1]) - 1]!.id);
+        setActivePage(pagesRef.current[Number(digit[1]) - 1]!.id);
         return;
       }
       if (e.code === 'ArrowLeft') {
         e.preventDefault();
-        setActivePage(current => PAGES[(pageIndexOf(current) - 1 + PAGES.length) % PAGES.length]!.id);
+        setActivePage(current => pagesRef.current[(pagesRef.current.findIndex(page => page.id === current) - 1 + pagesRef.current.length) % pagesRef.current.length]!.id);
       }
       if (e.code === 'ArrowRight') {
         e.preventDefault();
-        setActivePage(current => PAGES[(pageIndexOf(current) + 1) % PAGES.length]!.id);
+        setActivePage(current => pagesRef.current[(pagesRef.current.findIndex(page => page.id === current) + 1) % pagesRef.current.length]!.id);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -163,7 +177,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
     <section className="indicators-screen" data-testid="command-screen-1">
       <StageScaler>
         <header className="indicators-screen__header">
-          <PageTabs pages={PAGES} active={activePage} badges={badges} onSelect={selectPage} />
+          <PageTabs pages={pages} active={activePage} badges={badges} onSelect={selectPage} />
           <div className="indicators-screen__timers">
             <p className="indicators-screen__clock">{formatCommandClock(stableProjection)}</p>
             <p className="indicators-screen__checkpoint">{formatNextCheckpoint(stableProjection.clock)}</p>
@@ -177,7 +191,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
         />
         <div className="indicators-screen__body">
           {activePage === 'OVERVIEW' && openTile === null && (
-            <Dashboard views={displayViews} history={history} onOpen={setOpenTile} />
+            <Dashboard views={displayViews} history={history} onOpen={setOpenTile} loadPotential={props.loadPotential} />
           )}
           {activePage === 'OVERVIEW' && openTile !== null && (
             <DashboardDetail
@@ -191,6 +205,7 @@ export function IndicatorsScreen(props: IndicatorsScreenProps): JSX.Element {
           )}
           {activePage === 'SITUATION' && <SituationPage projection={stableProjection} views={displayViews} />}
           {activePage === 'TASKS' && <TasksPage projection={stableProjection} />}
+          {activePage === 'INTENT' && intent && <IntentPage assessment={intent} />}
         </div>
       </StageScaler>
     </section>

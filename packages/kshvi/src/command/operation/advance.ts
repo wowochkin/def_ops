@@ -1,6 +1,7 @@
 import type { AgentSideMemory } from '../agents/types';
 import { applyDecisionCommand } from '../decisions/apply-command';
 import type { DecisionActor, DecisionCommand } from '../decisions/types';
+import type { StrikePlan } from '../planning/types';
 import { OPERATION_SYSTEMS } from './systems';
 import { createRng, replayRng } from './rng';
 import type {
@@ -167,13 +168,24 @@ function applyAgentIntentFact(state: OperationState, fact: OperationFact): Opera
   const sideId = fact.sideId;
   if (!sideId) return state;
   const memoryAfter = fact.payload.memoryAfter;
-  const withAgents =
+  const planAfter = fact.payload.planAfter;
+  const withMemory =
     memoryAfter && typeof memoryAfter === 'object'
       ? { ...state, agents: { ...state.agents, [sideId]: memoryAfter as AgentSideMemory } }
       : state;
+  const withAgents =
+    planAfter && typeof planAfter === 'object' ? { ...withMemory, strikePlan: planAfter as StrikePlan } : withMemory;
   const last = withAgents.journal[withAgents.journal.length - 1];
   if (last !== undefined && factKey(last) === factKey(fact)) return withAgents;
   return { ...withAgents, journal: [...withAgents.journal, fact] };
+}
+
+function applyPlanAcceptedFact(state: OperationState, fact: OperationFact): OperationState {
+  const sideRoles = fact.payload.sideRoles as OperationState['sideRoles'];
+  const strikePlan = fact.payload.strikePlan as StrikePlan;
+  const last = state.journal[state.journal.length - 1];
+  const journal = last !== undefined && factKey(last) === factKey(fact) ? state.journal : [...state.journal, fact];
+  return { ...state, sideRoles, strikePlan, journal };
 }
 
 function applyStoppedFact(state: OperationState, fact: OperationFact): OperationState {
@@ -199,6 +211,7 @@ export const OPERATION_FACT_APPLIERS: Record<string, FactApplier> = {
   'area.bounds': applyDecisionCommandFact,
   'area.assigned': applyDecisionCommandFact,
   'agent.intent': applyAgentIntentFact,
+  'plan.accepted': applyPlanAcceptedFact,
 };
 
 export function replayOperation(

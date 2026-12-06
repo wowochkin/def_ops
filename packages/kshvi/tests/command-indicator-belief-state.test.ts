@@ -137,5 +137,35 @@ describe('состояние по сведениям стороны', () => {
     expect(belief.knowledge.blue?.some(contact => contact.id === 'c-false' || contact.isFalse)).toBe(false);
     expect(belief.knowledge.blue?.some(contact => contact.id === 'c-true')).toBe(true);
     expect(belief.reports.blue?.every(report => !Object.hasOwn(report, 'isFalse'))).toBe(true);
+    // Заместители противника — по всем контактам стороны: ложный сторона от настоящего не отличает.
+    expect(belief.units.ghost).toMatchObject({ sideId: 'red', echelon: 'BRIGADE', service: 'GROUND' });
+    expect(belief.units.r1).toMatchObject({ sideId: 'red', echelon: 'BRIGADE' });
+  });
+
+  it('ложный контакт РЭБ-двоения своей части не подменяет её заместителем противника', () => {
+    const base = mwOperation([
+      mwUnit({ id: 'b1', sideId: 'blue' }),
+      mwUnit({ id: 'r1', sideId: 'red' }),
+    ]);
+    const state = {
+      ...base,
+      knowledge: {
+        blue: [
+          {
+            id: 'c-ghost-own',
+            observerSideId: 'blue',
+            unitId: 'b1',
+            position: [30, 50] as const,
+            observedAt: base.clock.now,
+            confidence: 0.5,
+            source: 'REPORT' as const,
+            isFalse: true,
+          },
+        ],
+      },
+    };
+    const belief = buildSideBeliefState(state, 'blue', 0);
+    expect(belief.units.b1).toMatchObject({ sideId: 'blue' });
+    expect(belief.units.b1?.echelon).toBe(state.units.b1!.echelon);
   });
 });

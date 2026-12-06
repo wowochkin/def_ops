@@ -13,7 +13,8 @@ export type CommandIndicatorGroup =
   | 'Морально-психологическое состояние'
   | 'Противник по своим сведениям'
   | 'Погода и местность'
-  | 'Нагрузка штаба';
+  | 'Нагрузка штаба'
+  | 'Боевой потенциал';
 
 export type CommandIndicator = Readonly<{
   id: string;
@@ -39,6 +40,7 @@ export const COMMAND_INDICATORS: readonly CommandIndicator[] = [
   { id: 'fires.mlrs_salvos', group: 'Огонь', title: 'Залпы РСЗО', unit: 'залп' },
   { id: 'nodes-lost', group: 'Огонь', title: 'Потеряно узлов', unit: 'ед.' },
   { id: 'counter-battery-hits', group: 'Огонь', title: 'Ответный огонь по своим батареям', unit: 'ед.' },
+  { id: 'fires.suppressed-units', group: 'Огонь', title: 'Подавленные свои части', unit: 'ед.' },
   { id: 'missiles-left', group: 'Огонь', title: 'Ракетный запас', unit: 'ед.' },
   { id: 'supply.fuel_km', group: 'ГСМ и подвоз', title: 'Запас хода по ГСМ', unit: 'км' },
   { id: 'supply.fuelMinKm', group: 'ГСМ и подвоз', title: 'Минимальный запас хода по ГСМ', unit: 'км' },
@@ -81,6 +83,7 @@ export const COMMAND_INDICATORS: readonly CommandIndicator[] = [
   { id: 'engineering.obstacles', group: 'Инженерия', title: 'Заграждения на линии', unit: 'ед.' },
   { id: 'engineering.roads_km', group: 'Инженерия', title: 'Подготовленные маршруты', unit: 'км' },
   { id: 'engineering.fortifications', group: 'Инженерия', title: 'Укреплённые позиции', unit: 'ед.' },
+  { id: 'engineering.positions-lost', group: 'Инженерия', title: 'Потерянные позиции', unit: 'ед.' },
   { id: 'mines-known', group: 'Инженерия', title: 'Известные минные поля', unit: 'ед.' },
   { id: 'mines-suspected', group: 'Инженерия', title: 'Предполагаемые минные поля', unit: 'ед.' },
   { id: 'mines-vehicle-losses', group: 'Инженерия', title: 'Потери техники на минах', unit: 'ед.' },
@@ -110,4 +113,6 @@ export const COMMAND_INDICATORS: readonly CommandIndicator[] = [
   { id: 'staff.decisions_pending', group: 'Нагрузка штаба', title: 'Решения в очереди', unit: 'ед.' },
   { id: 'staff.tasks_active', group: 'Нагрузка штаба', title: 'Поручения штаба в работе', unit: 'ед.' },
   { id: 'staff.briefings', group: 'Нагрузка штаба', title: 'Запланированные доклады', unit: 'ед.' },
+  { id: 'potential.total', group: 'Боевой потенциал', title: 'Боевой потенциал стороны', unit: 'усл. ед.' },
+  { id: 'potential.share', group: 'Боевой потенциал', title: 'Сохранённый боевой потенциал', unit: '%' },
 ];

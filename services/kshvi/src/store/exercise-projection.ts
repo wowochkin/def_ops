@@ -1,4 +1,5 @@
 import type { JsonValue } from '@def-ops/kshvi';
+import { validateCommandScenario } from '@def-ops/kshvi/command';
 import type { ParticipantContext } from '../auth/authorize';
 import type { ExerciseActor, ExerciseCard, ExercisePayloadAccess, ExerciseRevision } from './exercise-store';
 
@@ -24,6 +25,33 @@ function participantAssignment(value: JsonValue, sideId: string): Assignment | n
   return assignment;
 }
 
+/**
+ * Краткая сводка командного режима для участника: режимы и стороны (название, цвет, можно ли играть) — чтобы командующий
+ * видел запечатанные сценарии и выбирал сторону, не получая содержимого подготовки.
+ */
+function commandSummary(payload: { [key: string]: JsonValue }): JsonValue | null {
+  const preparation = payload.preparation;
+  if (!preparation || typeof preparation !== 'object' || Array.isArray(preparation) || !preparation.command) return null;
+  try {
+    const command = validateCommandScenario(preparation.command);
+    const named = Array.isArray(preparation.sides) ? preparation.sides : [];
+    const info = (sideId: string) => named.find((item): item is { [key: string]: JsonValue } => !!item && typeof item === 'object' && !Array.isArray(item) && item.id === sideId);
+    return {
+      modes: [...command.modes],
+      sides: command.sides.map(side => {
+        const item = info(side.sideId);
+        return {
+          sideId: side.sideId, playable: side.playable,
+          title: typeof item?.name === 'string' ? item.name : side.sideId,
+          color: item?.color === 'blue' || item?.color === 'red' ? item.color : null,
+        };
+      }),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Белый список участниковой проекции: отсутствующая сторона никогда не означает доступ к истине. */
 export function projectExercisePayload(payload: JsonValue, sideId: string | null): JsonValue {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
@@ -37,6 +65,8 @@ export function projectExercisePayload(payload: JsonValue, sideId: string | null
   output.operationalAssignments = sideId
     ? assignments.map(value => participantAssignment(value, sideId)).filter((value): value is Assignment => value !== null)
     : [];
+  const summary = commandSummary(payload);
+  if (summary) output.commandSummary = summary;
   return output;
 }
 

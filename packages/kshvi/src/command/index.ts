@@ -216,6 +216,7 @@ export {
 } from './showcase';
 export { validateCommandScenario } from '../scenario/preparation-draft';
 export {
+  agentCycleDue,
   agentSides,
   ensureSideAgents,
   permissiveBounds,
@@ -250,6 +251,14 @@ export {
   nextAgentCycleAt,
   planAgentCycle,
   applyAgentPlan,
+  planStrikeCycle,
+  type StrikeCycle,
+  type StrikeCycleOptions,
+  isDefendingSide,
+  assessThreats,
+  chooseMainEffort,
+  type DirectionThreat,
+  type MainEffortDecision,
   revealIntents,
   intentReasonsOf,
   type AgentCyclePlan,
@@ -280,6 +289,7 @@ export {
   OPERATION_SYSTEMS,
   advanceOperation,
   movementSpeedKmh,
+  contactSpeedFactor,
   commsDeliveryDelayMinutes,
   replayOperation,
   stopOperation,
@@ -287,6 +297,9 @@ export {
   subtreeStrength,
   upsertContact,
 } from './operation';
+export * from './potential';
+export * from './defense';
+export * from './planning';
 export type { ModernWarState } from './modern-war/types';
 export type { SideProjection } from './operation';
 export type {
@@ -415,6 +428,7 @@ export {
   sectionUrgency,
   deliveryDelayMinutes,
   executeNotBefore,
+  expectedLeadMinutes,
   unitDeliveryDelayMinutes,
   DECISION_EXECUTION_SYSTEM,
   isIrreversible,

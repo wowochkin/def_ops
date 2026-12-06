@@ -74,23 +74,24 @@ export function buildEngineProjection(
     };
   });
 
-  const ownForces = view.ownUnits.map(unit => {
+  const ownForces = view.ownUnits.flatMap(unit => {
     let ready = 0;
     let total = 0;
     for (const bucket of Object.values(unit.equipment)) {
       ready += bucket.ready;
       total += bucket.ready + bucket.damaged + bucket.destroyed;
     }
-    return {
+    if (total === 0) return [];
+    return [{
       id: unit.id,
       hqId: unit.parentId ?? unit.id,
       mps:
         unit.morale === null
           ? { confidence: null, stress: null }
           : { confidence: unit.morale / 100, stress: 1 - unit.morale / 100 },
-      operationalEquipment: total === 0 ? null : ready,
-      totalEquipment: total === 0 ? null : total,
-    };
+      operationalEquipment: Math.round(ready),
+      totalEquipment: Math.round(total),
+    }];
   });
 
   const fuelSamples = view.ownUnits.map(unit => unit.stocks.fuelKm);

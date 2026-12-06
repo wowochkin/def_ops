@@ -4,7 +4,8 @@
  * В настольном приложении — события Tauri `command://bus`, в браузере разработки — `BroadcastChannel('def_ops.command')`.
  * Своё сообщение отправитель не получает.
  */
-import type { DecisionGeometry } from '@def-ops/kshvi/command';
+import type { DecisionGeometry, StrikeArrow } from '@def-ops/kshvi/command';
+import type { StrikeStateMsg } from '../strike/strike-sync';
 import type { CommandRoomContext, ProjectionLink, RoomArea, RoomAreaAssignment, ScreenNumber } from './room-types';
 
 export type CommandBusMsg =
@@ -21,7 +22,13 @@ export type CommandBusMsg =
   | { type: 'assignment'; assignment: RoomAreaAssignment }
   | { type: 'cancelPick'; requestId: string }
   | { type: 'pickCancelled'; requestId: string }
-  | { type: 'debriefCursor'; seq: number };
+  | { type: 'debriefCursor'; seq: number }
+  | { type: 'strikeHello'; screen: ScreenNumber }
+  | StrikeStateMsg
+  | { type: 'strikeDraw'; arrows: readonly StrikeArrow[] }
+  | { type: 'strikeSelect'; arrowId: string | null }
+  | { type: 'strikeBreakdown'; arrowId: string; open: boolean; rowId?: string }
+  | { type: 'strikeAccept'; arrowId: string };
 
 export interface CommandBus {
   send(m: CommandBusMsg): void;

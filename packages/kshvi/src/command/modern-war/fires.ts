@@ -1,5 +1,7 @@
 import { distanceKm } from '../operation/geo';
 import type { CommandUnit, LonLat, OperationState, StepContext } from '../operation/types';
+import { DEFENSE } from '../defense/coefficients';
+import { applySuppression } from '../defense/suppression';
 import { MODERN_WAR } from './coefficients';
 import { damageUnit, emitPhenomenon } from './phenomenon';
 import { markOrderFired, type ModernOrder } from './orders';
@@ -101,8 +103,9 @@ function appendFireLaunch(
   return { ...state, sky: { ...state.sky, launches: [...(state.sky.launches ?? []), sig] } };
 }
 
-function artilleryTargets(state: OperationState, firingSideId: string, from: LonLat, point: LonLat, reachKm: number): CommandUnit[] {
-  const radius = MODERN_WAR.fires.targetRadiusKm;
+function artilleryTargets(
+  state: OperationState, firingSideId: string, from: LonLat, point: LonLat, reachKm: number, radius: number,
+): CommandUnit[] {
   return Object.values(state.units)
     .filter(unit => {
       if (unit.sideId === firingSideId || unit.personnel.strength <= 0) return false;
@@ -122,19 +125,42 @@ export function executeArtilleryFireOrder(state: OperationState, ctx: StepContex
   const reachKm = mlrs ? MODERN_WAR.fires.mlrsReachKm : MODERN_WAR.fires.artilleryReachKm;
   const launchKind: LaunchKind = mlrs ? 'MLRS' : 'ARTILLERY';
 
-  const shooterId = order.unitIds.find(id => state.units[id]?.service === 'ARTILLERY');
+  const shooterId = order.unitIds.find(id => {
+    const unit = state.units[id];
+    return (
+      unit?.service === 'ARTILLERY' &&
+      unit.personnel.strength > 0 &&
+      (unit.stocks.ammoSalvos ?? 0) > 0 &&
+      distanceKm(unit.position, order.point!) <= reachKm
+    );
+  });
   if (!shooterId) return state;
-  const shooter = state.units[shooterId];
-  if (!shooter || shooter.personnel.strength <= 0) return state;
-  const stock = shooter.stocks.ammoSalvos;
-  if (stock === null) return state;
-  if (stock <= 0) return state;
+  const shooter = state.units[shooterId]!;
+  const stock = shooter.stocks.ammoSalvos!;
 
   const side = state.modernWar!.sides[order.sideId];
   if (!side || side.pools[poolKey].ready <= 0) return state;
 
-  const targets = artilleryTargets(state, order.sideId, shooter.position, order.point, reachKm);
-  if (targets.length === 0) return state;
+  // По району цели ищутся во всём районе; приказ по точке и малый район — в targetRadiusKm.
+  const areaKm = order.areaRadiusKm ?? 0;
+  const targets = artilleryTargets(
+    state, order.sideId, shooter.position, order.point, reachKm, Math.max(MODERN_WAR.fires.targetRadiusKm, areaKm),
+  );
+  if (targets.length === 0) {
+    return ensureModernWar(
+      emitPhenomenon(markOrderFired(state, order.decisionId), ctx, {
+        id: `artillery-empty:${order.decisionId}`,
+        kind: 'FIRE_NO_TARGET',
+        at: state.clock.now,
+        sideIds: [order.sideId],
+        title: 'Огонь по пустому району',
+        affectedUnitIds: [],
+        indicatorIds: [],
+        effects: [],
+        details: { decisionId: order.decisionId },
+      }),
+    );
+  }
 
   const equipShare =
     MODERN_WAR.fires.salvoEquipmentShare * (mlrs ? MODERN_WAR.fires.mlrsFactor : 1);
@@ -154,6 +180,12 @@ export function executeArtilleryFireOrder(state: OperationState, ctx: StepContex
     working = { ...working, units: { ...working.units, [unit.id]: unit } };
     affectedUnitIds.push(unit.id);
   }
+  working = applySuppression(working, {
+    center: order.point,
+    radiusKm: Math.max(DEFENSE.suppression.radiusKm, areaKm),
+    amount: DEFENSE.suppression.artilleryPerSalvo * (mlrs ? DEFENSE.suppression.mlrsFactor : 1),
+    targetSideId: targets[0]!.sideId,
+  });
 
   return ensureModernWar(
     emitPhenomenon(working, ctx, {

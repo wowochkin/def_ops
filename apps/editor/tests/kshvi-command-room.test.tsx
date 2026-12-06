@@ -543,3 +543,45 @@ it('пауза и темп идущей операции уходят на се�
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Проиграть интервал' })); });
   expect(setCommandPace).toHaveBeenLastCalledWith('e1', session.id, expect.objectContaining({ playMinutes: 360, tempo: 1800 }));
 });
+
+function planningRecord(phase: string, dayIndex: number) {
+  return { record: { sessionId: session.id, exerciseId: 'e1', sideId: 'blue', phase, dayIndex, arrows: [], results: null, acceptedArrowId: null } } as never;
+}
+
+it('пауза в конце суток: плашка возврата в планирование и колбэк', async () => {
+  const planningGet = vi.fn(async () => planningRecord('PLANNING', 2));
+  const onReturnToPlanning = vi.fn();
+  const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: true }), planningGet };
+  render(<CommandRoom {...roomProps({ client, onReturnToPlanning })} />);
+  await flush();
+  await flush();
+  expect(planningGet).toHaveBeenCalledWith('e1', session.id);
+  expect(screen.getByText('Сутки завершены — планирование задачи на 2-е сутки')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Перейти к планированию' }));
+  expect(onReturnToPlanning).toHaveBeenCalledWith({ exerciseId: 'e1', sessionId: session.id });
+});
+
+it('пауза без планирования у сеанса (404): плашки нет', async () => {
+  const planningGet = vi.fn(async () => { throw new KshviHttpError(404, 'нет'); });
+  const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: true }), planningGet };
+  render(<CommandRoom {...roomProps({ client, onReturnToPlanning: vi.fn() })} />);
+  await flush();
+  await flush();
+  expect(planningGet).toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Перейти к планированию' })).toBeNull();
+});
+
+it('плашка конца суток появляется опросом, пока часы на паузе', async () => {
+  vi.useFakeTimers();
+  try {
+    const planningGet = vi.fn()
+      .mockResolvedValueOnce(planningRecord('CONDUCT', 1))
+      .mockResolvedValue(planningRecord('PLANNING', 2));
+    const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: true }), planningGet };
+    render(<CommandRoom {...roomProps({ client, onReturnToPlanning: vi.fn() })} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.queryByRole('button', { name: 'Перейти к планированию' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(screen.getByRole('button', { name: 'Перейти к планированию' })).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});

@@ -14,6 +14,7 @@ export type CommandWindowRef = Readonly<{
   exerciseId: string;
   sessionId: string;
   sideId: string;
+  mode?: 'command' | 'strike';
 }>;
 export type CommandRoomContext = Readonly<{ csrfToken: string; assignment: RoomAreaAssignment }>;
 export type ProjectionLink = 'CONNECTING' | 'LIVE' | 'RECONNECTING' | 'DENIED' | 'COMPLETED';

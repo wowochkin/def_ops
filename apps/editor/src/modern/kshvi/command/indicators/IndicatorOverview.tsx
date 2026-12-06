@@ -23,6 +23,7 @@ export const GROUP_COLORS: Readonly<Record<CommandIndicatorGroup, string>> = {
   'Противник по своим сведениям': overview[12]!,
   'Погода и местность': overview[13]!,
   'Нагрузка штаба': overview[14]!,
+  'Боевой потенциал': overview[15]!,
 };
 
 const CATALOG_ORDER = COMMAND_INDICATORS.map(item => item.id);

@@ -156,6 +156,22 @@ describe('опоздание наблюдения', () => {
     expect(areaPosition(again.reports.blue![0]!)).toEqual(areaPosition(other.reports.blue![0]!));
   });
 
+  it('смена огневых позиций противник видит как выдвижение, огонь артиллерии — как огневое воздействие', () => {
+    // Характер иногда остаётся неопределённым (по уверенности наблюдения): берём несколько решений и смотрим определённые.
+    const charactersOf = (actionTypeId: string): ReadonlySet<string> => {
+      const found = new Set<string>();
+      for (let i = 0; i < 12; i += 1) {
+        const delivered = deliver(withSky(agentOperation({ mode: 'TEAM_VS_TEAM' }), 'SATURATED', goal), redDecision({ id: `d-char-${actionTypeId}-${i}`, actionTypeId }));
+        const report = projectSide(advanceOperation(delivered, plusMinutes(AT, 10), 10), 'blue').reports.find(r => r.kind === 'enemy.activity')!;
+        found.add(String(report.facts.find(f => f.label === 'Характер действий')!.value));
+      }
+      found.delete('Неопределённо');
+      return found;
+    };
+    expect([...charactersOf('artillery-reposition')]).toEqual(['Выдвижение']);
+    expect([...charactersOf('artillery-fire-area')]).toEqual(['Огневое воздействие']);
+  }, 30_000);
+
   it('режим против компьютера: то же правило для донесений агенту (его проекция отстаёт так же)', () => {
     const t0 = withSky(agentOperation({ mode: 'TEAM_VS_COMPUTER', playerSideId: 'blue' }), 'SATURATED', goal);
     const s0 = deliver(t0, redDecision());

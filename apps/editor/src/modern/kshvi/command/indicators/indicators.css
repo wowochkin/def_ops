@@ -513,7 +513,7 @@
     box-shadow: 0 0 0 3px var(--cmd-plan-broken);
   }
 }
-/* Сводка: 12 плиток */
+/* Сводка: 12 плиток в четыре столбца; с плиткой потенциала — пять столбцов, она занимает первый на все три ряда */
 .ind-dash {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -523,6 +523,16 @@
   padding: 16px 24px 20px;
   box-sizing: border-box;
 }
+
+.ind-dash[data-with-potential] { grid-template-columns: repeat(5, 1fr); }
+.ind-dash[data-with-potential] > .ind-potential { grid-column: 1; grid-row: 1 / span 3; }
+
+.ind-potential__bar { height: 8px; border-radius: 4px; background: var(--cmd-line); overflow: hidden; }
+.ind-potential__bar i { display: block; height: 100%; background: #4f8fe8; }
+.ind-potential__bar i[data-side='enemy'] { background: #d9534f; }
+.ind-potential__note { opacity: 0.7; font-size: 0.85em; }
+.ind-potential__groups { display: flex; gap: 6px; margin: 8px 0; }
+.ind-potential__enemy h3 { margin: 12px 0 4px; }
 
 .ind-dash-tile {
   position: relative;
@@ -891,3 +901,17 @@
   border-radius: 10px;
   background: var(--cmd-surface-deep);
 }
+
+.ind-intent { display: grid; gap: 16px; padding: 12px 0; }
+.ind-intent__block { padding: 12px 16px; border: 1px solid var(--cmd-chart-axis); border-radius: 6px; }
+.ind-intent__block h2 { margin: 0 0 8px; font-size: 1rem; }
+.ind-intent__lead { font-weight: 600; }
+.ind-intent__groups { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 0; }
+.ind-intent__groups dt { color: var(--cmd-status-unknown); }
+.ind-intent__groups dd { margin: 0; }
+.ind-intent__notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ind-intent__mark { font-weight: 700; margin-right: 4px; }
+.ind-intent__notes [data-tone='good'] .ind-intent__mark { color: var(--cmd-status-ok); }
+.ind-intent__notes [data-tone='warn'] .ind-intent__mark { color: var(--cmd-status-warn); }
+.ind-intent__notes [data-tone='bad'] .ind-intent__mark { color: var(--cmd-plan-broken); }
+.ind-intent__at { color: var(--cmd-status-unknown); font-size: 0.85em; }
