@@ -227,6 +227,21 @@ describe('карта нанесения: экран 2', () => {
     expect(progress.features[1]!.properties!.caption).toContain('40 %');
   });
 
+  it('расчёт: по каждой стрелке ползут призраки своих частей и противника, вне расчёта их нет', async () => {
+    const frame = (arrowId: string) => ({
+      arrowId, modelAt: '2026-12-05T09:30:00Z', fraction: 0.4, phase: null, note: null,
+      positions: { u1: [30.5, 50.5] as [number, number] }, seen: { e1: [31, 51] as [number, number], e2: [31.1, 51] as [number, number] },
+    });
+    const { update } = mount(stateOf({ stage: 'COMPUTING', progress: { a1: frame('a1'), a2: frame('a2') } }));
+    await screen.findByTestId('strike-map-ready');
+    const ghosts = lastData('ghosts').features.map(f => f.properties!);
+    expect(ghosts).toHaveLength(6);
+    expect(ghosts.filter(g => g.side === 'enemy' && g.color === COMMAND_NEUTRAL.mapSideRed).length).toBeGreaterThan(0);
+    expect(new Set(ghosts.map(g => g.arrowId))).toEqual(new Set(['a1', 'a2']));
+    update(stateOf({ stage: 'DRAW' }));
+    await waitFor(() => expect(lastData('ghosts').features).toEqual([]));
+  });
+
   it('результаты выбранного варианта: рубеж, полоса огня, усилия обороны цветом противника, потенциалы', async () => {
     mount(stateOf({ stage: 'RESULTS' }, [result, { arrowId: 'a2', failed: 'нет сил' }]));
     await screen.findByTestId('strike-map-ready');

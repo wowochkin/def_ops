@@ -18,8 +18,10 @@ export type VariantProgress = Readonly<{
   fraction: number;
   phase: StrikePlan['phase'] | null;
   note: string | null;
-  /** Где части сейчас: свои живые и противник по сведениям своей стороны, unitId → [долгота, широта]. */
+  /** Где свои живые части сейчас, unitId → [долгота, широта]. */
   positions?: Readonly<Record<string, readonly [number, number]>>;
+  /** Где противник по последним сведениям своей стороны. */
+  seen?: Readonly<Record<string, readonly [number, number]>>;
 }>;
 
 export type TimelineRow = Readonly<{ at: string; text: string }>;
@@ -125,7 +127,7 @@ class TimelineCollector {
   }
 }
 
-function progressPositions(state: OperationState, sideId: string): Record<string, readonly [number, number]> {
+function progressPositions(state: OperationState, sideId: string): Readonly<{ positions: Record<string, readonly [number, number]>; seen: Record<string, readonly [number, number]> }> {
   const positions: Record<string, readonly [number, number]> = {};
   for (const unit of Object.values(state.units)) {
     if (unit.sideId === sideId && unit.personnel.strength > 0) positions[unit.id] = [unit.position[0], unit.position[1]];
@@ -135,8 +137,9 @@ function progressPositions(state: OperationState, sideId: string): Record<string
     const prev = latest.get(contact.unitId);
     if (!prev || contact.observedAt > prev.at) latest.set(contact.unitId, { at: contact.observedAt, position: contact.position });
   }
-  for (const [id, { position }] of latest) positions[id] = [position[0], position[1]];
-  return positions;
+  const seen: Record<string, readonly [number, number]> = {};
+  for (const [id, { position }] of latest) seen[id] = [position[0], position[1]];
+  return { positions, seen };
 }
 
 /**
@@ -203,7 +206,7 @@ export async function runVariant(
       fraction: Math.min(1, (Date.parse(state.clock.now) - startMs) / Math.max(1, untilMs - startMs)),
       phase: state.strikePlan?.phase ?? null,
       note,
-      positions: progressPositions(state, sideId),
+      ...progressPositions(state, sideId),
     });
   }
 

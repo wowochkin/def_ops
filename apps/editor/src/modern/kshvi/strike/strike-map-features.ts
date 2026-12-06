@@ -235,6 +235,26 @@ export function buildProgressFeatures(input: Readonly<{
   return fc(features);
 }
 
+/** Призраки хода расчёта: по каждой стрелке — свои части и противник по сведениям там, где они сейчас в модели. */
+export function buildGhostFeatures(input: Readonly<{
+  arrows: readonly StrikeArrow[];
+  progress: Readonly<Record<string, VariantProgress>>;
+  own: string;
+  enemy: string;
+}>): Fc {
+  const features: Feature[] = [];
+  for (const arrow of input.arrows) {
+    const progress = input.progress[arrow.id];
+    if (!progress) continue;
+    for (const [side, color, at] of [['own', input.own, progress.positions], ['enemy', input.enemy, progress.seen]] as const) {
+      for (const [unitId, position] of Object.entries(at ?? {})) {
+        features.push(point([position[0], position[1]], { kind: 'ghost', arrowId: arrow.id, unitId, side, color }));
+      }
+    }
+  }
+  return fc(features);
+}
+
 function localKm(at: LonLat, origin: LonLat): readonly [number, number] {
   return [(at[0] - origin[0]) * Math.cos(origin[1] * Math.PI / 180) * KM_PER_DEG, (at[1] - origin[1]) * KM_PER_DEG];
 }

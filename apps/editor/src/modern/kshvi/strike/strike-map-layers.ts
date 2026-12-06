@@ -2,9 +2,9 @@ import type { ExpressionSpecification, GeoJSONSource, LayerSpecification, Map as
 import { COMMAND_NEUTRAL } from '../command/palette';
 
 /** Свои слои карты планирования удара: слои командной комнаты не затрагиваются. */
-export type StrikeSourceId = 'units' | 'contacts' | 'arrows' | 'formation' | 'progress' | 'strip' | 'results' | 'day' | 'pick';
+export type StrikeSourceId = 'units' | 'contacts' | 'arrows' | 'formation' | 'progress' | 'strip' | 'results' | 'day' | 'ghosts' | 'pick';
 
-export const STRIKE_SOURCE_IDS: readonly StrikeSourceId[] = ['units', 'contacts', 'arrows', 'formation', 'progress', 'strip', 'results', 'day', 'pick'];
+export const STRIKE_SOURCE_IDS: readonly StrikeSourceId[] = ['units', 'contacts', 'arrows', 'formation', 'progress', 'strip', 'results', 'day', 'ghosts', 'pick'];
 export const STRIKE_ARROW_LAYERS = ['kshvi-strike-arrows-selected', 'kshvi-strike-arrows-other', 'kshvi-strike-badges'] as const;
 export const STRIKE_HEAD_IMAGE = 'kshvi-strike-head';
 const HEAD_PX = 32;
@@ -72,6 +72,11 @@ export function strikeLayerSpecs(font: string[] | null): readonly LayerSpecifica
     { id: 'kshvi-strike-units-icons', type: 'symbol', source: src('units'), filter: ['all', isPoint, ['has', 'image']],
       layout: { 'icon-image': ['get', 'image'], 'icon-size': UNIT_ICON_SIZE, 'icon-allow-overlap': true },
       paint: { 'icon-opacity': brightOr(MUTED_OPACITY) } },
+    { id: 'kshvi-strike-ghosts', type: 'circle', source: src('ghosts'),
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3, 9, 5, 12, 8], 'circle-color': ['get', 'color'],
+        'circle-opacity': 0.45, 'circle-stroke-width': 1.5, 'circle-stroke-color': n.white, 'circle-stroke-opacity': 0.6,
+      } },
     { id: 'kshvi-strike-arrows-other-casing', type: 'line', source: src('arrows'),
       filter: ['all', kindIs('arrow'), ['==', ['get', 'selected'], false]],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },

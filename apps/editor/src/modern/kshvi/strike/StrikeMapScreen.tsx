@@ -16,7 +16,7 @@ import type { KshviClient } from '../kshvi-api';
 import { installStrikeLayers, STRIKE_ARROW_LAYERS, type SheetMode, type StrikeLayerHandle } from './strike-map-layers';
 import {
   appendArrow, arrowNumber, buildAchievedFeatures, buildArrowFeatures, buildDayLineFeatures, buildFireStripFeatures,
-  buildFormationFeatures, buildMainEffortFeatures, buildPotentialCard, buildProgressFeatures, completedResults,
+  buildFormationFeatures, buildGhostFeatures, buildMainEffortFeatures, buildPotentialCard, buildProgressFeatures, completedResults,
   formationUnitIds, removeArrow, STRIKE_MAP_HEADER, strikeFitPoints, strikeSideColors, variantLabel,
 } from './strike-map-features';
 import type { StrikeState } from './strike-sync';
@@ -52,20 +52,7 @@ export function StrikeMapScreen(props: Readonly<{
     [props.feed, client, windowRef.exerciseId, windowRef.sessionId, windowRef.sideId],
   );
   const { projection: sideProjection } = useSideProjection(windowRef.sessionId, windowRef.sideId, feedDeps);
-  // Во время расчёта части идут по ходу модели: показан вариант, выбранный на карте, иначе первый из считающихся.
-  const watched = useMemo(() => {
-    if (state.stage !== 'COMPUTING') return null;
-    const chosen = state.selectedArrowId ? state.progress[state.selectedArrowId]?.positions : undefined;
-    return chosen ?? Object.values(state.progress).find(p => p.positions)?.positions ?? null;
-  }, [state.stage, state.selectedArrowId, state.progress]);
-  const projection = useMemo(() => {
-    if (!sideProjection || !watched) return sideProjection;
-    return {
-      ...sideProjection,
-      ownUnits: sideProjection.ownUnits.map(unit => (watched[unit.id] ? { ...unit, position: watched[unit.id]! } : unit)),
-      contacts: sideProjection.contacts.map(contact => (watched[contact.unitId] ? { ...contact, position: watched[contact.unitId]! } : contact)),
-    };
-  }, [sideProjection, watched]);
+  const projection = sideProjection;
   const environment = projection?.environment ?? undefined;
   const snapshotState = useEnvironmentSnapshot(client, environment);
   const fullSheet = useCommandSheet(
@@ -268,6 +255,10 @@ export function StrikeMapScreen(props: Readonly<{
           ...buildMainEffortFeatures({ result, color: colors.enemy }).features,
         ],
       }
+      : NO_FEATURES);
+    // Во время расчёта по каждой стрелке ползут призраки своих частей и противника по сведениям.
+    handle.setData('ghosts', state.stage === 'COMPUTING'
+      ? buildGhostFeatures({ arrows, progress: state.progress, own: colors.own, enemy: colors.enemy })
       : NO_FEATURES);
     handle.raise();
   }, [handle, state, arrows, selectedId, selectedArrow, colors, timeZone]);
