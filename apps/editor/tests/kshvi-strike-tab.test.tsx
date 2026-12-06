@@ -274,6 +274,20 @@ it('при открытых окнах встроенные панели 2 и 3 
   expect(screen.queryByRole('button', { name: '3' })).toBeNull();
 });
 
+it('«На весь экран» разворачивает раздел, «Свернуть» и Esc возвращают', async () => {
+  setup({});
+  await openPlanning();
+  const section = () => screen.getByLabelText('Планирование удара');
+  expect(section().className).not.toContain('strike-tab--expanded');
+  fireEvent.click(screen.getByRole('button', { name: 'На весь экран' }));
+  expect(section().className).toContain('strike-tab--expanded');
+  fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+  expect(section().className).not.toContain('strike-tab--expanded');
+  fireEvent.click(screen.getByRole('button', { name: 'На весь экран' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(section().className).not.toContain('strike-tab--expanded');
+});
+
 it('вкладка по полномочиям: нужны и проведение, и решения командующего', () => {
   expect(canPlanStrike(['exercise:conduct', 'command:decide'])).toBe(true);
   expect(canPlanStrike(['exercise:conduct', 'TRUTH_READ'])).toBe(false);

@@ -355,6 +355,31 @@ function StrikeWorkspace(props: Readonly<{
     }
   }
 
+  // Во весь экран: страница закрывает окно приложения целиком; в браузере — ещё и настоящий полноэкранный режим.
+  // В приложении (WKWebView) полный экран страницы уводит окно на другой рабочий стол, поэтому там — только перекрытие окна.
+  const rootRef = useRef<HTMLElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const toggleExpanded = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if ('__TAURI_INTERNALS__' in window) return;
+    if (next) void rootRef.current?.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    // Выход из полноэкранного режима клавишей Esc браузера сворачивает и перекрытие.
+    const onChange = () => { if (!document.fullscreenElement) setExpanded(false); };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded]);
+  useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }, []);
+
   const [windowsNotice, setWindowsNotice] = useState<string | null>(null);
   const openScreens = () => {
     setWindowsNotice(null);
@@ -368,7 +393,7 @@ function StrikeWorkspace(props: Readonly<{
   const show = (screen: ScreenNumber) => { setShown(screen); setVisited((all) => new Set([...all, screen])); };
   const refOf = (screen: 2 | 3): CommandWindowRef => ({ screen, exerciseId, sessionId, sideId, mode: 'strike' });
 
-  return <section className="strike-tab strike-tab--open" aria-label="Планирование удара">
+  return <section ref={rootRef} className={`strike-tab strike-tab--open${expanded ? ' strike-tab--expanded' : ''}`} aria-label="Планирование удара">
     <header className="strike-tab__header">
       <h2>Планирование удара · {open.title}</h2>
       {view && view.record.dayIndex > 0 && <span className="strike-tab__day">Сутки {view.record.dayIndex}</span>}
@@ -377,6 +402,7 @@ function StrikeWorkspace(props: Readonly<{
       </nav>
       {stage === 'RESULTS' && !view?.record.acceptedArrowId && <button type="button" onClick={() => setEditing(true)}>Изменить варианты</button>}
       <button type="button" onClick={openScreens} title="Отдельные окна — для трёх мониторов. На одном мониторе экраны переключаются кнопками 1, 2, 3.">Раскрыть экраны 2 и 3</button>
+      <button type="button" aria-pressed={expanded} onClick={toggleExpanded} title="Развернуть планирование на весь экран; Esc — свернуть.">{expanded ? 'Свернуть' : 'На весь экран'}</button>
       <button type="button" onClick={props.onClose}>К выбору сценария</button>
     </header>
     {accept.error && shown !== 3 && <p role="alert" className="strike-tab__error">{accept.error}</p>}

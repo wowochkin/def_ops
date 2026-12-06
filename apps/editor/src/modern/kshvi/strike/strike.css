@@ -119,6 +119,21 @@
   display: flex;
   flex-direction: column;
 }
+/* Во весь экран: раздел перекрывает окно целиком (в браузере — ещё и полноэкранный режим страницы). */
+.modern-kshvi:has(.strike-tab--open) > .strike-tab--expanded,
+.strike-tab--expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: auto;
+  height: auto;
+  padding: 10px 16px 12px;
+  box-sizing: border-box;
+}
+/* Экран 1 рассчитан на узкую панель; на весь экран он крупнее (экраны 2 и 3 уже крупные — их размер не меняется). */
+.strike-tab--expanded > header.strike-tab__header { font-size: 17px; }
+.strike-tab--expanded > header.strike-tab__header h2 { font-size: 26px; }
+.strike-tab--expanded .strike-tab__pane > :not(.strike-window) { zoom: 1.55; }
 .strike-tab--open > * { flex: none; }
 .strike-tab--open > .strike-tab__pane {
   position: relative;
