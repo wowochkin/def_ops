@@ -532,6 +532,20 @@ export function CommandRoom(
               {full ? 'Свернуть' : 'На весь экран'}
             </button>
           </header>
+          {planningDay !== null && props.onReturnToPlanning && (
+            <div className="command-room__planning-return" role="status">
+              <p>Сутки завершены — планирование задачи на {planningDay}-е сутки</p>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onReturnToPlanning?.({ exerciseId: props.exerciseId, sessionId: props.session.id });
+                  void Promise.resolve(windows.closeAll()).catch(() => undefined);
+                }}
+              >
+                Перейти к планированию
+              </button>
+            </div>
+          )}
           {notStarted && (
             <div className="command-room__start" role="status">
               <span>Операция не начата: часы стоят на исходной обстановке.</span>
@@ -630,20 +644,6 @@ export function CommandRoom(
                 void Promise.resolve(windows.closeAll()).then(openScreens);
               }}
             />
-          )}
-          {planningDay !== null && props.onReturnToPlanning && (
-            <div className="command-room__planning-return" role="status">
-              <p>Сутки завершены — планирование задачи на {planningDay}-е сутки</p>
-              <button
-                type="button"
-                onClick={() => {
-                  props.onReturnToPlanning?.({ exerciseId: props.exerciseId, sessionId: props.session.id });
-                  void Promise.resolve(windows.closeAll()).catch(() => undefined);
-                }}
-              >
-                Перейти к планированию
-              </button>
-            </div>
           )}
           {props.children}
         </div>
