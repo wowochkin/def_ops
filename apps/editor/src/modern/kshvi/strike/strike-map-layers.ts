@@ -159,9 +159,9 @@ export type SheetMode = 'full' | 'muted' | 'hidden';
 export type StrikeLayerHandle = Readonly<{
   /**
    * Знаки листа и подписи частей: общая прозрачность, кроме знаков с перечисленными `markerId`;
-   * знаки из `hiddenWhenMutedIds` (стрелки ударов листа) в режиме «приглушены» не показываются совсем.
+   * знаки из `strikeSignIds` (стрелки ударов листа) не показываются совсем — ни приглушёнными, ни яркими.
    */
-  setSheetMode(mode: SheetMode, brightMarkerIds: readonly string[], hiddenWhenMutedIds?: readonly string[]): void;
+  setSheetMode(mode: SheetMode, brightMarkerIds: readonly string[], strikeSignIds?: readonly string[]): void;
   /** Цвета сторон для знаков без образа (запасные кружки). */
   setSideColors(own: string, enemy: string): void;
   setData(id: StrikeSourceId, data: GeoJSON.FeatureCollection): void;
@@ -229,10 +229,10 @@ export function installStrikeLayers(canvas: MapLibreMap, font: string[] | null):
     for (const spec of specs) if (canvas.getLayer(spec.id)) canvas.moveLayer(spec.id);
   };
   const sheetFactor = (): ExpressionSpecification | number => {
-    if (sheet.mode === 'full') return 1;
-    const level = sheet.mode === 'muted' ? MUTED_OPACITY : 0;
+    const level = sheet.mode === 'full' ? 1 : sheet.mode === 'muted' ? MUTED_OPACITY : 0;
     const id: ExpressionSpecification = ['to-string', ['get', 'markerId']];
-    const gone = sheet.mode === 'muted' && sheet.gone.length > 0;
+    // Стрелки ударов листа спорят с вариантами игрока: не показываются ни в приглушённом, ни в ярком режиме.
+    const gone = sheet.mode !== 'hidden' && sheet.gone.length > 0;
     if (sheet.ids.length === 0 && !gone) return level;
     return ['case',
       ...(sheet.ids.length > 0 ? [['in', id, ['literal', [...sheet.ids]]], 1] : []),
@@ -261,10 +261,10 @@ export function installStrikeLayers(canvas: MapLibreMap, font: string[] | null):
   };
   canvas.on('idle', sync);
   return {
-    setSheetMode(mode, ids, hiddenWhenMutedIds = []) {
+    setSheetMode(mode, ids, strikeSignIds = []) {
       sheet.mode = mode;
       sheet.ids = ids;
-      sheet.gone = hiddenWhenMutedIds;
+      sheet.gone = strikeSignIds;
       sync();
     },
     setSideColors(own, enemy) {

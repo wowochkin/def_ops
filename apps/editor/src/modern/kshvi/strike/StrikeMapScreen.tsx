@@ -243,9 +243,10 @@ export function StrikeMapScreen(props: Readonly<{
     const label = (iso: string): string => (timeZone ? formatOperationalStamp(iso, timeZone) : iso.slice(11, 16));
     handle.setData('arrows', buildArrowFeatures({ arrows, selectedArrowId: selectedId, color: colors.own }));
     handle.setData('formation', buildFormationFeatures({ formation }));
-    handle.setData('day', buildDayLineFeatures({
-      line: view?.dayTask.line ?? formation?.dayLine ?? null, label: view?.dayTask.label ?? null,
-    }));
+    // Рубеж появляется после расчёта и только у выбранного варианта: это задача, которую его стрелка пересекает.
+    handle.setData('day', state.stage === 'RESULTS'
+      ? buildDayLineFeatures({ line: formation?.dayLine ?? null, label: formation?.dayTitle ?? null })
+      : NO_FEATURES);
     handle.setData('progress', state.stage === 'COMPUTING'
       ? buildProgressFeatures({ arrows, progress: state.progress, color: colors.own, timeLabel: label })
       : NO_FEATURES);
@@ -291,7 +292,7 @@ export function StrikeMapScreen(props: Readonly<{
     const seen = (projection?.contacts ?? []).map((contact): [number, number] => [contact.position[0], contact.position[1]]);
     const points = strikeFitPoints({
       arrows: view.record.arrows, formation: selectedId ? view.formations[selectedId] ?? null : null,
-      dayLine: view.dayTask.line ?? null, result, fallback: [...own, ...seen],
+      dayLine: state.stage === 'RESULTS' && selectedId ? view.formations[selectedId]?.dayLine ?? null : null, result, fallback: [...own, ...seen],
     });
     if (points.length === 0) return;
     const lons = points.map(p => p[0]);

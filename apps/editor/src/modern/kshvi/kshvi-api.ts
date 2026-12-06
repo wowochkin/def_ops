@@ -304,7 +304,7 @@ export type PlanningView = Readonly<{
 export type PlanningUnitRef = Readonly<{ id: string; name: string; position: LonLat }>;
 export type PlanningFormation = Readonly<{
   strike: readonly PlanningUnitRef[]; echelon: readonly PlanningUnitRef[]; reserve: readonly PlanningUnitRef[];
-  fires: readonly PlanningUnitRef[]; dayLine: readonly LonLat[] | null;
+  fires: readonly PlanningUnitRef[]; dayLine: readonly LonLat[] | null; dayTitle?: string | null;
 }>;
 export type PlanningEvent =
   | Readonly<{ event: 'progress'; data: unknown }>

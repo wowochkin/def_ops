@@ -135,14 +135,14 @@ describe('карта нанесения: экран 2', () => {
     mount(stateOf());
     await screen.findByTestId('strike-map-ready');
     expect(screen.getByTestId('strike-map-header').textContent).toBe(STRIKE_MAP_HEADER);
-    await waitFor(() => expect(kinds(lastData('day'))).toEqual(['day-line', 'day-label']));
+    // Рубеж задачи дня на этапе нанесения не рисуется: он появляется после расчёта, у выбранного варианта.
+    await waitFor(() => expect(kinds(lastData('day'))).toEqual([]));
     const arrows = lastData('arrows');
     const lines = arrows.features.filter(f => f.properties!.kind === 'arrow');
     expect(lines.map(f => [f.properties!.arrowId, f.properties!.dashed])).toEqual([['a1', false], ['a2', true]]);
     expect(new Set(arrows.features.map(f => f.properties!.color))).toEqual(new Set([COMMAND_NEUTRAL.mapSideBlue]));
     expect(arrows.features.filter(f => f.properties!.kind === 'badge').map(f => f.properties!.label)).toEqual(['Вар. 1', 'Вар. 2']);
     expect(kinds(lastData('formation'))).toEqual(['unit-halo']);
-    expect(kinds(lastData('day'))).toEqual(['day-line', 'day-label']);
     expect(lastData('strip').features).toEqual([]);
     expect(lastData('results').features).toEqual([]);
   });
@@ -242,13 +242,27 @@ describe('карта нанесения: экран 2', () => {
     expect(kinds(lastData('strip'))).toContain('fire-hatch');
   });
 
-  it('карта подстраивается под стрелки, построение и рубеж; смена выбора подстраивает снова', async () => {
+  it('рубеж задачи дня: после расчёта и у выбранного варианта, с названием его задачи; без пересечённой задачи — не рисуется', async () => {
+    const withLine = (dayLine: [number, number][] | null, dayTitle: string | null): StrikeState => {
+      const base = stateOf({ stage: 'RESULTS' }, []);
+      const view = base.view as unknown as { formations: Record<string, unknown> };
+      return { ...base, view: { ...base.view, formations: { a1: { ...view.formations.a1 as object, dayLine, dayTitle } } } as never };
+    };
+    const { update } = mount(withLine([[30.6, 51.0], [31.0, 51.0]], 'Овладеть Богодуховом'));
+    await screen.findByTestId('strike-map-ready');
+    await waitFor(() => expect(kinds(lastData('day'))).toEqual(['day-line', 'day-label']));
+    expect(lastData('day').features[0]!.properties!.caption).toBe('Овладеть Богодуховом');
+    update(withLine(null, null));
+    await waitFor(() => expect(kinds(lastData('day'))).toEqual([]));
+  });
+
+  it('карта подстраивается под стрелки и построение; смена выбора подстраивает снова', async () => {
     const { update } = mount(stateOf());
     await screen.findByTestId('strike-map-ready');
     await waitFor(() => expect(map().fitBounds).toHaveBeenCalledTimes(1));
     const [bounds, options] = map().fitBounds.mock.calls[0]! as [number[][], { padding: { left: number }; maxZoom: number }];
     expect(bounds[0]![0]).toBeCloseTo(30.4, 5);
-    expect(bounds[1]![0]).toBeCloseTo(31.0, 5);
+    expect(bounds[1]![0]).toBeCloseTo(30.9, 5);
     expect(options.padding.left).toBeGreaterThan(0);
     expect(options.maxZoom).toBeLessThanOrEqual(12);
     update(stateOf({ selectedArrowId: 'a2' }));

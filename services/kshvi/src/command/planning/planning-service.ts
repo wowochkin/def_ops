@@ -48,7 +48,10 @@ export type FormationPreview = Readonly<{
   echelon: readonly UnitRef[];
   reserve: readonly UnitRef[];
   fires: readonly UnitRef[];
+  /** Рубеж настоящей задачи стороны, которую пересекает стрелка; null — стрелка не пересекает ни одну задачу. */
   dayLine: readonly LonLat[] | null;
+  /** Название этой задачи. */
+  dayTitle: string | null;
 }>;
 
 export type PlanningView = Readonly<{
@@ -476,7 +479,10 @@ export class PlanningService {
       const formation = buildFormation(state, record.sideId, arrow);
       formations[arrow.id] = {
         strike: formation.strikeGroup.map(ref), echelon: formation.secondEchelon.map(ref), reserve: formation.reserve.map(ref),
-        fires: formation.artillery.map(ref), dayLine: formation.dayTaskLine.length >= 2 ? formation.dayTaskLine : null,
+        fires: formation.artillery.map(ref),
+        // Выдуманный отрезок поперёк конца стрелки (задача не пересечена) рубежом не показывается.
+        dayLine: formation.objectiveId !== null && formation.dayTaskLine.length >= 2 ? formation.dayTaskLine : null,
+        dayTitle: state.scenario.objectives.find(objective => objective.id === formation.objectiveId)?.title ?? null,
       };
     }
     const ownIds = Object.values(state.units).filter(unit => unit.sideId === record.sideId && unit.personnel.strength > 0).map(unit => unit.id);
@@ -487,8 +493,8 @@ export class PlanningService {
     } as Record<WeaponClass | 'personnel', number>;
     for (const row of breakdown.rows) byClass[row.weaponClass] = ROUND(byClass[row.weaponClass] + row.contribution);
     const ownTask = sideDayTask(state, record.sideId);
-    const firstOk = record.arrows.find(arrow => formations[arrow.id]?.dayLine);
-    const task = firstOk ? { line: formations[firstOk.id]!.dayLine, label: ownTask?.title ?? null } : { line: ownTask?.line ?? null, label: ownTask?.title ?? null };
+    // Общая задача стороны по сценарию; рубеж выбранного варианта — в его построении (formations[…].dayLine).
+    const task = { line: ownTask?.line ?? null, label: ownTask?.title ?? null };
     return {
       record,
       issues,
