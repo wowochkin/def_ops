@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { memoryCommandBus, type CommandBusMsg } from '../src/modern/kshvi/command/command-bus';
 import type { ExerciseCard, KshviClient, PlanningEvent, PlanningView } from '../src/modern/kshvi/kshvi-api';
@@ -75,18 +75,19 @@ it('выбор сценария и стороны вызывает planningStart
   expect(client.planningGet).toHaveBeenCalledWith('e1', 's1');
 });
 
-it('«Начать заново» в планировании: подтверждение, planningStart с fresh, открывается новый сеанс', async () => {
+it('«Начать заново» в планировании: своё предупреждение (не системный диалог), planningStart с fresh, открывается новый сеанс', async () => {
   const { client } = setup();
   (client.planningStart as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ exerciseId: 'e1', sessionId: 's1' }).mockResolvedValueOnce({ exerciseId: 'e1', sessionId: 's2' });
-  const saved = window.confirm;
-  window.confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
   await openPlanning();
   fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  const dialog = await screen.findByRole('alertdialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(client.planningStart).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Начать заново' }));
   await waitFor(() => expect(client.planningGet).toHaveBeenCalledWith('e1', 's2'));
   expect(client.planningStart).toHaveBeenLastCalledWith('e1', 'blue', { fresh: true });
-  window.confirm = saved;
 });
 
 it('«Просчитать» неактивна при одной стрелке', async () => {

@@ -25,7 +25,8 @@ export type AgentToolSlot =
   | 'STRIKE_ECHELON'
   | 'FIRE_PREP'
   | 'AIR_PREP'
-  | 'ARTY_MOVE';
+  | 'ARTY_MOVE'
+  | 'STRIKE_FOLLOW';
 
 export type AgentToolCost = 'PROBE' | 'STRIKE' | 'MAIN_BLOW';
 
@@ -48,6 +49,7 @@ export const AGENT_TOOLS: Readonly<Record<AgentToolSlot, Readonly<{ service: Com
   FIRE_PREP: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'artillery-fire-area' },
   AIR_PREP: { service: 'AIR', cost: 'PROBE', defaultActionTypeId: 'air-strike' },
   ARTY_MOVE: { service: 'ARTILLERY', cost: 'PROBE', defaultActionTypeId: 'artillery-reposition' },
+  STRIKE_FOLLOW: { service: 'GROUND', cost: 'PROBE', defaultActionTypeId: 'attack' },
 };
 
 export const TOOLS_BY_TARGET: Readonly<Record<AgentTargetKind, readonly AgentToolSlot[]>> = {

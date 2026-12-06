@@ -21,7 +21,8 @@ function lostText(count: number): string {
 
 /** Часть идёт по чужому (не плана) решению или отходит по маршруту обороны; приказ по листу план заменяет. */
 export function maneuversForeign(state: OperationState, unit: CommandUnit): boolean {
-  if (unit.activeDecisionId?.startsWith(SHEET_TASK_PREFIX)) return false;
+  // Решения прежнего плана удара (выдача плана и следование за ним) новый план заменяет.
+  if (unit.activeDecisionId?.startsWith(SHEET_TASK_PREFIX) || unit.activeDecisionId?.startsWith(`agent-strike-${unit.sideId}-`)) return false;
   if (unit.route && unit.route.length > 0) return true;
   const decision = unit.activeDecisionId ? state.decisions[unit.activeDecisionId] : undefined;
   return decision !== undefined

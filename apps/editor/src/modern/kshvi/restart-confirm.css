@@ -1,0 +1,18 @@
+.restart-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  margin: 8px 0;
+  padding: 10px 16px;
+  background: var(--cmd-room-surface, #1b2230);
+  border: 1px solid #c9453a;
+  border-radius: 6px;
+  color: inherit;
+}
+.restart-confirm p { margin: 0; max-width: 60rem; }
+.restart-confirm__error { color: #ff8a80; }
+.restart-confirm__buttons { display: flex; gap: 8px; }
+.restart-confirm__go { background: #8f2d26; color: #fff; border: 1px solid #c9453a; border-radius: 4px; padding: 4px 12px; cursor: pointer; }
+.restart-confirm__go:disabled { opacity: 0.6; cursor: default; }

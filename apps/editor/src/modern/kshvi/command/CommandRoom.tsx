@@ -1,3 +1,4 @@
+import { RestartConfirm } from '../RestartConfirm';
 import { COMMAND_MODE_LABELS, type IntentAssessment } from '@def-ops/kshvi/command';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { KshviHttpError, type ExerciseSession } from '../kshvi-api';
@@ -433,6 +434,31 @@ export function CommandRoom(
     return () => { cancelled = true; stop(); };
   }, [pausedNow, props.client, props.exerciseId, props.session.id, props.onReturnToPlanning]);
 
+  // «Начать заново» есть только у сеанса, который открыт через планирование удара.
+  const [planned, setPlanned] = useState(false);
+  const [restartAsk, setRestartAsk] = useState(false);
+  const [restartBusy, setRestartBusy] = useState(false);
+  const [restartError, setRestartError] = useState<string | null>(null);
+  useEffect(() => {
+    const read = props.client.planningGet?.bind(props.client);
+    if (!read || !props.client.planningStart || !props.onReturnToPlanning) { setPlanned(false); return; }
+    let cancelled = false;
+    Promise.resolve(read(props.exerciseId, props.session.id)).then(() => { if (!cancelled) setPlanned(true); }, () => { if (!cancelled) setPlanned(false); });
+    return () => { cancelled = true; };
+  }, [props.client, props.exerciseId, props.session.id, props.onReturnToPlanning]);
+  const restartOperation = () => {
+    setRestartBusy(true);
+    setRestartError(null);
+    Promise.resolve(props.client.planningStart?.(props.exerciseId, props.sideId, { fresh: true })).then(
+      next => {
+        if (!next) { setRestartBusy(false); return; }
+        void Promise.resolve(windows.closeAll()).catch(() => undefined);
+        props.onReturnToPlanning?.({ exerciseId: next.exerciseId, sessionId: next.sessionId });
+      },
+      (error: unknown) => { setRestartError(error instanceof Error ? error.message : 'Не удалось начать заново'); setRestartBusy(false); },
+    );
+  };
+
   const clockCreated = pace !== null && pace.tempo !== null;
   const notStarted = running && projection.clock.tick === 0 && !clockCreated;
   const started = running && !notStarted;
@@ -528,10 +554,12 @@ export function CommandRoom(
               </span>
             )}
             <AudioToggle />
+            {planned && <button type="button" className="command-room__restart" aria-pressed={restartAsk} title="Прервать операцию и начать с первых суток планирования" onClick={() => setRestartAsk(true)}>Начать заново</button>}
             <button type="button" className="command-room__full-toggle" onClick={() => setFull((v) => !v)}>
               {full ? 'Свернуть' : 'На весь экран'}
             </button>
           </header>
+          {restartAsk && <RestartConfirm busy={restartBusy} error={restartError} onConfirm={restartOperation} onCancel={() => { setRestartAsk(false); setRestartError(null); }} />}
           {planningDay !== null && props.onReturnToPlanning && (
             <div className="command-room__planning-return" role="status">
               <p>Сутки завершены — планирование задачи на {planningDay}-е сутки</p>

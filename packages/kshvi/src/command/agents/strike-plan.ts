@@ -527,6 +527,42 @@ export function planStrikeCycle(
     }
   }
 
+  // Остальные сухопутные части — не ударная группировка, не второй эшелон и не резерв — после начала атаки идут за ней
+  // тем же фронтом: в район на оси стрелки позади передовой части на followLagKm. Идут медленнее ударной
+  // группировки: им дальше, а район сдвигается вслед за передовой частью. Секция с решением плана или чужим приказом не прерывается.
+  if (phase !== 'PREPARATION' && arrow.points.length >= 2) {
+    const formed = new Set([...formation.strikeGroup, ...formation.secondEchelon, ...formation.reserve]);
+    const followers = view.ownUnits.filter(unit => !formed.has(unit.id)
+      && (unit.service === 'GROUND' || unit.service === 'SPECIAL') && unit.personnel.strength > 0 && free(unit));
+    const followAlong = Math.max(0, Math.min(lengthKm, leadKm - FORMATION.followLagKm));
+    const followPoint = pointAlongArrow(arrow, followAlong);
+    const byDirection = new Map<string, CommandUnit[]>();
+    for (const unit of followers.sort(byId)) {
+      if (distanceKm(unit.position, followPoint) <= 1.5 * FORMATION.strikeAreaKm) continue;
+      byDirection.set(unit.directionId ?? '', [...(byDirection.get(unit.directionId ?? '') ?? []), unit]);
+    }
+    let following = 0;
+    for (const [, units] of [...byDirection].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      const sectionId = openSectionForArea(view, 'DIRECTIONS', units[0]!.directionId);
+      if (!sectionId || planSections.has(sectionId) || foreignHolding(sectionId)) continue;
+      const command = assembleAgentCommand(view, {
+        id: nextId(),
+        slot: 'STRIKE_FOLLOW',
+        unitIds: units.map(unit => unit.id),
+        target: scored(arrow.id, followPoint, []),
+        boldness,
+        mainBlow: false,
+        sectionDirectionId: units[0]!.directionId,
+        geometry: squareArea(followPoint, FORMATION.strikeAreaKm),
+        resourceAmount: null,
+      });
+      if (!command) continue;
+      push('STRIKE_FOLLOW', command, arrow.id, `Остальные части (${partsText(units.length)}) идут за ударной группировкой: район на ${ru(followAlong)} км по стрелке`);
+      following += units.length;
+    }
+    if (following > 0) reasons.push(`Следование за ударной группировкой: ${partsText(following)}`);
+  }
+
   // Артиллерия плана ещё идёт на дальность огня: до срока готовности атака её ждёт.
   const gunsMoving = [
     ...issued.filter(row => !TERMINAL.has(row.status) && row.actionTypeId === REPOSITION).map(row => row.unitIds),

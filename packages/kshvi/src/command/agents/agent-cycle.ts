@@ -37,7 +37,7 @@ const TASK_AREA_RADIUS_KM = COMMAND_AGENTS.tasks.areaRadiusKm;
 // Решения «по плану», не занимающие места среди одновременных решений командира.
 const STANDING_PLAN_PREFIXES = ['agent-task-', 'agent-reserve-', 'agent-fire-', 'agent-strike-'] as const;
 
-const STRIKE_SLOTS: ReadonlySet<AgentToolSlot> = new Set(['STRIKE_ADVANCE', 'STRIKE_ECHELON', 'FIRE_PREP', 'AIR_PREP', 'ARTY_MOVE']);
+const STRIKE_SLOTS: ReadonlySet<AgentToolSlot> = new Set(['STRIKE_ADVANCE', 'STRIKE_ECHELON', 'FIRE_PREP', 'AIR_PREP', 'ARTY_MOVE', 'STRIKE_FOLLOW']);
 const HOLDING_STATUSES = new Set(['ACCEPTED', 'SENT', 'DELIVERED', 'EXECUTING']);
 
 const TASK_ORDER_ATTEMPTS = COMMAND_AGENTS.tasks.orderAttempts;

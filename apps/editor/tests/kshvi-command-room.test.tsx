@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AssembledDecision, SideProjection, StaffAreaId } from '@def-ops/kshvi/command';
 import { STAFF_AREAS } from '@def-ops/kshvi/command';
@@ -559,6 +559,31 @@ it('пауза в конце суток: плашка возврата в пла
   expect(screen.getByText('Сутки завершены — планирование задачи на 2-е сутки')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Перейти к планированию' }));
   expect(onReturnToPlanning).toHaveBeenCalledWith({ exerciseId: 'e1', sessionId: session.id });
+});
+
+it('«Начать заново» в командной комнате: предупреждение, planningStart с fresh, переход к планированию нового сеанса; без планирования кнопки нет', async () => {
+  const planningStart = vi.fn(async () => ({ exerciseId: 'e1', sessionId: 'new-session' }));
+  const onReturnToPlanning = vi.fn();
+  const client = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: false }), planningGet: vi.fn(async () => planningRecord('CONDUCT', 1)), planningStart };
+  render(<CommandRoom {...roomProps({ client, onReturnToPlanning })} />);
+  await flush();
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  const dialog = screen.getByRole('alertdialog');
+  expect(planningStart).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Начать заново' }));
+  await flush();
+  expect(planningStart).toHaveBeenCalledWith('e1', expect.any(String), { fresh: true });
+  expect(onReturnToPlanning).toHaveBeenCalledWith({ exerciseId: 'e1', sessionId: 'new-session' });
+  cleanup();
+  const without = { ...fakeClient(), commandPace: async () => ({ tempo: 24, paused: false }), planningGet: vi.fn(async () => { throw new KshviHttpError(404, 'нет'); }), planningStart };
+  render(<CommandRoom {...roomProps({ client: without, onReturnToPlanning: vi.fn() })} />);
+  await flush();
+  await flush();
+  expect(screen.queryByRole('button', { name: 'Начать заново' })).toBeNull();
 });
 
 it('пауза без планирования у сеанса (404): плашки нет', async () => {

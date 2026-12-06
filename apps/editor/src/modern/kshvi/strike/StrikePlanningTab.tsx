@@ -1,3 +1,4 @@
+import { RestartConfirm } from '../RestartConfirm';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { CommandMode, StrikeArrow, VariantProgress } from '@def-ops/kshvi/command';
 import { commandBus, memoryCommandBus, type CommandBus } from '../command/command-bus';
@@ -99,13 +100,14 @@ export function StrikePlanningTab(props: Readonly<{
   const picked = cards?.find((card) => card.id === pickedId) ?? null;
   const pickedInfo = picked ? props.scenarioInfo(picked) : null;
 
+  const [confirmRestart, setConfirmRestart] = useState(false);
   async function start(fresh = false): Promise<void> {
     if (!picked || !pickedInfo || !pickedSide || !client.planningStart) return;
-    if (fresh && !window.confirm('Начать операцию заново? Незавершённый сеанс будет прерван, планирование начнётся с первых суток.')) return;
     setBusy(true);
     setError(null);
     try {
       const started = fresh ? await client.planningStart(picked.id, pickedSide, { fresh: true }) : await client.planningStart(picked.id, pickedSide);
+      setConfirmRestart(false);
       setOpen({ exerciseId: started.exerciseId, sessionId: started.sessionId, sideId: pickedSide, title: picked.title, isBlue: pickedInfo.isBlue(pickedSide) });
     } catch (cause) {
       setError(errorText(cause));
@@ -133,7 +135,8 @@ export function StrikePlanningTab(props: Readonly<{
     </div>}
     {error && <p role="alert" className="strike-tab__error">{error}</p>}
     <button type="button" className="strike-tab__start" disabled={!picked || !pickedSide || busy} onClick={() => void start()}>Открыть планирование</button>
-    <button type="button" className="strike-tab__restart" disabled={!picked || !pickedSide || busy} onClick={() => void start(true)} title="Прервать незавершённый сеанс и начать операцию с первых суток.">Начать заново</button>
+    <button type="button" className="strike-tab__restart" disabled={!picked || !pickedSide || busy} onClick={() => setConfirmRestart(true)} title="Прервать незавершённый сеанс и начать операцию с первых суток.">Начать заново</button>
+    {confirmRestart && <RestartConfirm busy={busy} error={null} onConfirm={() => void start(true)} onCancel={() => setConfirmRestart(false)} />}
   </section>;
 }
 
@@ -150,6 +153,9 @@ function StrikeWorkspace(props: Readonly<{
   const { exerciseId, sessionId, sideId } = open;
   const [view, setView] = useState<PlanningView | null>(null);
   const [computing, setComputing] = useState(false);
+  const [restartAsk, setRestartAsk] = useState(false);
+  const [restartBusy, setRestartBusy] = useState(false);
+  const [restartError, setRestartError] = useState<string | null>(null);
   const [selectedArrowId, setSelectedArrowId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Readonly<Record<string, VariantProgress>>>({});
   const [notes, setNotes] = useState<readonly StrikeNote[]>([]);
@@ -406,12 +412,14 @@ function StrikeWorkspace(props: Readonly<{
       {stage === 'RESULTS' && !view?.record.acceptedArrowId && <button type="button" onClick={() => setEditing(true)}>Изменить варианты</button>}
       <button type="button" onClick={openScreens} title="Отдельные окна — для трёх мониторов. На одном мониторе экраны переключаются кнопками 1, 2, 3.">Раскрыть экраны 2 и 3</button>
       <button type="button" aria-pressed={expanded} onClick={toggleExpanded} title="Развернуть планирование на весь экран; Esc — свернуть.">{expanded ? 'Свернуть' : 'На весь экран'}</button>
-      <button type="button" disabled={computing || !client.planningStart} title="Прервать этот сеанс и начать операцию с первых суток." onClick={() => {
-        if (!window.confirm('Начать операцию заново? Текущий сеанс будет прерван, планирование начнётся с первых суток.')) return;
-        void client.planningStart?.(exerciseId, sideId, { fresh: true }).then(props.onRestart, (cause: unknown) => setError(errorText(cause)));
-      }}>Начать заново</button>
+      <button type="button" disabled={!client.planningStart} aria-pressed={restartAsk} title="Прервать этот сеанс и начать операцию с первых суток." onClick={() => setRestartAsk(true)}>Начать заново</button>
       <button type="button" onClick={props.onClose}>К выбору сценария</button>
     </header>
+    {restartAsk && <RestartConfirm busy={restartBusy} error={restartError} onCancel={() => { setRestartAsk(false); setRestartError(null); }} onConfirm={() => {
+      setRestartBusy(true);
+      setRestartError(null);
+      void client.planningStart?.(exerciseId, sideId, { fresh: true }).then(props.onRestart, (cause: unknown) => { setRestartError(errorText(cause)); setRestartBusy(false); });
+    }} />}
     {accept.error && shown !== 3 && <p role="alert" className="strike-tab__error">{accept.error}</p>}
     {windowsNotice && <p role="status" className="strike-tab__notice">{windowsNotice}</p>}
     <div className="strike-tab__pane" hidden={shown !== 1}>
