@@ -273,8 +273,13 @@ export function splitLiveForceMarkers(
   return { intent, units };
 }
 
-/** Знак удара листа: стрела или направление наступления. После принятия плана удара он неактуален. */
+/**
+ * Знак задачи или удара листа: стрела наступления, линия «ближайшая/дальнейшая задача», удар огневых средств.
+ * Плашки соединений (тоже «задача» по виду) сюда не входят: они изображают сами части. После принятия плана
+ * удара и в планировании эти знаки неактуальны — их ведёт принятый вариант.
+ */
 export function isStrikeSign(marker: MapMarker): boolean {
+  if (marker.kind === 'TASK') return !isBanner(marker);
   try {
     const definition = getSymbol(marker.symbol.id);
     const pattern = signMode(definition) === 'point' ? null : lineSignPattern(definition);
