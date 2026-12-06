@@ -134,6 +134,14 @@
 .strike-tab--expanded > header.strike-tab__header { font-size: 17px; }
 .strike-tab--expanded > header.strike-tab__header h2 { font-size: 26px; }
 .strike-tab--expanded .strike-tab__pane > :not(.strike-window) { zoom: 1.55; }
+/* Две колонки вместо одной длинной с прокруткой: задача, силы и противник слева, варианты и «Просчитать» справа. */
+.strike-tab--expanded .strike-draw {
+  display: block;
+  max-width: none;
+  column-count: 2;
+  column-gap: 16px;
+}
+.strike-tab--expanded .strike-draw > * { break-inside: avoid; margin-bottom: 10px; }
 .strike-tab--open > * { flex: none; }
 .strike-tab--open > .strike-tab__pane {
   position: relative;
