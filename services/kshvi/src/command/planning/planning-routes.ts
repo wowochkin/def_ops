@@ -48,7 +48,7 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
     const participant = await routeParticipant(ctx, sessions, 'exercise:conduct', true);
     // Планирование — работа командующего, как и проведение «против компьютера»: нужны оба полномочия.
     authorize(participant, { action: COMMAND_DECIDE, organizationId: participant.organizationId, scope: 'organization' });
-    const body = await ctx.json<{ exerciseId?: unknown; sideId?: unknown }>();
+    const body = await ctx.json<{ exerciseId?: unknown; sideId?: unknown; fresh?: unknown }>();
     if (typeof body?.exerciseId !== 'string' || !body.exerciseId || typeof body.sideId !== 'string' || !body.sideId) {
       return bad('Нужны поля exerciseId и sideId');
     }
@@ -56,7 +56,7 @@ export function registerPlanningRoutes(router: Router, options: { sessions: Sess
     return reply(200, await planning.start({
       organizationId: participant.organizationId, userId: participant.userId,
       activeRole: participant.activeRole, authorities: participant.authorities,
-    }, body.exerciseId, body.sideId));
+    }, body.exerciseId, body.sideId, body.fresh === true));
   }));
 
   router.get(base, routeHandler(async ctx => {

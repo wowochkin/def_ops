@@ -241,7 +241,7 @@ export interface KshviClient {
   getIndicatorHistory(exerciseId: string, sessionId: string, sideId: string, signal?: AbortSignal): Promise<IndicatorHistory>;
   commandStreamUrl(exerciseId: string, sessionId: string, sideId: string): string;
   commandDecision(exerciseId: string, sessionId: string, sideId: string, command: DecisionCommand): Promise<CommandDecisionResult>;
-  planningStart?(exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }>;
+  planningStart?(exerciseId: string, sideId: string, options?: Readonly<{ fresh?: boolean }>): Promise<{ exerciseId: string; sessionId: string }>;
   planningGet?(exerciseId: string, sessionId: string): Promise<PlanningView>;
   planningIntent?(exerciseId: string, sessionId: string): Promise<IntentAssessment>;
   commandPotential?(exerciseId: string, sessionId: string, sideId: string): Promise<CommandPotential>;
@@ -548,8 +548,8 @@ export class ExerciseClient implements KshviClient {
   private planningPath(exerciseId: string, sessionId: string, tail = ''): string {
     return `/exercises/${encodeURIComponent(exerciseId)}/sessions/${encodeURIComponent(sessionId)}/planning${tail}`;
   }
-  planningStart(exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }> {
-    return this.request('POST', '/planning/start', { exerciseId, sideId });
+  planningStart(exerciseId: string, sideId: string, options: Readonly<{ fresh?: boolean }> = {}): Promise<{ exerciseId: string; sessionId: string }> {
+    return this.request('POST', '/planning/start', { exerciseId, sideId, ...(options.fresh ? { fresh: true } : {}) });
   }
   planningGet(exerciseId: string, sessionId: string): Promise<PlanningView> {
     return this.request('GET', this.planningPath(exerciseId, sessionId));

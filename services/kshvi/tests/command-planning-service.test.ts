@@ -37,6 +37,12 @@ async function setup(modes: readonly string[] = ['TEAM_VS_COMPUTER', 'TEAM_VS_TE
       return withMode;
     },
     async getSession(_org: string, _exercise: string, sessionId: string) { return sessions.get(sessionId) ?? null; },
+    async transitionSession(who: typeof actor, exerciseId: string, sessionId: string, input: Parameters<typeof real.transitionSession>[3]) {
+      const moved = await real.transitionSession(who, exerciseId, sessionId, input);
+      const withMode = { ...moved, commandMode: sessions.get(sessionId)?.commandMode ?? null };
+      sessions.set(sessionId, withMode);
+      return withMode;
+    },
     async listSessions(_org: string, _exercise: string) { return [...sessions.values()]; },
   };
   const operations = new InMemoryCommandOperationStore();
@@ -92,6 +98,16 @@ describe('сервис планирования: открыть и стрелк�
     expect(parallel[0]).toEqual(parallel[1]);
     expect(parallel[0]!.sessionId).not.toBe(first.sessionId);
     expect((await exercises.listSessions('org', exerciseId))).toHaveLength(2);
+  });
+
+  it('«начать заново»: незавершённый сеанс прерывается, открывается новый с первых суток; без флага — прежний', async () => {
+    const { service, exercises, store, exerciseId } = await setup();
+    const first = await service.start(actor, exerciseId, 'blue');
+    const again = await service.start(actor, exerciseId, 'blue', true);
+    expect(again.sessionId).not.toBe(first.sessionId);
+    expect((await exercises.getSession('org', exerciseId, first.sessionId))?.state).toBe('ABORTED');
+    expect(await store.get('org', again.sessionId)).toMatchObject({ phase: 'PLANNING', dayIndex: 1, arrows: [] });
+    expect((await service.start(actor, exerciseId, 'blue')).sessionId).toBe(again.sessionId);
   });
 
   it('без TEAM_VS_COMPUTER, с неизвестной или неиграбельной стороной — 422 по-русски', async () => {

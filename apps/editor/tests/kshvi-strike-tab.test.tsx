@@ -75,6 +75,20 @@ it('выбор сценария и стороны вызывает planningStart
   expect(client.planningGet).toHaveBeenCalledWith('e1', 's1');
 });
 
+it('«Начать заново» в планировании: подтверждение, planningStart с fresh, открывается новый сеанс', async () => {
+  const { client } = setup();
+  (client.planningStart as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ exerciseId: 'e1', sessionId: 's1' }).mockResolvedValueOnce({ exerciseId: 'e1', sessionId: 's2' });
+  const saved = window.confirm;
+  window.confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await openPlanning();
+  fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  expect(client.planningStart).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Начать заново' }));
+  await waitFor(() => expect(client.planningGet).toHaveBeenCalledWith('e1', 's2'));
+  expect(client.planningStart).toHaveBeenLastCalledWith('e1', 'blue', { fresh: true });
+  window.confirm = saved;
+});
+
 it('«Просчитать» неактивна при одной стрелке', async () => {
   setup();
   await openPlanning();

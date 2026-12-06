@@ -58,6 +58,11 @@ async function setup(compute?: PlanningServiceOptions['compute']) {
       return created;
     },
     async getSession(_org: string, _exercise: string, sessionId: string) { return known.get(sessionId) ?? null; },
+    async transitionSession(who: typeof director, exerciseId: string, sessionId: string, input: Parameters<typeof real.transitionSession>[3]) {
+      const moved = { ...(await real.transitionSession(who, exerciseId, sessionId, input)), commandMode: known.get(sessionId)?.commandMode ?? null };
+      known.set(sessionId, moved);
+      return moved;
+    },
   };
   const operations = new InMemoryCommandOperationStore();
   const command = new CommandSessionService({ source: { load: async () => ({ commandMode: 'TEAM_VS_COMPUTER' as const, draft }) }, operations });

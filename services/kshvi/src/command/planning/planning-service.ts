@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { HttpError } from '@def-ops/service-kit';
 import {
   PLANNING,
@@ -64,9 +65,9 @@ export type PlanningView = Readonly<{
 }>;
 
 export type PlanningServiceOptions = Readonly<{
-  exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession'>;
+  exercises: Pick<ExerciseStore, 'get' | 'createSession' | 'getSession' | 'transitionSession'>;
   command: Pick<CommandSessionService, 'ensureOperation' | 'loadOperation' | 'mutate'>;
-  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'setPace' | 'pace' | 'sessionContext' | 'onClockStep'>;
+  lifecycle: Pick<CommandSessionLifecycle, 'start' | 'registerSession' | 'onTransition' | 'setPace' | 'pace' | 'sessionContext' | 'onClockStep'>;
   store: PlanningStore;
   now?: () => Date;
   /** Поток расчёта; в тестах — `fixed` вместо движка на Rust. */
@@ -230,16 +231,17 @@ export class PlanningService {
     return (this.options.now ?? (() => new Date()))();
   }
 
-  start(actor: ExerciseActor, exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }> {
+  /** `fresh` — начать операцию заново: незавершённые сеансы стороны прерываются, открывается новый с первых суток. */
+  start(actor: ExerciseActor, exerciseId: string, sideId: string, fresh = false): Promise<{ exerciseId: string; sessionId: string }> {
     const key = `${actor.organizationId}/${exerciseId}/${sideId}`;
     const running = this.starting.get(key);
     if (running) return running;
-    const promise = this.startNow(actor, exerciseId, sideId).finally(() => this.starting.delete(key));
+    const promise = this.startNow(actor, exerciseId, sideId, fresh).finally(() => this.starting.delete(key));
     this.starting.set(key, promise);
     return promise;
   }
 
-  private async startNow(actor: ExerciseActor, exerciseId: string, sideId: string): Promise<{ exerciseId: string; sessionId: string }> {
+  private async startNow(actor: ExerciseActor, exerciseId: string, sideId: string, fresh: boolean): Promise<{ exerciseId: string; sessionId: string }> {
     const { organizationId } = actor;
     const card = await this.options.exercises.get(organizationId, exerciseId);
     if (!card) throw new HttpError(404, 'exercise_not_found', 'Учение не найдено');
@@ -263,6 +265,14 @@ export class PlanningService {
     for (const record of candidates) {
       const session = await this.options.exercises.getSession(organizationId, exerciseId, record.sessionId);
       if (!session || session.state === 'COMPLETED' || session.state === 'ABORTED' || session.state === 'ARCHIVED') continue;
+      if (fresh) {
+        this.computing.get(`${organizationId}/${record.sessionId}`)?.abort();
+        const aborted = await this.options.exercises.transitionSession(actor, exerciseId, record.sessionId, {
+          command: 'ABORT', expectedRevision: session.confirmedRevision, idempotencyKey: randomUUID(),
+        });
+        await this.options.lifecycle.onTransition({ ...aborted, organizationId });
+        continue;
+      }
       await this.reattach(record, session.commandMode);
       return { exerciseId, sessionId: record.sessionId };
     }
