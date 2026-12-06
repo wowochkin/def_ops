@@ -361,8 +361,9 @@ describe('сервис планирования: открыть и стрелк�
     expect(view.record).toMatchObject({ phase: 'CONDUCT', acceptedArrowId: 'v1' });
     expect((await operations.load('org', sessionId))?.strikePlan).toBeDefined();
     expect((await store.get('org', sessionId))?.phase).toBe('CONDUCT');
-    expect(lifecycle.pace(sessionId)?.paused).toBe(false);
-    expect(clockCalls).toContain('resume');
+    // После принятия плана часы стоят: сутки начинаются по кнопке в проведении.
+    expect(lifecycle.pace(sessionId)?.paused).toBe(true);
+    expect(clockCalls).not.toContain('resume');
     await expect(service.accept('org', sessionId, 'v1')).rejects.toMatchObject({ status: 409 });
     await expect(service.compute('org', sessionId)).rejects.toMatchObject({ status: 409 });
     await expect(service.saveArrows('org', sessionId, [])).rejects.toMatchObject({ status: 409 });

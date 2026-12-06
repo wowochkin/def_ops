@@ -460,12 +460,8 @@ export class PlanningService {
       });
       const next: PlanningRecord = { ...record, phase: 'CONDUCT', acceptedArrowId: arrowId, updatedAt: this.now().toISOString() };
       await this.options.store.put(next);
-      try {
-        const pace = await this.options.lifecycle.setPace(sessionId, { paused: false });
-        if (!pace) await this.options.lifecycle.start(sessionId, { paused: false });
-      } catch (error) {
-        console.warn(`Время не запущено после принятия плана (сеанс ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
-      }
+      // Часы остаются на паузе: сутки начнутся по кнопке «Продолжить» в проведении, а до неё можно отдать ещё приказы.
+      await this.holdClock(sessionId);
       return this.view(next);
     });
   }

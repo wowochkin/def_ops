@@ -585,7 +585,7 @@ export function CommandRoom(
           )}
           {started && paused && playingUntil === null && (
             <div className="command-room__start" role="status">
-              <span>Часы стоят. Соберите и примите решения, затем нажмите «Проиграть интервал».</span>
+              <span>{planned ? 'План принят, часы стоят. Отдайте остальные приказы и нажмите «Продолжить» — сутки начнутся.' : 'Часы стоят. Соберите и примите решения, затем нажмите «Проиграть интервал».'}</span>
             </div>
           )}
         <main className="command-room__main">
