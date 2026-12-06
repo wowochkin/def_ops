@@ -7,6 +7,7 @@ import type { CheckpointSummary } from '../time/types';
 import { projectSideMorale, type SideMoraleView } from '../morale/summary';
 import { projectContacts, projectSky, projectTerrain } from '../modern-war/projection';
 import { ownScenarioView } from './hidden';
+import type { StrikeArrow } from '../planning/types';
 import type {
   CommandUnit,
   Contact,
@@ -43,6 +44,8 @@ export type SideProjection = Readonly<{
   checkpoints: readonly CheckpointSummary[];
   forecast: IndicatorForecast | null;
   morale: SideMoraleView;
+  /** Стрелка принятого плана удара своей стороны: знаки удара исходного листа после принятия неактуальны. */
+  strikeArrow?: StrikeArrow;
 }>;
 
 function stripReport(report: Report): Omit<Report, 'isFalse'> {
@@ -101,6 +104,7 @@ export function projectSide(state: OperationState, sideId: string): SideProjecti
     checkpoints: checkpointsOf(state, sideId),
     forecast: null,
     morale: projectSideMorale(state, sideId),
+    ...(state.strikePlan?.sideId === sideId ? { strikeArrow: state.strikePlan.arrow } : {}),
   };
 
   return structuredClone(projection);

@@ -1,6 +1,6 @@
 import type { InitialSituationMap, MapGeometry, MapMarker, MapSymbolUse } from '../../../../../../../packages/kshvi/src/scenario/initial-map';
 import { defaultScenarioSides } from '../../../../../../../packages/kshvi/src/scenario/sides';
-import { getSymbol } from '@def-ops/tactical-symbols';
+import { getSymbol, lineSignPattern, signMode } from '@def-ops/tactical-symbols';
 import type { CommandUnit, ContactClass } from '@def-ops/kshvi/command';
 
 /**
@@ -271,4 +271,13 @@ export function splitLiveForceMarkers(
     units.push({ ...marker, geometry: shiftGeometry(marker.geometry, live[0] - base[0], live[1] - base[1]) });
   }
   return { intent, units };
+}
+
+/** Знак удара листа: стрела или направление наступления. После принятия плана удара он неактуален. */
+export function isStrikeSign(marker: MapMarker): boolean {
+  try {
+    const definition = getSymbol(marker.symbol.id);
+    const pattern = signMode(definition) === 'point' ? null : lineSignPattern(definition);
+    return !!pattern && (!!pattern.taperedArrow || !!pattern.head);
+  } catch { return false; }
 }

@@ -1,10 +1,9 @@
 import { PLANNING, type LonLat, type StrikeArrow } from '@def-ops/kshvi/command';
-import { getSymbol, lineSignPattern, signMode } from '@def-ops/tactical-symbols';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { InitialMapCanvas, ensureSymbolImages, type MapReadyTools } from '../preparation/InitialMapCanvas';
 import type { CommandBus } from '../command/command-bus';
-import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers } from '../command/map/sheet-index';
+import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers, isStrikeSign } from '../command/map/sheet-index';
 import { buildContactFeatures, buildUnitFeatures, formatOperationalStamp } from '../command/map/features-forces';
 import { useCommandSheet, useEnvironmentSnapshot } from '../command/map/useEnvironmentSnapshot';
 import {
@@ -52,7 +51,21 @@ export function StrikeMapScreen(props: Readonly<{
     () => props.feed ?? sideProjectionFeedDeps(client, windowRef.exerciseId, windowRef.sessionId, windowRef.sideId),
     [props.feed, client, windowRef.exerciseId, windowRef.sessionId, windowRef.sideId],
   );
-  const { projection } = useSideProjection(windowRef.sessionId, windowRef.sideId, feedDeps);
+  const { projection: sideProjection } = useSideProjection(windowRef.sessionId, windowRef.sideId, feedDeps);
+  // Во время расчёта части идут по ходу модели: показан вариант, выбранный на карте, иначе первый из считающихся.
+  const watched = useMemo(() => {
+    if (state.stage !== 'COMPUTING') return null;
+    const chosen = state.selectedArrowId ? state.progress[state.selectedArrowId]?.positions : undefined;
+    return chosen ?? Object.values(state.progress).find(p => p.positions)?.positions ?? null;
+  }, [state.stage, state.selectedArrowId, state.progress]);
+  const projection = useMemo(() => {
+    if (!sideProjection || !watched) return sideProjection;
+    return {
+      ...sideProjection,
+      ownUnits: sideProjection.ownUnits.map(unit => (watched[unit.id] ? { ...unit, position: watched[unit.id]! } : unit)),
+      contacts: sideProjection.contacts.map(contact => (watched[contact.unitId] ? { ...contact, position: watched[contact.unitId]! } : contact)),
+    };
+  }, [sideProjection, watched]);
   const environment = projection?.environment ?? undefined;
   const snapshotState = useEnvironmentSnapshot(client, environment);
   const fullSheet = useCommandSheet(
@@ -222,13 +235,7 @@ export function StrikeMapScreen(props: Readonly<{
     return (shownSheet?.markers ?? []).filter(m => m.links.forceId && bright.has(m.links.forceId)).map(m => m.id);
   }, [shownSheet, formationIds, projection?.contacts]);
   // Стрелки ударов исходного листа (двубортные стрелы и направления) в приглушённом режиме не показываются: они спорят с вариантами.
-  const strikeSignIds = useMemo(() => (shownSheet?.markers ?? []).filter(marker => {
-    try {
-      const definition = getSymbol(marker.symbol.id);
-      const pattern = signMode(definition) === 'point' ? null : lineSignPattern(definition);
-      return !!pattern && (!!pattern.taperedArrow || !!pattern.head);
-    } catch { return false; }
-  }).map(marker => marker.id), [shownSheet]);
+  const strikeSignIds = useMemo(() => (shownSheet?.markers ?? []).filter(isStrikeSign).map(marker => marker.id), [shownSheet]);
   useEffect(() => { handle?.setSheetMode(sheetMode, brightMarkerIds, strikeSignIds); }, [handle, sheetMode, brightMarkerIds, strikeSignIds, sheet]);
 
   useEffect(() => { handle?.setSideColors(colors.own, colors.enemy); }, [handle, colors]);

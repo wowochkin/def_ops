@@ -63,9 +63,13 @@ describe('прогон варианта в памяти', () => {
     const source = initial();
     const snapshot = stable(source);
     const progress: number[] = [];
+    const frames: Array<Readonly<Record<string, readonly [number, number]>> | undefined> = [];
     const result = await runVariant(source, 'red', ARROW, {
-      hours: 6, stepMinutes: 10, posture, onProgress: p => progress.push(p.fraction),
+      hours: 6, stepMinutes: 10, posture, onProgress: p => { progress.push(p.fraction); frames.push(p.positions); },
     });
+    // Ход несёт места частей: свои живые есть в каждом кадре.
+    expect(frames.every(f => f && Object.keys(f).length > 0)).toBe(true);
+    expect(Object.keys(frames[0]!)).toContain(STRIKE[0]!.id);
     expect(stable(source)).toBe(snapshot);
     expect(result.issues).not.toContain('Ударной группировки нет');
     expect(result.formation.strikeGroup.length).toBeGreaterThan(0);

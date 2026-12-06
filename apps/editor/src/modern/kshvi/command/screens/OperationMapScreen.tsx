@@ -57,7 +57,7 @@ import {
   startPick,
   type PickState,
 } from '../map/pick-session';
-import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers } from '../map/sheet-index';
+import { buildSheetIndex, defaultSymbolSheet, splitLiveForceMarkers, isStrikeSign } from '../map/sheet-index';
 import {
   retarget,
   retargetAreas,
@@ -235,16 +235,18 @@ export function OperationMapScreen(props: Readonly<{
   );
   // Знаки замысла (стрелки, рубежи, районы листа) можно убрать, чтобы читалась живая обстановка;
   // знаки частей листа едут вместе с войсками и подчиняются слою «Свои силы».
+  const planAccepted = !!props.projection?.strikeArrow;
   const shownSheet = useMemo(() => {
     if (!splitSheet) return null;
     const markers = [
-      ...(ui.visibility.INTENT ? splitSheet.intent : []),
+      // Принят план удара: стрелы исходного листа неактуальны, замысел ведёт принятый вариант.
+      ...(ui.visibility.INTENT ? splitSheet.intent.filter(marker => !(planAccepted && marker.sideId === ownSideIdForSheet && isStrikeSign(marker))) : []),
       ...splitSheet.units.filter(marker => (
         marker.sideId === ownSideIdForSheet ? ui.visibility.OWN_FORCES : ui.visibility.ENEMY
       )),
     ];
     return { ...splitSheet.sheet, markers };
-  }, [splitSheet, ui.visibility.INTENT, ui.visibility.OWN_FORCES, ui.visibility.ENEMY, ownSideIdForSheet]);
+  }, [splitSheet, planAccepted, ui.visibility.INTENT, ui.visibility.OWN_FORCES, ui.visibility.ENEMY, ownSideIdForSheet]);
 
   const ownSideId = props.projection?.sideId ?? '';
   const sideColors = useMemo(() => {

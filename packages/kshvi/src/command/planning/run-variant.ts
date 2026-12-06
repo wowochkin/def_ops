@@ -18,6 +18,8 @@ export type VariantProgress = Readonly<{
   fraction: number;
   phase: StrikePlan['phase'] | null;
   note: string | null;
+  /** Где части сейчас: свои живые и противник по сведениям своей стороны, unitId → [долгота, широта]. */
+  positions?: Readonly<Record<string, readonly [number, number]>>;
 }>;
 
 export type TimelineRow = Readonly<{ at: string; text: string }>;
@@ -123,6 +125,20 @@ class TimelineCollector {
   }
 }
 
+function progressPositions(state: OperationState, sideId: string): Record<string, readonly [number, number]> {
+  const positions: Record<string, readonly [number, number]> = {};
+  for (const unit of Object.values(state.units)) {
+    if (unit.sideId === sideId && unit.personnel.strength > 0) positions[unit.id] = [unit.position[0], unit.position[1]];
+  }
+  const latest = new Map<string, { at: string; position: readonly [number, number] }>();
+  for (const contact of state.knowledge[sideId] ?? []) {
+    const prev = latest.get(contact.unitId);
+    if (!prev || contact.observedAt > prev.at) latest.set(contact.unitId, { at: contact.observedAt, position: contact.position });
+  }
+  for (const [id, { position }] of latest) positions[id] = [position[0], position[1]];
+  return positions;
+}
+
 /**
  * Прогон одного варианта в памяти: форк исходного состояния, принятие плана по стрелке, затем ход сутками с шагом
  * `stepMinutes` и циклами командиров сторон, когда подошёл срок. Позицию командира даёт `posture`.
@@ -187,6 +203,7 @@ export async function runVariant(
       fraction: Math.min(1, (Date.parse(state.clock.now) - startMs) / Math.max(1, untilMs - startMs)),
       phase: state.strikePlan?.phase ?? null,
       note,
+      positions: progressPositions(state, sideId),
     });
   }
 
