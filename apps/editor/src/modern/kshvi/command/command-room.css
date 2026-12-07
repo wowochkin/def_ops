@@ -7,6 +7,34 @@
   font-size: 18px;
 }
 
+.command-screen-window {
+  background: var(--cmd-room-bg);
+  color: var(--cmd-fg);
+}
+
+/* Окно карты: карта во всю высоту окна. Без явной высоты её 100% схлопываются в ноль — белое окно и сбитые подписи. */
+.command-screen-window--map {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.command-screen-window--map > .command-screen-window__header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 14px;
+}
+
+.command-screen-window--map > .kshvi-opmap {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
 .command-screen-window--connecting,
 .command-screen-window--denied {
   display: flex;

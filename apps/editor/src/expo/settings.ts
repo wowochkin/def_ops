@@ -26,7 +26,7 @@ export interface ExpoSettings {
   resultSeconds: number;
   volume: { voice: number; ambient: number; ambientOn: boolean };
   /** Число экранов и идентификаторы мониторов слева направо (пусто — по порядку системы). */
-  screens: { count: 1 | 2 | 3; order: string[] };
+  screens: { count: 1 | 2 | 3; order: string[]; /** Экраны пульта КШВИ, вынесенные в окна: order[1…] — их мониторы. */ detached?: (2 | 3)[] };
   pin: string;
   maxReplacements: number;
   /** Интро сеанса после заставки. Нет поля в старом файле — включено. */
@@ -134,6 +134,7 @@ export function normalizeSettings(raw: unknown): { settings: ExpoSettings; probl
     screens: {
       count: pick('screens.count', screens.count, count, d.screens.count),
       order: [...pick('screens.order', screens.order, order, d.screens.order)],
+      ...(Array.isArray(screens.detached) ? { detached: screens.detached.filter((v): v is 2 | 3 => v === 2 || v === 3) } : {}),
     },
     pin: pick('pin', r.pin, (v): v is string => typeof v === 'string' && /^\d{4,8}$/.test(v), d.pin),
     maxReplacements: pick('maxReplacements', r.maxReplacements, inRange(0, 5), d.maxReplacements),

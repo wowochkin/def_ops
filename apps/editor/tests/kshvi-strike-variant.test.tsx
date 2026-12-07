@@ -163,14 +163,14 @@ async function openTab(over: Record<string, unknown> = {}) {
   return { client, win, windows, onAccepted };
 }
 
-it('экран 1: strikeAccept → planningAccept, сторона сеанса, переход в «Проведение», закрытие окон', async () => {
+it('экран 1: strikeAccept → planningAccept, сторона сеанса, переход в «Проведение», окна экранов не закрываются', async () => {
   const { client, win, windows, onAccepted } = await openTab();
   await screen.findByRole('button', { name: 'Выбрать Вар. 1' });
   win.send({ type: 'strikeAccept', arrowId: 'a1' });
   await waitFor(() => expect(onAccepted).toHaveBeenCalledWith({ exerciseId: 'e1', sessionId: 's1' }));
   expect(client.planningAccept).toHaveBeenCalledWith('e1', 's1', 'a1');
   expect(readRoomSide('s1')).toBe('blue');
-  expect(windows.closeAll).toHaveBeenCalled();
+  expect(windows.closeAll).not.toHaveBeenCalled();
 });
 
 it('экран 1: отказ сервера показывается текстом, переход не выполняется', async () => {

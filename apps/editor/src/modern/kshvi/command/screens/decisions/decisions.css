@@ -542,6 +542,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   padding: 10px 12px;
@@ -858,3 +861,240 @@
   color: #9fe0b5;
   font-weight: 600;
 }
+
+.kshvi-ai-band {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+}
+
+.kshvi-ai-sheet {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cmd-decisions-accent) 65%, var(--cmd-line));
+  background:
+    linear-gradient(180deg, rgba(244, 200, 125, 0.07), transparent 42%),
+    var(--cmd-surface-deep);
+}
+
+.kshvi-ai-sheet svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.kshvi-ai-stroke {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: kshvi-ai-draw 2.4s ease-in-out forwards;
+}
+
+.kshvi-ai-sheet.is-ready .kshvi-ai-stroke {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+
+.kshvi-ai-sheet.is-ready .kshvi-ai-head {
+  animation: none;
+  opacity: 1;
+}
+
+.kshvi-ai-sheet.is-ready .kshvi-ai-nib {
+  display: none;
+}
+
+.kshvi-ai-head {
+  opacity: 0;
+  animation: kshvi-ai-head 0.4s ease-out 2s forwards;
+}
+
+.kshvi-ai-sheet.is-parked .kshvi-ai-stroke {
+  animation: none;
+  stroke: var(--cmd-dim);
+  stroke-dashoffset: 74;
+}
+
+.kshvi-ai-sheet.is-parked .kshvi-ai-head,
+.kshvi-ai-sheet.is-parked .kshvi-ai-nib {
+  opacity: 0.35;
+}
+
+.kshvi-ai-note {
+  margin: 0;
+  color: var(--cmd-decisions-muted);
+}
+
+.kshvi-ai-slip {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  border: 1px solid color-mix(in srgb, var(--cmd-decisions-accent) 55%, var(--cmd-line));
+  background: var(--cmd-decisions-panel);
+  color: #e8f1ee;
+}
+
+.kshvi-ai-slip-rail {
+  background-color: #0d1c21;
+  background-image:
+    linear-gradient(135deg, #f4c87d 0 14px, transparent 14px),
+    repeating-linear-gradient(to bottom, transparent 0 7px, #385157 7px 8px),
+    repeating-linear-gradient(to right, transparent 0 7px, #385157 7px 8px);
+}
+
+.kshvi-ai-slip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px;
+}
+
+.kshvi-ai-slip-body h3 {
+  margin: 0;
+  color: #fff;
+  font-size: calc(var(--dec-font) * 1.05);
+}
+
+.kshvi-ai-slip-body header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.kshvi-ai-slip-facts,
+.kshvi-ai-slip-reason {
+  margin: 0;
+}
+
+.kshvi-ai-slip-reason {
+  color: var(--cmd-decisions-accent);
+}
+
+.kshvi-ai-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes kshvi-ai-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes kshvi-ai-head {
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kshvi-ai-stroke,
+  .kshvi-ai-head {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  .kshvi-ai-sheet.is-parked .kshvi-ai-stroke {
+    stroke-dashoffset: 74;
+  }
+
+  .kshvi-ai-nib {
+    display: none;
+  }
+}
+
+/* Фрагмент карты сеанса вместо схемы */
+.kshvi-ai-sheet.is-map {
+  height: 300px;
+}
+
+.kshvi-ai-map {
+  position: absolute;
+  inset: 0;
+}
+
+.kshvi-ai-map .kshvi-environment-map,
+.kshvi-ai-map .kshvi-environment-map-canvas,
+.kshvi-ai-map .maplibregl-map {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.kshvi-ai-map .kshvi-opmap-scale {
+  left: auto;
+  right: 0.6rem;
+  bottom: 1.8rem;
+  width: max-content;
+  max-width: calc(100% - 1.2rem);
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #e8f0eb;
+  background: rgba(20, 28, 26, 0.88);
+}
+
+.kshvi-ai-map .kshvi-opmap-scale span,
+.kshvi-ai-map .kshvi-opmap-scale .kshvi-opmap-scale__number {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0.15rem;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  color: #e8f0eb;
+}
+
+.kshvi-ai-map .kshvi-opmap-scale__dark { fill: #1b1f1d; stroke: #e8f0eb; }
+.kshvi-ai-map .kshvi-opmap-scale__light { fill: #e8f0eb; stroke: #e8f0eb; }
+
+.kshvi-ai-map .kshvi-opmap-scale svg {
+  flex: 0 0 auto;
+}
+
+.kshvi-ai-map-title {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.6rem;
+  z-index: 3;
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  color: var(--cmd-decisions-accent);
+  background: rgba(20, 28, 26, 0.86);
+  border: 1px solid color-mix(in srgb, var(--cmd-decisions-accent) 60%, var(--cmd-line));
+}
+
+.kshvi-ai-map-key {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  display: flex;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  list-style: none;
+  font-size: 14px;
+  color: #e8f0eb;
+  background: rgba(20, 28, 26, 0.86);
+}
+
+.kshvi-ai-map-key i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 0.35rem;
+  vertical-align: -1px;
+}
+
+.kshvi-ai-map-key .is-own { background: #56b4e9; }
+.kshvi-ai-map-key .is-enemy { background: #cc79a7; transform: rotate(45deg) scale(0.85); }
+.kshvi-ai-map-key .is-arrow { height: 4px; background: #f4c87d; vertical-align: 3px; width: 20px; }

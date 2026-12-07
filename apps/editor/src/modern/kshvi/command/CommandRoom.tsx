@@ -8,6 +8,9 @@ import { commandBus, type CommandBus, type CommandBusMsg } from './command-bus';
 import {
   BEAT_INTERVAL_MS,
   commandWindows,
+  handOffWindows,
+  releaseWindows,
+  reopenAfterHandOff,
   roomSync,
   type CommandWindows,
   type WindowSyncStatus,
@@ -137,11 +140,17 @@ export function CommandRoom(
   const statusesRef = useRef(statuses);
   statusesRef.current = statuses;
   const inlineMapRef = useRef<{ resize?: () => void } | null>(null);
+  /** Какие экраны сейчас отдельными окнами — как в планировании удара: по самим окнам, а не по их сигналам. */
+  const [winOpen, setWinOpen] = useState<Readonly<{ 2: boolean; 3: boolean }>>({ 2: false, 3: false });
+  const winOpenRef = useRef(winOpen);
+  winOpenRef.current = winOpen;
   const localSubs = useRef(new Set<(m: CommandBusMsg) => void>());
   /** Экран открыт отдельным окном и отвечает — здесь его не дублируем. */
   const detached = useCallback((screen: ScreenNumber) => {
+    if (screen === 1) return false;
+    // Окно открыто приложением или само подаёт сигналы (открыто вручную).
     const status = statusesRef.current[screen];
-    return screen !== 1 && (status === 'OK' || status === 'LAG');
+    return winOpenRef.current[screen as 2 | 3] === true || status === 'OK' || status === 'LAG';
   }, []);
   const showScreen = useCallback((screen: ScreenNumber) => {
     if (detached(screen)) return;
@@ -293,9 +302,20 @@ export function CommandRoom(
     return () => clearInterval(id);
   }, [refreshSync]);
 
-  useEffect(() => () => {
-    void windows.closeAll();
+  const syncWindows = useCallback(() => {
+    const next = { 2: !!windows.isOpen(2), 3: !!windows.isOpen(3) };
+    winOpenRef.current = next;
+    setWinOpen((prev) => (prev[2] === next[2] && prev[3] === next[3] ? prev : next));
   }, [windows]);
+  useEffect(() => {
+    const timer = window.setInterval(syncWindows, 1000);
+    return () => window.clearInterval(timer);
+  }, [syncWindows]);
+
+  useEffect(() => {
+    syncWindows();
+    return () => releaseWindows(windows);
+  }, [windows, syncWindows]);
 
   const focusWindow = useCallback(
     (screen: ScreenNumber) => {
@@ -337,11 +357,17 @@ export function CommandRoom(
       exerciseId: props.exerciseId,
       sessionId: props.session.id,
       sideId: props.sideId,
-    })).catch((error: unknown) => {
+    })).then(syncWindows).catch((error: unknown) => {
       setWindowsNotice(error instanceof Error ? error.message : 'Не удалось раскрыть экраны');
     });
   };
+  /** Окна закрываются, экраны возвращаются в это окно (на одном мониторе окно могло остаться за экраном). */
+  const gatherScreens = () => {
+    void Promise.resolve(windows.closeAll()).catch(() => undefined).then(() => { syncWindows(); setWindowsNotice(null); });
+  };
   const openScreens = () => openWindows([2, 3]);
+  // Окна, переданные из планирования удара, остаются открытыми; закрыли — раскрываются снова.
+  useEffect(() => { reopenAfterHandOff(windows, openScreens); syncWindows(); }, []);
   const openScreenAgain = (screen: 2 | 3) => openWindows([screen]);
 
   const mode = projection?.mode ?? props.session.commandMode ?? 'TEAM_VS_COMPUTER';
@@ -452,7 +478,7 @@ export function CommandRoom(
     Promise.resolve(props.client.planningStart?.(props.exerciseId, props.sideId, { fresh: true })).then(
       next => {
         if (!next) { setRestartBusy(false); return; }
-        void Promise.resolve(windows.closeAll()).catch(() => undefined);
+        handOffWindows(windows, { exerciseId: next.exerciseId, sessionId: next.sessionId, sideId: props.sideId, mode: 'strike' });
         props.onReturnToPlanning?.({ exerciseId: next.exerciseId, sessionId: next.sessionId });
       },
       (error: unknown) => { setRestartError(error instanceof Error ? error.message : 'Не удалось начать заново'); setRestartBusy(false); },
@@ -508,10 +534,10 @@ export function CommandRoom(
                   key={n}
                   type="button"
                   aria-pressed={shown === n}
-                  title={detached(n) ? 'Открыт отдельным окном' : SCREEN_TITLES[n]}
+                  title={detached(n) ? 'Открыт отдельным окном — нажмите, чтобы вынести его вперёд' : SCREEN_TITLES[n]}
                   onClick={() => focusWindow(n)}
                 >
-                  {n} · {SCREEN_TITLES[n]}
+                  {n} · {SCREEN_TITLES[n]}{detached(n) ? ' ↗' : ''}
                 </button>
               ))}
             </span>
@@ -566,8 +592,8 @@ export function CommandRoom(
               <button
                 type="button"
                 onClick={() => {
+                  handOffWindows(windows, { exerciseId: props.exerciseId, sessionId: props.session.id, sideId: props.sideId, mode: 'strike' });
                   props.onReturnToPlanning?.({ exerciseId: props.exerciseId, sessionId: props.session.id });
-                  void Promise.resolve(windows.closeAll()).catch(() => undefined);
                 }}
               >
                 Перейти к планированию
@@ -646,6 +672,7 @@ export function CommandRoom(
             link={link}
             pendingSaves={view.pendingSaves}
             inSync={inSync}
+            expected={windows.detachedScreens?.()}
             onOpenAgain={openScreenAgain}
           />
           <button
@@ -656,6 +683,16 @@ export function CommandRoom(
           >
             Раскрыть экраны 2 и 3
           </button>
+          {(winOpen[2] || winOpen[3]) && (
+            <button
+              type="button"
+              className="command-room__open-screens"
+              title="Закрыть отдельные окна и показать экраны 2 и 3 здесь, кнопками 1, 2, 3"
+              onClick={gatherScreens}
+            >
+              Вернуть экраны в это окно
+            </button>
+          )}
           <button
             type="button"
             className="command-room__open-screens"

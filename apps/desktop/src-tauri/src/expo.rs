@@ -191,6 +191,18 @@ fn fit(w: &WebviewWindow, m: Option<&Monitor>) -> Result<(), String> {
     w.unminimize().map_err(e)?;
     w.set_simple_fullscreen(false).map_err(e)?;
     w.unmaximize().map_err(e)?;
+    // Главное окно на macOS не уходит в полный экран: вырез с камерой на ноутбуках закрыл бы верх страницы.
+    // Оно занимает рабочую область монитора (без строки меню и выреза); окна видов — по-прежнему на весь монитор.
+    #[cfg(target_os = "macos")]
+    if w.label() == "main" {
+        let target = match m { Some(m) => Some(m.clone()), None => w.current_monitor().map_err(e)? };
+        if let Some(m) = target {
+            let a = m.work_area();
+            w.set_position(a.position).map_err(e)?;
+            w.set_size(a.size).map_err(e)?;
+            return Ok(());
+        }
+    }
     if let Some(m) = m {
         w.set_position(PhysicalPosition::new(m.position().x, m.position().y)).map_err(e)?;
         w.set_size(*m.size()).map_err(e)?;
@@ -241,7 +253,11 @@ fn place(app: &AppHandle, editor: &tauri::Url, index: u32, target: Option<&Monit
         .decorations(false).visible(false).focused(false)
         .build().map_err(|e| format!("окно {label} не открылось: {e}"))?;
     fit(&w, target)?;
-    w.show().map_err(|e| e.to_string())
+    w.show().map_err(|e| e.to_string())?;
+    // Отладка окон экранов: `DEFOPS_DEVTOOLS=1 npm run desktop:app` открывает инспектор у каждого окна вида.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("DEFOPS_DEVTOOLS").is_some() { w.open_devtools(); }
+    Ok(())
 }
 
 #[tauri::command]

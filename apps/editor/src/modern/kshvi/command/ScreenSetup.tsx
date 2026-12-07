@@ -10,11 +10,14 @@ import {
 import { useCommandAudio } from './audio/CommandAudioProvider';
 import {
   SCREEN_TITLES,
-  assignmentFromOrder,
+  assignmentFromLayout,
+  commandLayout,
+  defaultDetached,
+  readDetached,
+  writeDetached,
   assignmentProblem,
   browserDisplays,
   displayFromMonitor,
-  monitorOrder,
   readPlacement,
   writePlacement,
   type DisplayInfo,
@@ -48,7 +51,7 @@ export function ScreenSetup(props: Readonly<{
       const monitors = await desktopWindows().monitors().catch(() => []);
       const displays = [...monitors].sort((a, b) => a.x - b.x || a.y - b.y).map(displayFromMonitor);
       const saved = await settingsStore().load();
-      setAssignment(assignmentFromOrder(saved.screens.order, displays));
+      setAssignment(assignmentFromLayout(saved.screens.order, saved.screens.detached ?? readDetached() ?? defaultDetached(displays.length), displays));
       setState({ status: 'ready', displays });
       return;
     }
@@ -109,7 +112,9 @@ export function ScreenSetup(props: Readonly<{
     if (desktop) {
       const store = settingsStore();
       const saved = await store.load();
-      await store.save({ ...saved, screens: { ...saved.screens, order: monitorOrder(assignment, displays) } });
+      const layout = commandLayout(assignment, displays);
+      writeDetached(layout.detached);
+      await store.save({ ...saved, screens: { ...saved.screens, order: layout.order, detached: layout.detached } });
     } else {
       const find = (screen: 2 | 3) => displays.find(display => display.id === assignment[screen]);
       const second = find(2);

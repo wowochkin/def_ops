@@ -23,6 +23,15 @@ export type SuggestedSection = Readonly<{
 
 const MAX_SECTIONS = 8;
 
+/**
+ * Движение сухопутных войск по направлениям ведёт план удара (стрелки направлений), а не карточки решений:
+ * наступление, оборону, отход, перегруппировку, ввод эшелонов и резерва и форсирование он выдаёт сам или
+ * отклоняет по занятости частей. В карточки попадает только то, что план не делает, — прикрытие фланга.
+ */
+export const PLANNED_BY_STRIKE_PLAN: ReadonlySet<string> = new Set([
+  'attack', 'defend', 'regroup', 'commit-second-echelon', 'commit-strategic-reserve', 'cross-river', 'withdraw',
+]);
+
 /** Действия по противнику: цель берётся только из сведений о нём, а не по своим войскам. */
 const ENEMY_TARGET_ACTIONS = new Set([
   'attack', 'missile-strike-node', 'artillery-fire-area', 'counter-battery', 'mlrs-salvo', 'air-strike',
@@ -76,7 +85,7 @@ export function suggestedDecisions(input: Readonly<{
     ) ?? null;
     const typical = typicalVariants({
       section,
-      actionTypes: input.actionTypes,
+      actionTypes: input.actionTypes.filter(item => !PLANNED_BY_STRIKE_PLAN.has(item.id)),
       areaUnits,
       clock: projection.clock,
       newDraftId: input.newDraftId,

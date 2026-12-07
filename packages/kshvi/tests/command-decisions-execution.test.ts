@@ -315,4 +315,26 @@ describe('доведение и исполнение', () => {
       expect(state.units['r-n1']!.activeDecisionId).toBeNull();
     });
   });
+
+  it('группа, сошедшаяся в одну точку, встаёт в районе фронтом через интервал, а не друг на друге', () => {
+    const ids = ['r-n1', 'r-n2', 'r-n3', 'r-n4'];
+    const units = [
+      ...ids.map(id => dUnit({ id, sideId: 'red', directionId: 'dir-n', position: [30, 50] })),
+      dUnit({ id: 'b-far', sideId: 'blue', directionId: 'dir-b', position: [35, 55] }),
+    ];
+    const base = decisionOperation(units);
+    const row = testDecision({
+      id: 'dec:red:group', sideId: 'red', sectionId: north, actionTypeId: 'attack', unitIds: ids, status: 'DELIVERED',
+      startAt: '2030-01-01T05:00:00.000Z',
+      geometry: { kind: 'AREA', coordinates: [[29.99, 50.21], [30.01, 50.21], [30.01, 50.19], [29.99, 50.19]] },
+    });
+    const state = stepMinutes({ ...base, decisions: { ...base.decisions, [row.id]: row } }, 5);
+    const ends = ids.map(id => state.units[id]!.route!.at(-1)!);
+    const km = (a: readonly number[], b: readonly number[]) =>
+      Math.hypot((a[0]! - b[0]!) * 111.195 * Math.cos((50.2 * Math.PI) / 180), (a[1]! - b[1]!) * 111.195);
+    for (let i = 0; i < ends.length; i += 1) for (let j = i + 1; j < ends.length; j += 1) expect(km(ends[i]!, ends[j]!)).toBeGreaterThan(2.9);
+    // Фронт поперёк движения на север: все на одной широте, центр строя — центр района.
+    expect(new Set(ends.map(point => point[1]!.toFixed(4))).size).toBe(1);
+    expect(ends.reduce((sum, point) => sum + point[0]!, 0) / ends.length).toBeCloseTo(30, 4);
+  });
 }, 150_000);

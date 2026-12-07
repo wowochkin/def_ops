@@ -1310,6 +1310,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
   useEffect(() => {
     let disposed = false;
     let detach: (() => void) | undefined;
+    let stopKick: (() => void) | undefined;
     setError('');
     void import('maplibre-gl').then(lib => {
       if (disposed || !container.current) return;
@@ -1320,6 +1321,29 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
       } });
       instance.current = canvas;
       mapLib.current = lib;
+      // Окно экрана открывается скрытым и переезжает на другой монитор (другой масштаб пикселей): холст WebGL
+      // остаётся белым, пока карту не заставят пересчитать размер и перерисоваться.
+      const kick = (): void => {
+        if (disposed) return;
+        try { canvas.resize(); canvas.triggerRepaint(); } catch { /* карта уже снята */ }
+      };
+      const timers = [300, 1200, 3500].map(ms => window.setTimeout(kick, ms));
+      window.addEventListener('resize', kick);
+      document.addEventListener('visibilitychange', kick);
+      let ratio: MediaQueryList | null = null;
+      const watchRatio = (): void => {
+        ratio?.removeEventListener('change', onRatio);
+        ratio = typeof window.matchMedia === 'function' ? window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`) : null;
+        ratio?.addEventListener?.('change', onRatio);
+      };
+      function onRatio(): void { kick(); watchRatio(); }
+      watchRatio();
+      stopKick = () => {
+        timers.forEach(id => window.clearTimeout(id));
+        window.removeEventListener('resize', kick);
+        document.removeEventListener('visibilitychange', kick);
+        ratio?.removeEventListener?.('change', onRatio);
+      };
       if (latest.current.interaction) detach = attachEditorInteractions(canvas, () => latest.current.interaction, () => latest.current.map);
       canvas.addControl(new lib.NavigationControl(), 'top-right');
       canvas.on('load', () => {
@@ -1364,6 +1388,7 @@ export function EnvironmentMapPreview({ style, bounds, map, weatherRasters, inte
       readyOnce.current = false;
       readyCleanup.current?.();
       readyCleanup.current = undefined;
+      stopKick?.();
       detach?.();
       instance.current?.remove();
       instance.current = null;

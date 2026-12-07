@@ -15,6 +15,20 @@ describe('окружение', () => {
     const state = moraleOperation([testUnit({ id: 'b1', sideId: 'red' }), enemy('n', 30, 50.1), enemy('e', 30.15, 50)]);
     expect(isEncircled(state, state.units.b1!)).toBe(false);
   });
+  it('свои ближе противника в секторе прикрывают его — не окружена', () => {
+    const state = moraleOperation([
+      testUnit({ id: 'b1', sideId: 'red' }), testUnit({ id: 'b2', sideId: 'red', position: at(30, 49.95) }),
+      enemy('n', 30, 50.1), enemy('e', 30.15, 50), enemy('s', 30, 49.9),
+    ]);
+    expect(isEncircled(state, state.units.b1!)).toBe(false);
+  });
+  it('свои дальше противника сектор не прикрывают', () => {
+    const state = moraleOperation([
+      testUnit({ id: 'b1', sideId: 'red' }), testUnit({ id: 'b2', sideId: 'red', position: at(30, 49.85) }),
+      enemy('n', 30, 50.1), enemy('e', 30.15, 50), enemy('s', 30, 49.9),
+    ]);
+    expect(isEncircled(state, state.units.b1!)).toBe(true);
+  });
   it('противник дальше 20 км не считается', () => {
     const state = moraleOperation([testUnit({ id: 'b1', sideId: 'red' }), enemy('n', 30, 50.3), enemy('e', 30.15, 50), enemy('s', 30, 49.9)]);
     expect(isEncircled(state, state.units.b1!)).toBe(false);

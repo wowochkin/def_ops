@@ -4428,6 +4428,19 @@
       "limitations": "Только проведение КШВИ; эмпирическая калибровка не выполнена"
     },
     {
+      "id": "kshvi-decisions-deployment",
+      "kind": "assumption",
+      "module": "packages/kshvi/src/command/decisions/rules.ts",
+      "title": "Размещение группы частей в районе решения КШВИ (учебное допущение)",
+      "description": "Группа, выходящая в район, сохраняет свой строй, ужатый до размеров района; если части при этом сходятся ближе половины minSpacingKm, они встают фронтом поперёк направления движения через minSpacingKm, по unitsPerRow в линии, следующие линии — позади через тот же интервал.",
+      "source": "Учебное допущение DEC-COMMAND-V1",
+      "parameters": {
+        "minSpacingKm": 3,
+        "unitsPerRow": 6
+      },
+      "limitations": "Только проведение КШВИ; интервал один для всех частей независимо от их размера; эмпирическая калибровка не выполнена"
+    },
+    {
       "id": "kshvi-decisions-delivery",
       "kind": "assumption",
       "module": "packages/kshvi/src/command/decisions/rules.ts",
@@ -4577,7 +4590,7 @@
       "kind": "assumption",
       "module": "packages/kshvi/src/command/morale/coefficients.ts",
       "title": "Окружение и МПС проведения КШВИ (учебное допущение)",
-      "description": "Параметры распознавания окружения для снижения МПС.",
+      "description": "Параметры распознавания окружения для снижения МПС: противник держит не меньше minQuadrants из четырёх секторов в радиусе radiusKm; сектор держит противник, если его ближайшая часть там ближе ближайшей своей (своя ближе прикрывает этот бок).",
       "source": "Учебное допущение MPS-COMMAND-V1",
       "parameters": {
         "radiusKm": 20,

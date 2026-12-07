@@ -130,12 +130,11 @@ function unitRoute(
   decisionId: string,
   unitId: string,
   executionShare: number,
-  groupCenter: LonLat | null = null,
+  slot: LonLat | null = null,
 ): readonly LonLat[] | null {
   if (!geometry) return null;
-  if (geometry.kind === 'AREA' && groupCenter) {
-    const target = formationPoint(unit.position, groupCenter, geometryPoints(geometry));
-    if (target) return [unit.position, distorted ? offsetPoint(target, ctx, decisionId, unitId) : target];
+  if (geometry.kind === 'AREA' && slot) {
+    return [unit.position, distorted ? offsetPoint(slot, ctx, decisionId, unitId) : slot];
   }
   if (geometry.kind === 'ROUTE') {
     // Каждая часть идёт параллельно стрелке от своего места: строй сохраняется, части не сходятся в одну точку.
@@ -150,6 +149,47 @@ function unitRoute(
   const target = nearestGeometryPoint(unit.position, geometry);
   const end = distorted ? offsetPoint(target, ctx, decisionId, unitId) : target;
   return [unit.position, end];
+}
+
+const KM_PER_DEG = 111.195;
+
+/**
+ * Места группы в районе: строй группы, ужатый до размеров района. Если при этом части сходятся ближе половины
+ * интервала, они встают фронтом поперёк направления движения через deployment.minSpacingKm в порядке своего
+ * положения слева направо, по unitsPerRow в линии, следующие линии — позади. Иначе дивизии сходились в одну точку.
+ */
+function areaSlots(units: readonly CommandUnit[], ring: readonly LonLat[]): Map<string, LonLat> {
+  const slots = new Map<string, LonLat>();
+  const center = centroid(ring);
+  const group = centroid(units.map(unit => unit.position));
+  if (!center || !group) return slots;
+  const kept = units.map(unit => [unit.id, formationPoint(unit.position, group, ring) ?? center] as const);
+  const { minSpacingKm, unitsPerRow } = DECISION_RULES.deployment;
+  const crowded = kept.some(([, a], i) => kept.some(([, b], j) => j > i && distanceKm(a, b) < minSpacingKm / 2));
+  if (!crowded) {
+    for (const [id, point] of kept) slots.set(id, point);
+    return slots;
+  }
+  const kx = KM_PER_DEG * Math.cos((center[1] * Math.PI) / 180);
+  let ax = (center[0] - group[0]) * kx;
+  let ay = (center[1] - group[1]) * KM_PER_DEG;
+  const len = Math.hypot(ax, ay);
+  if (len < 1e-6) { ax = 0; ay = 1; } else { ax /= len; ay /= len; }
+  const lx = ay;
+  const ly = -ax;
+  const lateral = (point: LonLat): number => (point[0] - group[0]) * kx * lx + (point[1] - group[1]) * KM_PER_DEG * ly;
+  const order = [...units].sort((a, b) => lateral(a.position) - lateral(b.position) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const perRow = Math.max(1, Math.min(unitsPerRow, order.length));
+  order.forEach((unit, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, order.length - row * perRow);
+    const side = (i - row * perRow - (inRow - 1) / 2) * minSpacingKm;
+    const back = row * minSpacingKm;
+    const x = lx * side - ax * back;
+    const y = ly * side - ay * back;
+    slots.set(unit.id, [center[0] + x / kx, center[1] + y / KM_PER_DEG]);
+  });
+  return slots;
 }
 
 /** Место части в районе: её смещение от центра группы, ужатое до размеров района. */
@@ -439,9 +479,9 @@ function stepDecision(
     const deliveredIds = [...dispatch.deliveredUnitIds];
     const distorted = new Set(dispatch.distortedUnitIds);
     let units = { ...state.units } as Record<string, CommandUnit>;
-    const groupCenter = deliveredIds.length > 1
-      ? centroid(deliveredIds.flatMap(unitId => (units[unitId] ? [units[unitId]!.position] : [])))
-      : null;
+    const slots = decision.geometry?.kind === 'AREA' && deliveredIds.length > 1
+      ? areaSlots(deliveredIds.flatMap(unitId => (units[unitId] ? [units[unitId]!] : [])), geometryPoints(decision.geometry))
+      : new Map<string, LonLat>();
     for (const unitId of deliveredIds) {
       const unit = units[unitId];
       if (!unit) continue;
@@ -453,7 +493,7 @@ function stepDecision(
         decision.id,
         unitId,
         moraleApplied.executionShare,
-        groupCenter,
+        slots.get(unitId) ?? null,
       );
       units[unitId] = { ...unit, activeDecisionId: decision.id, route };
     }

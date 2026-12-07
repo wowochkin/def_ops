@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CommandAudioContext, silentAudio } from '../../audio-port';
 import { memoryCommandBus } from '../../command-bus';
+import type { ChatMessage } from '@def-ops/staff-service/llm';
 import { DecisionsScreenView } from '../DecisionsScreen';
 import type { DecisionsScreenDeps } from './decisions-adapter';
 import {
@@ -133,6 +134,14 @@ function shotProjection(): SideProjection {
 }
 
 
+async function previewAsk(messages: readonly ChatMessage[], signal: AbortSignal): Promise<unknown> {
+  if (signal.aborted) return { decisions: [] };
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const text = messages.map(message => (typeof message.content === 'string' ? message.content : '')).join('\n');
+  const n = text.match(/^(\d+)\./m);
+  return { decisions: n ? [{ n: Number(n[1]), reason: 'ближайшая цель по сведениям стороны' }] : [] };
+}
+
 function PreviewHost(): JSX.Element {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const shot = params.get('shot') === '1';
@@ -232,7 +241,11 @@ function PreviewHost(): JSX.Element {
 
   return (
     <CommandAudioContext.Provider value={silentAudio}>
-      <DecisionsScreenView deps={deps} receivedAt={Date.parse(projection.clock.now)} />
+      <DecisionsScreenView
+        deps={deps}
+        receivedAt={Date.parse(projection.clock.now)}
+        askModel={previewAsk}
+      />
     </CommandAudioContext.Provider>
   );
 }

@@ -26,10 +26,14 @@ export function RoomStatusBar(
     link: ProjectionLink;
     pendingSaves: number;
     inSync: boolean;
+    /** Экраны, которые должны быть отдельными окнами; остальные показываются в главном окне и не ждут ответа. */
+    expected?: readonly (2 | 3)[];
     onOpenAgain(screen: 2 | 3): void;
   }>,
 ): JSX.Element {
   const screens: ScreenNumber[] = [1, 2, 3];
+  const expected = props.expected ?? [2, 3];
+  const running = expected.some((screen) => props.statuses[screen] === 'OK' || props.statuses[screen] === 'LAG');
   return (
     <footer className="command-room-status" aria-label="Состояние окон">
       <p className="command-room-status__link">
@@ -38,6 +42,13 @@ export function RoomStatusBar(
       <ul className="command-room-status__screens">
         {screens.map((screen) => {
           const status = props.statuses[screen];
+          if (screen !== 1 && running && !expected.includes(screen)) {
+            return (
+              <li key={screen} className={`command-room-status__row ${STATUS_CLASS.OK}`}>
+                <span>{screenLabel(screen)}: в этом окне</span>
+              </li>
+            );
+          }
           return (
             <li key={screen} className={`command-room-status__row ${STATUS_CLASS[status]}`}>
               <span>

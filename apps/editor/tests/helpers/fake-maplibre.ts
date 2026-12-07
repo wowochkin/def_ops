@@ -10,6 +10,9 @@ export class FakeMap {
 
   size = { ...FakeMap.defaultSize };
 
+  /** Источники стиля, которые отдаёт getStyle (например, модель высот). */
+  styleSources: Record<string, { type: string }> = {};
+
   featuresAt: Array<{ layer: { id: string }; properties: Record<string, unknown> }> = [];
 
   remove = vi.fn();
@@ -30,6 +33,12 @@ export class FakeMap {
   dragRotate = { disable: vi.fn(), enable: vi.fn() };
   touchZoomRotate = { disableRotation: vi.fn(), enableRotation: vi.fn() };
   doubleClickZoom = { disable: vi.fn(), enable: vi.fn() };
+  pitch = 0;
+  terrain: unknown = null;
+  setMaxPitch = vi.fn();
+  getPitch = vi.fn(() => this.pitch);
+  getTerrain = vi.fn(() => this.terrain);
+  setTerrain = vi.fn((value: unknown) => { this.terrain = value; });
 
   setFilter = vi.fn();
   setPaintProperty = vi.fn();
@@ -114,7 +123,7 @@ export class FakeMap {
   });
 
   getStyle(): StyleSpecification {
-    return { version: 8, sources: {}, layers: this.layers } as StyleSpecification;
+    return { version: 8, sources: this.styleSources, layers: this.layers } as StyleSpecification;
   }
 
   getContainer(): { clientWidth: number; clientHeight: number } {

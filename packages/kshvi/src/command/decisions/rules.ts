@@ -46,6 +46,7 @@ export const DECISION_RULES = {
   conflicts: { roadProximityKm: 1, skyProximityKm: 20 },
   chain: { junctionDeadlineMinutes: 120, neighborUrgencyBoost: 0.3 },
   variants: { perSection: 3, resourceShare: 0.1, forecastsPerStep: 1 },
+  deployment: { minSpacingKm: 3, unitsPerRow: 6 },
 } as const;
 
 export const DECISION_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof DECISION_RULES, 'assumptionId'>>> = {
@@ -57,4 +58,5 @@ export const DECISION_NORM_ROWS: Readonly<Record<string, Exclude<keyof typeof DE
   'kshvi-decisions-conflicts': 'conflicts',
   'kshvi-decisions-chain': 'chain',
   'kshvi-decisions-variants': 'variants',
+  'kshvi-decisions-deployment': 'deployment',
 };

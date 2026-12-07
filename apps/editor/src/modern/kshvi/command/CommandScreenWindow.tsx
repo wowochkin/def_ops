@@ -189,7 +189,10 @@ export function CommandScreenWindow(props: Readonly<{
   return (
     <CommandAudioProvider projection={projection}>
       <CommandRoomProvider view={view}>
-        <div className="command-screen-window" {...hookAttrs(projection)}>
+        <div
+          className={props.windowRef.screen === 2 ? 'command-screen-window command-screen-window--map' : 'command-screen-window'}
+          {...hookAttrs(projection)}
+        >
           <header className="command-screen-window__header">
             <span>Экран {props.windowRef.screen}</span>
             <AudioToggle />

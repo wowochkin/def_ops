@@ -70,7 +70,8 @@ import {
   useCommandSheet,
   useEnvironmentSnapshot,
 } from '../map/useEnvironmentSnapshot';
-import { buildWeatherRasters, weatherCovers } from '../map/weather-frame';
+import { buildWeatherRasters, rastersVisible, visibleWeatherField, weatherCovers } from '../map/weather-frame';
+import { enableTilt, toggleTilt } from '../map/relief';
 import type { KshviClient } from '../../kshvi-api';
 import { Quantity } from '../Quantity';
 import { readRoomSelection, writeRoomSelection } from '../room-selection';
@@ -115,6 +116,7 @@ export function OperationMapScreen(props: Readonly<{
 }>): JSX.Element {
   const [mapReady, setMapReady] = useState(false);
   const [liveMap, setLiveMap] = useState<MapLibreMap | null>(null);
+  const [tilted, setTilted] = useState(false);
   const ghostRef = useRef<HTMLDivElement>(null);
   const layerPanelRef = useRef<HTMLDivElement>(null);
   const runtimeRef = useRef<{
@@ -145,6 +147,7 @@ export function OperationMapScreen(props: Readonly<{
     (state: Readonly<{
       visibility: LayerVisibility;
       weatherField: MapWeatherField;
+      weatherChosen: boolean;
       selectedUnitId: string | null;
       openDraftId: string | null;
       focusArea: RoomArea | null;
@@ -160,7 +163,7 @@ export function OperationMapScreen(props: Readonly<{
         case 'toggle':
           return { ...state, visibility: toggleLayer(state.visibility, action.id) };
         case 'weather':
-          return { ...state, weatherField: action.field };
+          return { ...state, weatherField: action.field, weatherChosen: true };
         case 'select':
           return { ...state, selectedUnitId: action.unitId };
         case 'draft':
@@ -176,6 +179,7 @@ export function OperationMapScreen(props: Readonly<{
     {
       visibility: defaultVisibility(),
       weatherField: 'precipitation' as MapWeatherField,
+      weatherChosen: false,
       selectedUnitId: null,
       openDraftId: null,
       focusArea: null,
@@ -239,8 +243,9 @@ export function OperationMapScreen(props: Readonly<{
   const shownSheet = useMemo(() => {
     if (!splitSheet) return null;
     const markers = [
-      // Принят план удара: стрелы исходного листа неактуальны, замысел ведёт принятый вариант.
-      ...(ui.visibility.INTENT ? splitSheet.intent.filter(marker => !(planAccepted && marker.sideId === ownSideIdForSheet && isStrikeSign(marker))) : []),
+      // Принят план удара: стрелы и задачи исходного листа неактуальны (обеих сторон, как в планировании) —
+      // замысел ведёт нанесённый пользователем вариант.
+      ...(ui.visibility.INTENT ? splitSheet.intent.filter(marker => !(planAccepted && isStrikeSign(marker))) : []),
       ...splitSheet.units.filter(marker => (
         marker.sideId === ownSideIdForSheet ? ui.visibility.OWN_FORCES : ui.visibility.ENEMY
       )),
@@ -286,6 +291,13 @@ export function OperationMapScreen(props: Readonly<{
     };
   }, [layerData, props.projection, strippedSheet]);
 
+  // Пока поле не выбрано вручную, берём то, что на этот момент что-то показывает: сухие осадки дают пустой слой.
+  const weatherField = useMemo((): MapWeatherField => {
+    if (ui.weatherChosen || snapshotState.status !== 'ready' || !props.projection || !environment?.bounds) return ui.weatherField;
+    if (!ui.visibility.WEATHER) return ui.weatherField;
+    return visibleWeatherField(snapshotState.weather, environment.bounds, props.projection.clock.now, ui.weatherField);
+  }, [snapshotState, props.projection?.clock.now, ui.weatherField, ui.weatherChosen, ui.visibility.WEATHER, environment?.bounds, props.projection]);
+
   const weatherRasters = useMemo((): readonly WeatherRaster[] => {
     if (snapshotState.status !== 'ready' || !props.projection || !environment?.bounds) return [];
     if (!ui.visibility.WEATHER) return [];
@@ -293,16 +305,11 @@ export function OperationMapScreen(props: Readonly<{
       snapshotState.weather,
       environment.bounds,
       props.projection.clock.now,
-      ui.weatherField,
+      weatherField,
     );
-  }, [
-    snapshotState,
-    props.projection?.clock.now,
-    ui.weatherField,
-    ui.visibility.WEATHER,
-    environment?.bounds,
-    props.projection,
-  ]);
+  }, [snapshotState, props.projection?.clock.now, weatherField, ui.visibility.WEATHER, environment?.bounds, props.projection]);
+
+  const weatherEmpty = ui.visibility.WEATHER && weatherRasters.length > 0 && !rastersVisible(weatherRasters);
 
   const weatherMissing = useMemo(() => {
     if (snapshotState.status !== 'ready' || !props.projection || !environment?.bounds || !ui.visibility.WEATHER) return false;
@@ -430,8 +437,10 @@ export function OperationMapScreen(props: Readonly<{
   }, [leavePick, props.bus]);
 
   const onMapReadyImpl = useCallback((canvas: MapLibreMap, tools: MapReadyTools) => {
-    canvas.dragRotate.disable();
-    canvas.touchZoomRotate.disableRotation();
+    // Карту можно наклонить (правая кнопка, Ctrl + перетаскивание, щипок) — под наклоном виден рельеф.
+    const stopTilt = enableTilt(canvas);
+    const onPitch = () => setTilted(canvas.getPitch() > 1);
+    canvas.on('pitchend', onPitch);
     const handle = installLiveLayers(canvas, tools.font);
     const symbolsSheet = fullSheet && fullSheet !== 'error' ? fullSheet : strippedSheet;
     // Вместе со знаками листа — знаки библиотеки для частей и контактов без своего знака.
@@ -574,6 +583,8 @@ export function OperationMapScreen(props: Readonly<{
 
     return () => {
       cancelAnimationFrame(resizeFrame);
+      stopTilt();
+      canvas.off('pitchend', onPitch);
       setMapReady(false);
       setLiveMap(null);
       canvas.off('click', mapClick);
@@ -771,6 +782,12 @@ export function OperationMapScreen(props: Readonly<{
         </p>
       )}
 
+      {showMap && weatherEmpty && !weatherMissing && (
+        <p className="kshvi-opmap__weather-note" role="status">
+          По выбранному полю погоды сейчас ничего не отмечено: на карте оно пусто. Выберите другое поле в панели слоёв.
+        </p>
+      )}
+
       {showMap && (
         <>
           <div ref={layerPanelRef} tabIndex={-1}>
@@ -779,9 +796,11 @@ export function OperationMapScreen(props: Readonly<{
               onToggle={id => {
                 dispatch({ type: 'toggle', id });
               }}
-              weatherField={ui.weatherField}
+              weatherField={weatherField}
               onWeatherField={field => dispatch({ type: 'weather', field })}
               onFitSheet={() => runtimeRef.current?.fitSheet()}
+              tilted={tilted}
+              onTilt={() => { if (runtimeRef.current) setTilted(toggleTilt(runtimeRef.current.map)); }}
               counts={layerCounts}
             />
           </div>

@@ -2,7 +2,7 @@ import {
   ACTION_TYPES,
   type SideProjection,
 } from '@def-ops/kshvi/command';
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import type { KshviClient } from '../../kshvi-api';
 import type { CommandBus } from '../command-bus';
 import type { ProjectionLink } from '../room-types';
@@ -22,6 +22,9 @@ import { ProposeMenu } from './decisions/ProposeMenu';
 import { RejectMenu } from './decisions/RejectMenu';
 import { SectionDetail } from './decisions/SectionDetail';
 import { SectionList } from './decisions/SectionList';
+import { askDecisionModel } from './decisions/ai-chat';
+import { aiDecisionCatalog } from './decisions/model/ai-decisions';
+import { useAiDecisions, type AiAsk } from './decisions/model/useAiDecisions';
 import { SuggestedPanel } from './decisions/SuggestedPanel';
 import { unitsForArea } from './decisions/model/availability';
 import { stateFromDecision } from './decisions/model/constructor-state';
@@ -49,15 +52,24 @@ export function DecisionsScreen(props: Readonly<{
     projection: props.projection,
     link: props.link,
   });
-  return <DecisionsScreenView deps={deps} receivedAt={props.receivedAt} />;
+  return <DecisionsScreenView deps={deps} receivedAt={props.receivedAt} askModel={askDecisionModel} mapContext={{ client: props.client, exerciseId: props.exerciseId }} />;
 }
 
 export function DecisionsScreenView(props: Readonly<{
   deps: DecisionsScreenDeps;
   receivedAt?: number | null;
+  askModel?: AiAsk | null;
+  /** Клиент и упражнение для фрагмента карты в предлагаемых решениях; без них — схема. */
+  mapContext?: Readonly<{ client: KshviClient; exerciseId: string }>;
 }>): JSX.Element {
   const screen = useDecisionsScreen(props.deps);
   const [mode, setMode] = useState<'SUGGESTED' | 'FULL'>('SUGGESTED');
+  const catalog = useMemo(() => aiDecisionCatalog(screen.suggestions), [screen.suggestions]);
+  const ai = useAiDecisions({
+    enabled: mode === 'SUGGESTED' && screen.activePanel !== 'COMMANDER',
+    catalog,
+    ask: props.askModel ?? null,
+  });
   useEffect(() => {
     if (screen.openConstructorSectionId) setMode('FULL');
   }, [screen.openConstructorSectionId]);
@@ -235,6 +247,10 @@ export function DecisionsScreenView(props: Readonly<{
               saveBySection={screen.saveBySection}
               nowMs={Date.parse(projection.clock.now)}
               verdictFor={screen.verdictFor}
+              ownUnits={projection.ownUnits}
+              contacts={projection.contacts}
+              ai={{ phase: ai.phase, note: ai.note, picks: ai.picks, onAsk: ai.ask }}
+              mapContext={props.mapContext ? { ...props.mapContext, projection } : undefined}
               onPrepare={(section, state) => void screen.prepareSuggested(section, state)}
               onAccept={(section, decision) => {
                 screen.selectSection(section.id);

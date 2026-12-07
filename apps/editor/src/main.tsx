@@ -13,9 +13,10 @@ const root = createRoot(document.getElementById('root')!);
 let prepared = false;
 let stressWarning = '';
 async function mount(full = false) {
-  const { commandWindowRef } = await import('./modern/kshvi/command/command-windows');
+  const { commandWindowRef, followRoute } = await import('./modern/kshvi/command/command-windows');
   const commandRef = commandWindowRef(location.search);
   if (commandRef) {
+    followRoute(commandRef);
     const [{ CommandScreenWindow }, { ExerciseClient }, { readSessionCsrf }] = await Promise.all([
       import('./modern/kshvi/command/CommandScreenWindow'),
       import('./modern/kshvi/kshvi-api'),

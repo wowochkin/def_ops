@@ -70,3 +70,29 @@ describe('настройка экранов пульта', () => {
     audio.dispose();
   });
 });
+
+import { assignmentFromLayout, commandLayout, defaultDetached } from '../src/modern/kshvi/command/screen-setup';
+
+describe('раскладка вынесенных экранов', () => {
+  const display = (id: string) => ({ id, label: id, left: 0, top: 0, width: 1920, height: 1080, primary: false });
+  const two = [display('A'), display('TV')];
+
+  it('два монитора: экран 3 на телевизоре, экран 2 остаётся в главном окне', () => {
+    const layout = commandLayout({ 1: 'A', 3: 'TV' }, two);
+    expect(layout).toEqual({ order: ['A', 'TV'], detached: [3] });
+    expect(assignmentFromLayout(layout.order, layout.detached, two)).toEqual({ 1: 'A', 3: 'TV' });
+  });
+
+  it('без явного выбора свободные мониторы достаются экранам 2 и 3 по порядку', () => {
+    expect(commandLayout({}, [display('A'), display('B'), display('C')])).toEqual({ order: ['A', 'B', 'C'], detached: [2, 3] });
+    expect(commandLayout({}, two)).toEqual({ order: ['A', 'TV'], detached: [2] });
+  });
+
+  it('экран на мониторе главного окна не выносится, прежняя раскладка по умолчанию', () => {
+    expect(commandLayout({ 1: 'A', 2: 'A', 3: 'A' }, two).detached).toEqual([]);
+    expect(commandLayout({ 1: 'A', 2: 'A' }, two).detached).toEqual([3]);
+    expect(defaultDetached(2)).toEqual([2]);
+    expect(defaultDetached(3)).toEqual([2, 3]);
+    expect(defaultDetached(1)).toEqual([]);
+  });
+});

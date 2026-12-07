@@ -23,15 +23,26 @@ function encirclementQuadrant(bearing: number): number {
   return 3;
 }
 
+/**
+ * Окружена, если противник держит не меньше minQuadrants секторов в радиусе radiusKm. Сектор держит противник,
+ * когда его ближайшая часть там ближе ближайшей своей: своя часть ближе прикрывает этот бок — путь к своим открыт.
+ * Без этого на плотном фронте «окружённой» оказывается любая часть у передовой и в прорыве.
+ */
 export function isEncircled(state: OperationState, unit: CommandUnit): boolean {
   const { radiusKm, minQuadrants } = COMMAND_MORALE.encirclement;
-  const quadrants = new Set<number>();
+  const enemy = new Map<number, number>();
+  const own = new Map<number, number>();
   for (const other of Object.values(state.units)) {
-    if (!other || other.sideId === unit.sideId || other.personnel.strength <= 0) continue;
-    if (distanceKm(unit.position, other.position) > radiusKm) continue;
-    quadrants.add(encirclementQuadrant(bearingDeg(unit.position, other.position)));
+    if (!other || other.id === unit.id || other.personnel.strength <= 0) continue;
+    const km = distanceKm(unit.position, other.position);
+    if (km > radiusKm) continue;
+    const quadrant = encirclementQuadrant(bearingDeg(unit.position, other.position));
+    const nearest = other.sideId === unit.sideId ? own : enemy;
+    nearest.set(quadrant, Math.min(nearest.get(quadrant) ?? Infinity, km));
   }
-  return quadrants.size >= minQuadrants;
+  let held = 0;
+  for (const [quadrant, km] of enemy) if (!((own.get(quadrant) ?? Infinity) < km)) held += 1;
+  return held >= minQuadrants;
 }
 
 export type MoraleSignal = Readonly<{

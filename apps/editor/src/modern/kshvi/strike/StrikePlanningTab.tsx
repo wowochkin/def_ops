@@ -2,7 +2,10 @@ import { RestartConfirm } from '../RestartConfirm';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { CommandMode, StrikeArrow, VariantProgress } from '@def-ops/kshvi/command';
 import { commandBus, memoryCommandBus, type CommandBus } from '../command/command-bus';
-import { commandWindows, type CommandWindows } from '../command/command-windows';
+import { CommandAudioProvider } from '../command/audio/CommandAudioProvider';
+import { ScreenSetup } from '../command/ScreenSetup';
+import '../command/command-room.css';
+import { commandWindows, handOffWindows, releaseWindows, reopenAfterHandOff, reopenPending, type CommandWindows } from '../command/command-windows';
 import type { CommandWindowRef, ScreenNumber } from '../command/room-types';
 import { writeRoomSide } from '../command/room-side';
 import type { ExerciseCard, KshviClient, PlanningEvent, PlanningView } from '../kshvi-api';
@@ -254,7 +257,8 @@ function StrikeWorkspace(props: Readonly<{
     setVisited((all) => new Set([...all, 3]));
   }, [windows]);
 
-  useEffect(() => () => { void Promise.resolve(windows.closeAll()).catch(() => undefined); }, [windows]);
+  // При переходе в проведение окна уже закрыты и их раскроет следующий раздел — второй раз не закрывать.
+  useEffect(() => () => releaseWindows(windows), [windows]);
   const [winOpen, setWinOpen] = useState<Readonly<{ 2: boolean; 3: boolean }>>({ 2: false, 3: false });
   const syncWindows = useCallback(() => {
     const next = { 2: !!windows.isOpen(2), 3: !!windows.isOpen(3) };
@@ -290,7 +294,7 @@ function StrikeWorkspace(props: Readonly<{
         writeRoomSide(sessionId, sideId);
       }
       try {
-        await Promise.resolve(windows.closeAll()).catch(() => undefined);
+        handOffWindows(windows, { exerciseId, sessionId, sideId });
         await props.onAccepted?.({ exerciseId, sessionId });
       } catch {
         if (mounted.current) setAccept({ busy: false, accepted: true, error: 'Принято, но не удалось открыть Проведение' });
@@ -367,7 +371,8 @@ function StrikeWorkspace(props: Readonly<{
   // Во весь экран: страница закрывает окно приложения целиком; в браузере — ещё и настоящий полноэкранный режим.
   // В приложении (WKWebView) полный экран страницы уводит окно на другой рабочий стол, поэтому там — только перекрытие окна.
   const rootRef = useRef<HTMLElement | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  // Пришли из проведения с раскрытыми экранами — планирование сразу во весь экран, как была комната.
+  const [expanded, setExpanded] = useState(() => reopenPending());
   const toggleExpanded = () => {
     const next = !expanded;
     setExpanded(next);
@@ -390,15 +395,24 @@ function StrikeWorkspace(props: Readonly<{
   useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }, []);
 
   const [windowsNotice, setWindowsNotice] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  /** Окна 2 и 3 закрываются, экраны возвращаются в это окно: на одном мониторе окно могло остаться за экраном. */
+  const gatherScreens = () => {
+    void Promise.resolve(windows.closeAll()).catch(() => undefined).then(() => { if (mounted.current) { syncWindows(); setWindowsNotice(null); } });
+  };
   const openScreens = () => {
     setWindowsNotice(null);
     const ref: Omit<CommandWindowRef, 'screen'> = { exerciseId, sessionId, sideId, mode: 'strike' };
     Promise.resolve(windows.open([2, 3], ref)).then(() => {
       if (mounted.current) { syncWindows(); setShown((n) => (n !== 1 && windows.isOpen(n) ? 1 : n)); }
       // Браузер при заблокированном всплывающем окне молчит: об этом говорит только isOpen.
-      if (mounted.current && !(windows.isOpen(2) && windows.isOpen(3))) setWindowsNotice(POPUP_BLOCKED);
+      const expected = windows.detachedScreens?.() ?? [2, 3];
+      if (mounted.current && !expected.every((n) => windows.isOpen(n))) setWindowsNotice(POPUP_BLOCKED);
     }).catch((cause: unknown) => { if (mounted.current) setWindowsNotice(errorText(cause)); });
   };
+  // Пришли из проведения с раскрытыми экранами — раскрыть их и здесь.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reopenAfterHandOff(windows, openScreens); syncWindows(); }, []);
   const show = (screen: ScreenNumber) => { setShown(screen); setVisited((all) => new Set([...all, screen])); };
   const refOf = (screen: 2 | 3): CommandWindowRef => ({ screen, exerciseId, sessionId, sideId, mode: 'strike' });
 
@@ -407,9 +421,13 @@ function StrikeWorkspace(props: Readonly<{
       <h2>Планирование удара · {open.title}</h2>
       {view && view.record.dayIndex > 0 && <span className="strike-tab__day">Сутки {view.record.dayIndex}</span>}
       <nav className="strike-tab__screens" aria-label="Экраны планирования">
-        {([1, 2, 3] as const).map((n) => (n === 1 || !winOpen[n]) && <button key={n} type="button" aria-pressed={shown === n} onClick={() => show(n)}>{n}</button>)}
+        {([1, 2, 3] as const).map((n) => (n === 1 || !winOpen[n])
+          ? <button key={n} type="button" aria-pressed={shown === n} onClick={() => show(n)}>{n}</button>
+          : <button key={n} type="button" title="Экран открыт отдельным окном — нажмите, чтобы вынести его вперёд" onClick={() => void Promise.resolve(windows.focus(n)).catch(() => undefined)}>{n} ↗</button>)}
+        {(winOpen[2] || winOpen[3]) && <button type="button" onClick={gatherScreens} title="Закрыть отдельные окна и показать экраны 2 и 3 здесь, кнопками 1, 2, 3">Вернуть экраны в это окно</button>}
       </nav>
       {stage === 'RESULTS' && !view?.record.acceptedArrowId && <button type="button" onClick={() => setEditing(true)}>Изменить варианты</button>}
+      <button type="button" onClick={() => setSetupOpen(true)} title="Какой монитор показывает какой экран и куда выводится звук">Экраны и звук</button>
       <button type="button" onClick={openScreens} title="Отдельные окна — для трёх мониторов. На одном мониторе экраны переключаются кнопками 1, 2, 3.">Раскрыть экраны 2 и 3</button>
       <button type="button" aria-pressed={expanded} onClick={toggleExpanded} title="Развернуть планирование на весь экран; Esc — свернуть.">{expanded ? 'Свернуть' : 'На весь экран'}</button>
       <button type="button" disabled={!client.planningStart} aria-pressed={restartAsk} title="Прервать этот сеанс и начать операцию с первых суток." onClick={() => setRestartAsk(true)}>Начать заново</button>
@@ -420,6 +438,9 @@ function StrikeWorkspace(props: Readonly<{
       setRestartError(null);
       void client.planningStart?.(exerciseId, sideId, { fresh: true }).then(props.onRestart, (cause: unknown) => { setRestartError(errorText(cause)); setRestartBusy(false); });
     }} />}
+    {setupOpen && <CommandAudioProvider>
+      <ScreenSetup onClose={() => setSetupOpen(false)} onApply={() => { void Promise.resolve(windows.closeAll()).catch(() => undefined).then(openScreens); }} />
+    </CommandAudioProvider>}
     {accept.error && shown !== 3 && <p role="alert" className="strike-tab__error">{accept.error}</p>}
     {windowsNotice && <p role="status" className="strike-tab__notice">{windowsNotice}</p>}
     <div className="strike-tab__pane" hidden={shown !== 1}>

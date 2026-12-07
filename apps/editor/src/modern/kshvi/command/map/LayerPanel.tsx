@@ -13,6 +13,9 @@ export function LayerPanel(props: Readonly<{
   weatherField: MapWeatherField;
   onWeatherField(field: MapWeatherField): void;
   onFitSheet(): void;
+  /** Наклон карты: под углом виден рельеф. */
+  onTilt?(): void;
+  tilted?: boolean;
   /** Сколько объектов на слое сейчас; 0 — слой пуст, переключатель помечен «нет данных». */
   counts?: LayerCounts;
 }>): JSX.Element {
@@ -81,6 +84,17 @@ export function LayerPanel(props: Readonly<{
       <button type="button" className="kshvi-opmap-layers__fit" onClick={props.onFitSheet}>
         Весь лист
       </button>
+      {props.onTilt && (
+        <button
+          type="button"
+          className="kshvi-opmap-layers__fit"
+          aria-pressed={props.tilted ? 'true' : 'false'}
+          title="Наклонить карту, чтобы увидеть рельеф. Мышью: правая кнопка или Ctrl и перетаскивание"
+          onClick={props.onTilt}
+        >
+          {props.tilted ? 'Плоская карта' : 'Рельеф (наклон)'}
+        </button>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { AssembledDecision, DecisionGeometry } from '@def-ops/kshvi/command';
 import type { LonLat } from '@def-ops/kshvi/command';
+import { TYPICAL_VARIANT_USER } from '@def-ops/kshvi/command';
 import { areaColor } from './area-colors';
 
 type FC = GeoJSON.FeatureCollection;
@@ -36,6 +37,8 @@ export function classifyOrders(decisions: readonly AssembledDecision[]): readonl
   for (const decision of decisions) {
     const role = roleForStatus(decision.status);
     if (!role) continue;
+    // Типовые варианты секций — заготовки системы для экрана решений, а не приказы: на карте их нет.
+    if (decision.status === 'DRAFT' && decision.assembledBy.userId === TYPICAL_VARIANT_USER) continue;
     rows.push({ decision, role });
   }
 

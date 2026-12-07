@@ -38,6 +38,29 @@ export function buildWeatherRasters(
     return [];
   }
 }
+/** Нарисовано ли хоть что-то: сухие осадки дают растр без единого видимого пикселя. */
+export function rastersVisible(rasters: readonly WeatherRaster[]): boolean {
+  return rasters.some(raster => {
+    const { pixels } = raster;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i]! > 0) return true;
+    return false;
+  });
+}
+
+/** Поле погоды, которое на этот момент что-то показывает: сначала просимое, затем остальные по порядку списка. */
+export function visibleWeatherField(
+  weather: EnvironmentWeather,
+  bounds: Bounds,
+  nowIso: string,
+  preferred: MapWeatherField,
+): MapWeatherField {
+  const order = [preferred, ...WEATHER_FIELDS.map(field => field.id).filter(id => id !== preferred)];
+  for (const field of order) {
+    if (rastersVisible(buildWeatherRasters(weather, bounds, nowIso, field))) return field;
+  }
+  return preferred;
+}
+
 /** Есть ли погода на оперативный момент (по центру района): без неё слой пуст, и об этом надо сказать, а не молчать. */
 export function weatherCovers(weather: EnvironmentWeather, bounds: Bounds, nowIso: string): boolean {
   try {

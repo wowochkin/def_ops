@@ -102,7 +102,68 @@ export function assignmentProblem(assignment: ScreenAssignment): string | null {
   return null;
 }
 
-/** Порядок мониторов для настольного приложения: экран 1, 2, 3, затем остальные. */
+export const DETACHED_SCREENS_KEY = 'def_ops.command.detached';
+
+/**
+ * Раскладка настольного приложения: какие экраны выносятся в отдельные окна и на каких мониторах.
+ * Экран 1 — главное окно на своём мониторе. Экран 2 или 3 выносится, если ему выбран монитор, отличный от монитора
+ * экрана 1, или если «по порядку» ему достался свободный монитор; без свободного монитора он остаётся в главном окне
+ * (кнопки 1, 2, 3 в шапке). `order[0]` — монитор экрана 1, далее мониторы вынесенных экранов по номеру экрана.
+ */
+export function commandLayout(
+  assignment: ScreenAssignment,
+  displays: readonly DisplayInfo[],
+): Readonly<{ order: string[]; detached: (2 | 3)[] }> {
+  const first = assignment[1] ?? displays[0]?.id;
+  const taken = new Set<string>(first ? [first] : []);
+  for (const screen of [2, 3] as const) { const id = assignment[screen]; if (id) taken.add(id); }
+  const free = displays.map(display => display.id).filter(id => !taken.has(id));
+  const order: string[] = first ? [first] : [];
+  const detached: (2 | 3)[] = [];
+  for (const screen of [2, 3] as const) {
+    const explicit = assignment[screen];
+    const id = explicit ?? free.shift();
+    if (!id || id === first) continue;
+    order.push(id);
+    detached.push(screen);
+  }
+  return { order, detached };
+}
+
+/** Назначение из сохранённой раскладки. */
+export function assignmentFromLayout(
+  order: readonly string[],
+  detached: readonly (2 | 3)[],
+  displays: readonly DisplayInfo[],
+): ScreenAssignment {
+  const known = (id: string | undefined) => (id && displays.some(display => display.id === id) ? id : undefined);
+  const first = known(order[0]) ?? displays[0]?.id;
+  const result: Partial<Record<1 | 2 | 3, string>> = {};
+  if (first) result[1] = first;
+  detached.forEach((screen, index) => { const id = known(order[index + 1]); if (id) result[screen] = id; });
+  return result;
+}
+
+/** Старый порядок «экран 1, 2, 3 подряд»: вынесены оба боковых экрана, сколько хватает мониторов. */
+export function defaultDetached(monitors: number): (2 | 3)[] {
+  return ([2, 3] as const).slice(0, Math.max(0, Math.min(2, monitors - 1)));
+}
+
+export function readDetached(storage: Pick<Storage, 'getItem'> = localStorage): (2 | 3)[] | null {
+  try {
+    const raw = JSON.parse(storage.getItem(DETACHED_SCREENS_KEY) ?? 'null') as unknown;
+    if (!Array.isArray(raw)) return null;
+    return raw.filter((value): value is 2 | 3 => value === 2 || value === 3);
+  } catch {
+    return null;
+  }
+}
+
+export function writeDetached(detached: readonly (2 | 3)[], storage: Pick<Storage, 'setItem'> = localStorage): void {
+  storage.setItem(DETACHED_SCREENS_KEY, JSON.stringify(detached));
+}
+
+/** Порядок мониторов «экран 1, 2, 3 подряд» (прежняя раскладка без вынесенных экранов по выбору). */
 export function monitorOrder(assignment: ScreenAssignment, displays: readonly DisplayInfo[]): string[] {
   const chosen = ([1, 2, 3] as const).map(screen => assignment[screen]);
   const free = displays.map(display => display.id).filter(id => !chosen.includes(id));
@@ -110,7 +171,6 @@ export function monitorOrder(assignment: ScreenAssignment, displays: readonly Di
   return [...order, ...free];
 }
 
-/** Назначение из сохранённого порядка мониторов. */
 export function assignmentFromOrder(order: readonly string[], displays: readonly DisplayInfo[]): ScreenAssignment {
   const known = order.filter(id => displays.some(display => display.id === id));
   const rest = displays.map(display => display.id).filter(id => !known.includes(id));
