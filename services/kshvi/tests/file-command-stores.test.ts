@@ -28,6 +28,27 @@ it('операция сеанса переживает перезапуск: с�
   await expect(new FileCommandOperationStore(path).load('org', 'other')).resolves.toBeNull();
 });
 
+it('кэш операций выгружает давно неиспользуемые сеансы', async () => {
+  const path = dir();
+  const initial = decisionOperation();
+  const cached = new FileCommandOperationStore(path, { maxCachedSessions: 2 });
+  for (const id of ['s1', 's2', 's3']) {
+    await cached.create('org', id, { ...initial, sessionId: id });
+  }
+  await cached.load('org', 's1');
+  await cached.load('org', 's2');
+  await cached.load('org', 's3');
+
+  const writer = new FileCommandOperationStore(path);
+  const loaded = await writer.load('org', 's1');
+  const advanced = advanceOperation(loaded!, new Date(Date.parse(loaded!.clock.now) + 15 * 60_000).toISOString(), 3);
+  await writer.save('org', 's1', advanced, loaded!.journal.length);
+
+  const reread = await cached.load('org', 's1');
+  expect(reread?.journal.length).toBe(advanced.journal.length);
+  expect(reread?.clock.tick).toBe(advanced.clock.tick);
+});
+
 it('разбор сеанса хранится в файле вместе с отметкой открытия', async () => {
   const path = dir();
   const repository = new FileCommandDebriefRepository(path);

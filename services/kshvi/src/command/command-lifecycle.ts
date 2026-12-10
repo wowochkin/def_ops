@@ -133,9 +133,9 @@ export class CommandSessionLifecycle {
     for (const session of sessions) {
       if (session.commandMode === null) continue;
       this.registerSession(session);
+      if (session.state === 'COMPLETED' || session.state === 'ABORTED') continue;
       const loaded = await this.options.loadOperation(session.id);
       if (!loaded || loaded.clock.tick <= 0) continue;
-      if (session.state === 'COMPLETED' || session.state === 'ABORTED') continue;
 
       const port = this.options.createPort(session.id);
       const factory = this.options.clockFactory ?? ((initial, clockOptions) => new CommandClock(initial, clockOptions));

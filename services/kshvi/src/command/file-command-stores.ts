@@ -29,27 +29,52 @@ function writeAtomic(file: string, text: string): void {
 
 type Row = { state: OperationState; facts: OperationFact[] };
 
+export type FileCommandOperationStoreOptions = Readonly<{
+  /** Сколько сеансов держать в памяти; остальные читаются с диска при обращении. */
+  maxCachedSessions?: number;
+}>;
+
+const DEFAULT_MAX_CACHED_SESSIONS = 8;
+
+function resolveMaxCached(options?: FileCommandOperationStoreOptions): number {
+  const fromEnv = Number(process.env.KSHVI_COMMAND_CACHE_SESSIONS);
+  const configured = options?.maxCachedSessions ?? (Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_MAX_CACHED_SESSIONS);
+  return Math.max(1, Math.floor(configured));
+}
+
 /**
  * Операция сеанса без СУБД: состояние без журнала перезаписывается целиком,
  * а факты журнала, которые неизменяемы, дописываются построчно.
  */
 export class FileCommandOperationStore implements CommandOperationStore {
   private readonly rows = new Map<string, Row>();
+  private readonly maxCached: number;
 
-  constructor(private readonly dir: string) {
+  constructor(private readonly dir: string, options?: FileCommandOperationStoreOptions) {
     mkdirSync(dir, { recursive: true });
+    this.maxCached = resolveMaxCached(options);
+  }
+
+  private remember(base: string, row: Row): Row {
+    if (this.rows.has(base)) this.rows.delete(base);
+    this.rows.set(base, row);
+    while (this.rows.size > this.maxCached) {
+      const oldest = this.rows.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.rows.delete(oldest);
+    }
+    return row;
   }
 
   private row(organizationId: string, sessionId: string): Row | null {
     const base = fileBase(this.dir, organizationId, sessionId);
     const cached = this.rows.get(base);
-    if (cached) return cached;
+    if (cached) return this.remember(base, cached);
     const state = readText(`${base}.state.json`);
     if (state === null) return null;
     const facts = (readText(`${base}.facts.jsonl`) ?? '').split('\n').filter(Boolean).map(line => JSON.parse(line) as OperationFact);
     const row = { state: JSON.parse(state) as OperationState, facts };
-    this.rows.set(base, row);
-    return row;
+    return this.remember(base, row);
   }
 
   async create(organizationId: string, sessionId: string, state: OperationState): Promise<void> {
@@ -58,7 +83,7 @@ export class FileCommandOperationStore implements CommandOperationStore {
     const row = { state: structuredClone({ ...state, journal: [] }), facts: structuredClone([...state.journal]) };
     writeFileSync(`${base}.facts.jsonl`, row.facts.map(fact => `${JSON.stringify(fact)}\n`).join(''), { encoding: 'utf8', mode: 0o600 });
     writeAtomic(`${base}.state.json`, JSON.stringify(row.state));
-    this.rows.set(base, row);
+    this.remember(base, row);
   }
 
   async load(organizationId: string, sessionId: string): Promise<OperationState | null> {

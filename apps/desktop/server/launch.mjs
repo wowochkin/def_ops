@@ -104,6 +104,8 @@ const services = [
     DEFOPS_SYMBOLS_ROOT: existsSync(join(portable, 'vendor/tactical-symbols')) ? join(portable, 'vendor/tactical-symbols') : join(repo, 'packages/tactical-symbols'),
     CARTOGRAPHY_URL: `${url('cartography')}/cartography`, KSHVI_INTERNAL_URL: url('kshvi'),
     ...(dev ? { KSHVI_DEVELOPMENT_AUTH: '1' } : {}),
+    // при запуске сервис читает все сохранённые сеансы и библиотеку: предела V8 по умолчанию (≈ 4 ГБ) не хватает
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=12288`.trim(),
   } },
   { name: 'gateway', env: {
     DOCUMENTS_URL: url('documents'), RENDER_URL: url('render'), REGISTRY_URL: url('registry'), CARTOGRAPHY_URL: url('cartography'), KSHVI_URL: url('kshvi'),

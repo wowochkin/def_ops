@@ -72,6 +72,21 @@ describe('жизненный цикл часов проведения', () => {
     await captured.get('s1')!.options.onCompleted(flowOperation());
     expect(completed).toEqual(['s1']);
   });
+  it('восстановление не читает операцию завершённых и прерванных сеансов', async () => {
+    const loads: string[] = [];
+    const lifecycle = new CommandSessionLifecycle({
+      loadOperation: async sessionId => { loads.push(sessionId); return null; },
+      createPort: () => ({ commit: async () => {} }),
+      completeSession: async () => {},
+    });
+    await lifecycle.restoreActive([
+      { id: 'done', state: 'COMPLETED', commandMode: 'TEAM_VS_COMPUTER' },
+      { id: 'abort', state: 'ABORTED', commandMode: 'TEAM_VS_TEAM' },
+    ]);
+    expect(loads).toEqual([]);
+    expect(lifecycle.isCommandSession('done')).toBe(true);
+    expect(lifecycle.isCommandSession('abort')).toBe(true);
+  });
   it('после перезапуска часы идут только у активных командных сеансов начатого боя, перерыв записан', async () => {
     const { lifecycle, created, captured } = setup(sessionId => (sessionId === 'd' ? 0 : 5));
     const restored = await lifecycle.restoreActive([
